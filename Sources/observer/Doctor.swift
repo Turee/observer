@@ -5,11 +5,10 @@ import ObserverDiarization
 
 struct Doctor: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Check configuration, prompts, gbrain profiles, endpoints and key files. Never prints a key.",
-        discussion: "With --deep, each initialised brain is also opened with `gbrain stats` (isolated environment).")
+        abstract: "Check configuration, prompts, endpoints, key files and each profile's gbrain connection.",
+        discussion: "Never prints a key, a secret or a token. A profile that is not connected is reported, not counted as a failure.")
 
     @Option(help: "Seconds to wait for each endpoint.") var timeout: Double = 3
-    @Flag(help: "Also open every initialised brain with `gbrain stats`.") var deep = false
 
     func run() async throws {
         var failures = 0
@@ -44,11 +43,6 @@ struct Doctor: AsyncParsableCommand {
             report(false, "prompts: \(error)")
         }
 
-        if let gbrain = GbrainClient.findExecutable(configured: config.gbrainPath) {
-            report(true, "gbrain binary: \(gbrain.path)")
-        } else {
-            report(false, "gbrain binary: not found (set gbrainPath, or install it on PATH or in ~/.bun/bin)")
-        }
         let models = DiarizationModelStore(directory: config.diarization.resolvedModelDirectory(paths: paths))
         if !config.diarization.enabled {
             info("diarization: disabled")
@@ -60,8 +54,23 @@ struct Doctor: AsyncParsableCommand {
                 : "run `observer speakers models --download`"
             info("diarization models: missing in \(models.repositoryURL.path) (\(action))")
         }
+        let gbrainTimeout = max(timeout, GbrainConnectionCheck.defaultTimeout)
         for profile in config.profiles {
-            await checkBrain(profile, config: config, paths: paths, report: report, info: info)
+            let check = await GbrainConnectionCheck.run(profile: profile, timeout: gbrainTimeout)
+            let label = "profile \(profile.id) gbrain"
+            switch check.outcome {
+            case .notConfigured:
+                info("\(label): not connected (observer profiles set \(profile.id) --gbrain-url URL --gbrain-credentials FILE)")
+            case .connected: report(true, "\(label): \(check.summary)")
+            case .limited, .failed: report(false, "\(label): \(check.summary)")
+            }
+            if let identity = check.identity, let prefixes = identity.slugPrefixes {
+                info("\(label): restricted to \(prefixes.joined(separator: ", ")); the server skips fact and event extraction for its pages")
+                let fenced = identity.fencedKinds.map { PageRenderer.slugRoot(for: $0) }
+                if !fenced.isEmpty, identity.canWritePages {
+                    info("\(label): pages under \(fenced.joined(separator: ", ")) will be refused by that restriction")
+                }
+            }
         }
 
         let llmKey = checkKeyFile(label: "llm.apiKeyFile", config.llm.apiKeyFile, report: report)
@@ -79,40 +88,6 @@ struct Doctor: AsyncParsableCommand {
             throw ExitCode(1)
         }
         print("all checks passed")
-    }
-
-    private func checkBrain(
-        _ profile: Profile, config: ObserverConfig, paths: ObserverPaths, report: (Bool, String) -> Void,
-        info: (String) -> Void
-    ) async {
-        let label = "profile \(profile.id)"
-        let provider =
-            !profile.managed && profile.providerBaseURL == nil
-            ? "the brain's own setting" : profile.resolvedProviderBaseURL(llm: config.llm)
-        info("\(label): gbrainHome \(profile.gbrainHome), provider \(provider)")
-        guard let client = try? GbrainClient(profile: profile, config: config, paths: paths) else { return }
-        let brain = GbrainBrain(client: client)
-        let state = brain.state
-        switch state {
-        case .absent: info("\(label): brain not created yet (Observer creates it on first ingestion)")
-        case .incomplete: info("\(label): initialisation unfinished (resumes on next ingestion)")
-        case .ready: report(true, "\(label): managed brain initialised")
-        case .unmanaged(let reason): info("\(label): unmanaged (\(reason)); only put/embed/extract")
-        case .foreign(let owner): report(false, "\(label): the brain belongs to profile \(owner); ingestion is refused")
-        }
-        let usable: Bool
-        switch state {
-        case .ready, .unmanaged: usable = true
-        case .absent, .incomplete, .foreign: usable = false
-        }
-        guard deep, usable else { return }
-        do {
-            let result = try await client.run(["stats"], timeout: 60, managed: state.isManaged)
-            let ok = result.output.exitCode == 0
-            report(ok, "\(label): gbrain stats exit \(result.output.exitCode)")
-        } catch {
-            report(false, "\(label): gbrain stats: \(error)")
-        }
     }
 
     /// Returns the key for use in a request; it is never printed.

@@ -11,7 +11,8 @@ public final class HealthModel {
     public private(set) var isRunning = false
     public private(set) var lastRun: Date?
 
-    @ObservationIgnored private let checker: HealthChecker
+    /// The checks this panel runs (also used for single connection checks in Settings).
+    @ObservationIgnored public let checker: HealthChecker
 
     public init(checker: HealthChecker) { self.checker = checker }
 

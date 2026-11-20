@@ -10,17 +10,19 @@
 # With --store among the extra app args, the recording becomes a session of the
 # active profile under $OBSERVER_HOME, which is passed to the app with `open --env`
 # (an app launched by `open` does not inherit the shell's environment).
+# OBSERVER_APP names another bundle than build/Observer.app (for example one built
+# with `scripts/build-app.sh DIR` while the user's copy is running).
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
-app="$here/../build/Observer.app"
+app="${OBSERVER_APP:-$here/../build/Observer.app}"
 out="${1:?usage: silent-capture-check.sh OUT_DIR [SECONDS] [PHRASE] [-- extra app args]}"
 seconds="${2:-9}"
 phrase="${3:-Tämä on hiljainen testi. Kokouksessa päätettiin siirtää julkaisu joulukuulle.}"
 [ "$#" -ge 3 ] && shift 3 || shift "$#"
 [ "${1:-}" = "--" ] && shift
 
-[ -d "$app" ] || { echo "build/Observer.app is missing; run scripts/build-app.sh first" >&2; exit 2; }
+[ -d "$app" ] || { echo "$app is missing; run scripts/build-app.sh first" >&2; exit 2; }
 mkdir -p "$out"
 
 was_muted="$(osascript -e 'output muted of (get volume settings)')"

@@ -1,107 +1,74 @@
 import Foundation
 
-/// One isolated gbrain installation and the sessions recorded for it.
+/// A profile: a name, the sessions and voice prints recorded under it, and the
+/// gbrain server its pages are written to.
 ///
-/// Fields added after the first release decode with defaults, so older
-/// `config.json` files stay readable. Provider settings left `nil` fall back to
-/// the global ``LLMConfig`` (see ``resolvedProviderBaseURL(llm:)``).
+/// A profile is connected when both ``gbrainURL`` and
+/// ``gbrainCredentialsFile`` are set; until then its sessions are transcribed
+/// and summarised but not sent anywhere. Configuration files from earlier
+/// versions decode: fields they had that no longer exist (`gbrainHome`,
+/// `managed`, provider and embedding settings, `factsBackstop`) are ignored.
 public struct Profile: Codable, Sendable, Equatable {
-    public static let defaultEmbeddingModel = "qwen3-embedding-4b"
-    /// The gateway ignores the `dimensions` request parameter and always returns
-    /// 2560-dimension vectors, so new brains must be created with 2560.
-    public static let defaultEmbeddingDimensions = 2560
-
     public var id: ProfileID
     public var name: String
-    /// Absolute path of this profile's gbrain home (`GBRAIN_HOME`); gbrain keeps its data in `<gbrainHome>/.gbrain`.
-    public var gbrainHome: String
-    /// When true, Observer may initialise this brain itself (only if it created
-    /// it or the directory holds no `.gbrain` yet). When false, the brain is
-    /// treated as unmanaged: Observer only puts pages, embeds and extracts.
-    public var managed: Bool
-    /// OpenAI-compatible base URL gbrain uses for embeddings and chat (`OLLAMA_BASE_URL`); nil = `llm.baseURL`.
-    public var providerBaseURL: String?
-    /// File holding the provider key (`OLLAMA_API_KEY`); nil = `llm.apiKeyFile`.
-    public var providerAPIKeyFile: String?
-    /// Embedding model used when Observer initialises the brain (without the `ollama:` prefix).
-    public var embeddingModel: String
-    public var embeddingDimensions: Int
-    /// When false (the default), pages carry `facts_backstop: false`, which skips
-    /// gbrain's slow automatic fact extraction.
-    public var factsBackstop: Bool
+    /// The gbrain server (`gbrain serve --http`) this profile writes to, for
+    /// example `http://127.0.0.1:7433`; nil = not connected.
+    public var gbrainURL: String?
+    /// Path of the credentials file `gbrain mcp grant ... --credentials-out`
+    /// wrote for this profile (may start with `~`); nil = not connected. Only
+    /// the path is stored; the file is read when a token is needed.
+    public var gbrainCredentialsFile: String?
 
-    public init(
-        id: ProfileID, name: String, gbrainHome: String, managed: Bool = true,
-        providerBaseURL: String? = nil, providerAPIKeyFile: String? = nil,
-        embeddingModel: String = defaultEmbeddingModel, embeddingDimensions: Int = defaultEmbeddingDimensions,
-        factsBackstop: Bool = false
-    ) {
+    public init(id: ProfileID, name: String, gbrainURL: String? = nil, gbrainCredentialsFile: String? = nil) {
         self.id = id
         self.name = name
-        self.gbrainHome = gbrainHome
-        self.managed = managed
-        self.providerBaseURL = providerBaseURL
-        self.providerAPIKeyFile = providerAPIKeyFile
-        self.embeddingModel = embeddingModel
-        self.embeddingDimensions = embeddingDimensions
-        self.factsBackstop = factsBackstop
+        self.gbrainURL = gbrainURL
+        self.gbrainCredentialsFile = gbrainCredentialsFile
     }
 
-    /// The provider base URL gbrain should use for this profile.
-    public func resolvedProviderBaseURL(llm: LLMConfig) -> String { providerBaseURL ?? llm.baseURL }
-    /// The key file gbrain's provider key is read from for this profile (may contain `~`).
-    public func resolvedProviderAPIKeyFile(llm: LLMConfig) -> String { providerAPIKeyFile ?? llm.apiKeyFile }
+    /// True when both the server URL and the credentials file are configured.
+    public var isConnected: Bool { gbrainURL != nil && gbrainCredentialsFile != nil }
 
-    enum CodingKeys: String, CodingKey {
-        case id, name, gbrainHome, managed, providerBaseURL, providerAPIKeyFile, embeddingModel,
-            embeddingDimensions, factsBackstop
-    }
+    enum CodingKeys: String, CodingKey { case id, name, gbrainURL, gbrainCredentialsFile }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(ProfileID.self, forKey: .id)
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? id.rawValue
-        // An empty value is replaced by the default path when the config is loaded.
-        gbrainHome = try container.decodeIfPresent(String.self, forKey: .gbrainHome) ?? ""
-        managed = (try? container.decodeIfPresent(Bool.self, forKey: .managed)) ?? true
-        providerBaseURL = Self.nonEmpty(try? container.decodeIfPresent(String.self, forKey: .providerBaseURL))
-        providerAPIKeyFile = Self.nonEmpty(try? container.decodeIfPresent(String.self, forKey: .providerAPIKeyFile))
-        embeddingModel = Self.nonEmpty(try? container.decodeIfPresent(String.self, forKey: .embeddingModel))
-            ?? Self.defaultEmbeddingModel
-        let dimensions = (try? container.decodeIfPresent(Int.self, forKey: .embeddingDimensions)) ?? nil
-        embeddingDimensions = dimensions.flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultEmbeddingDimensions
-        factsBackstop = (try? container.decodeIfPresent(Bool.self, forKey: .factsBackstop)) ?? false
+        gbrainURL = Self.nonEmpty(try? container.decodeIfPresent(String.self, forKey: .gbrainURL))
+        gbrainCredentialsFile = Self.nonEmpty(
+            try? container.decodeIfPresent(String.self, forKey: .gbrainCredentialsFile))
     }
 
-    public static let settableKeys = [
-        "name", "managed", "providerBaseURL", "providerAPIKeyFile", "embeddingModel", "embeddingDimensions",
-        "factsBackstop",
-    ]
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encodeIfPresent(gbrainURL, forKey: .gbrainURL)
+        try container.encodeIfPresent(gbrainCredentialsFile, forKey: .gbrainCredentialsFile)
+    }
 
-    /// Sets one of ``settableKeys`` from text (used by `observer profiles set`).
-    /// An empty value resets an optional provider setting to the `llm` default.
+    public static let settableKeys = ["name", "gbrainURL", "gbrainCredentials"]
+
+    /// Sets one of ``settableKeys`` from text (used by `observer profiles set`
+    /// and Settings). An empty `gbrainURL` or `gbrainCredentials` disconnects
+    /// the profile. A URL is normalised (no trailing `/` or `/mcp`); a
+    /// credentials path must be absolute after `~` expansion.
     public mutating func set(key: String, value: String) throws {
-        func bool() throws -> Bool {
-            switch value.lowercased() {
-            case "true", "yes", "1": return true
-            case "false", "no", "0": return false
-            default: throw ObserverError.invalidValue("\(key) must be true or false")
-            }
-        }
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         switch key {
         case "name": name = value.isEmpty ? id.rawValue : value
-        case "managed": managed = try bool()
-        case "providerBaseURL": providerBaseURL = value.isEmpty ? nil : value
-        case "providerAPIKeyFile": providerAPIKeyFile = value.isEmpty ? nil : value
-        case "embeddingModel":
-            guard !value.isEmpty else { throw ObserverError.invalidValue("embeddingModel must not be empty") }
-            embeddingModel = value
-        case "embeddingDimensions":
-            guard let number = Int(value), number > 0 else {
-                throw ObserverError.invalidValue("embeddingDimensions must be a positive integer")
+        case "gbrainURL":
+            gbrainURL = value.isEmpty ? nil : try GbrainServer(value).description
+        case "gbrainCredentials", "gbrainCredentialsFile":
+            guard !value.isEmpty else {
+                gbrainCredentialsFile = nil
+                return
             }
-            embeddingDimensions = number
-        case "factsBackstop": factsBackstop = try bool()
+            guard expandTilde(value).hasPrefix("/") else {
+                throw ObserverError.invalidValue("the credentials file must be an absolute path: \(value)")
+            }
+            gbrainCredentialsFile = value
         default:
             throw ObserverError.invalidValue(
                 "unknown profile key \(key); settable keys: \(Self.settableKeys.joined(separator: ", "))")
@@ -109,8 +76,9 @@ public struct Profile: Codable, Sendable, Equatable {
     }
 
     private static func nonEmpty(_ value: String??) -> String? {
-        guard let value = value ?? nil, !value.isEmpty else { return nil }
-        return value
+        guard let value = value ?? nil else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
@@ -192,8 +160,6 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
     public var stt: STTConfig
     /// Speaker label of the microphone track (the user) in transcripts and pages.
     public var userDisplayName: String
-    /// Path of the gbrain executable; nil = search PATH, ~/.bun/bin, ~/.local/bin and Homebrew.
-    public var gbrainPath: String?
     /// Speaker diarization of meetings' system-audio track.
     public var diarization: DiarizationConfig
 
@@ -202,8 +168,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
     public init(
         version: Int = currentVersion, activeProfileID: ProfileID, profiles: [Profile],
         llm: LLMConfig = LLMConfig(), stt: STTConfig = STTConfig(),
-        userDisplayName: String = defaultUserDisplayName, gbrainPath: String? = nil,
-        diarization: DiarizationConfig = DiarizationConfig()
+        userDisplayName: String = defaultUserDisplayName, diarization: DiarizationConfig = DiarizationConfig()
     ) {
         self.version = version
         self.activeProfileID = activeProfileID
@@ -211,7 +176,6 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         self.llm = llm
         self.stt = stt
         self.userDisplayName = userDisplayName
-        self.gbrainPath = gbrainPath
         self.diarization = diarization
     }
 
@@ -220,14 +184,14 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         let id = defaultProfileID
         return ObserverConfig(
             activeProfileID: id,
-            profiles: [Profile(id: id, name: "Default", gbrainHome: paths.defaultGbrainHome(id).path)])
+            profiles: [Profile(id: id, name: "Default")])
     }
 
     public var activeProfile: Profile? { profile(activeProfileID) }
 
     public func profile(_ id: ProfileID) -> Profile? { profiles.first { $0.id == id } }
 
-    enum CodingKeys: String, CodingKey { case version, activeProfileID, profiles, llm, stt, userDisplayName, gbrainPath, diarization }
+    enum CodingKeys: String, CodingKey { case version, activeProfileID, profiles, llm, stt, userDisplayName, diarization }
 
     /// Decoding wrapper that keeps going when one profile entry is invalid.
     private struct LossyProfile: Decodable {
@@ -273,8 +237,6 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         let user = ((try? container.decodeIfPresent(String.self, forKey: .userDisplayName)) ?? nil)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         userDisplayName = (user?.isEmpty ?? true) ? Self.defaultUserDisplayName : (user ?? Self.defaultUserDisplayName)
-        let gbrain = (try? container.decodeIfPresent(String.self, forKey: .gbrainPath)) ?? nil
-        gbrainPath = (gbrain?.isEmpty ?? true) ? nil : gbrain
         diarization = (try? container.decodeIfPresent(DiarizationConfig.self, forKey: .diarization)) ?? DiarizationConfig()
         decodeWarnings = warnings
     }
@@ -287,14 +249,13 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         try container.encode(llm, forKey: .llm)
         try container.encode(stt, forKey: .stt)
         try container.encode(userDisplayName, forKey: .userDisplayName)
-        try container.encodeIfPresent(gbrainPath, forKey: .gbrainPath)
         try container.encode(diarization, forKey: .diarization)
     }
 
     public static func == (lhs: ObserverConfig, rhs: ObserverConfig) -> Bool {
         lhs.version == rhs.version && lhs.activeProfileID == rhs.activeProfileID
             && lhs.profiles == rhs.profiles && lhs.llm == rhs.llm && lhs.stt == rhs.stt
-            && lhs.userDisplayName == rhs.userDisplayName && lhs.gbrainPath == rhs.gbrainPath
+            && lhs.userDisplayName == rhs.userDisplayName
             && lhs.diarization == rhs.diarization
     }
 
@@ -307,9 +268,6 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
             profiles = ObserverConfig.defaults(paths: paths).profiles
             notes.append("no profiles: added the default profile")
         }
-        for index in profiles.indices where profiles[index].gbrainHome.isEmpty {
-            profiles[index].gbrainHome = paths.defaultGbrainHome(profiles[index].id).path
-        }
         if profile(activeProfileID) == nil {
             notes.append("active profile \(activeProfileID) does not exist: using \(profiles[0].id)")
             activeProfileID = profiles[0].id
@@ -319,33 +277,26 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
 
     // MARK: Profile management
 
-    /// Adds a profile. `configure` can set the optional fields (managed flag,
-    /// provider, embedding model) before the result is validated.
+    /// Adds a profile. `configure` can set the connection (server URL and
+    /// credentials file) before the result is validated.
     public mutating func addProfile(
-        id: ProfileID, name: String, gbrainHome: String? = nil, paths: ObserverPaths,
-        configure: (inout Profile) -> Void = { _ in }
+        id: ProfileID, name: String, paths: ObserverPaths, configure: (inout Profile) throws -> Void = { _ in }
     ) throws {
         guard profile(id) == nil else { throw ObserverError.invalidValue("profile \(id) already exists") }
-        // A removed profile leaves its directory (sessions, voice prints, maybe
-        // its brain) behind; a new profile with the same id must not inherit it.
+        // A removed profile leaves its directory (sessions, voice prints) behind;
+        // a new profile with the same id must not inherit it.
         let leftover = paths.profileDirectory(id)
         if FileManager.default.fileExists(atPath: leftover.path) {
             throw ObserverError.invalidValue(
                 "\(leftover.path) already exists (left by a removed profile \(id)): "
                     + "move or delete it, or choose another id")
         }
-        let home = gbrainHome.map(expandTilde) ?? paths.defaultGbrainHome(id).path
-        guard home.hasPrefix("/") else {
-            throw ObserverError.invalidValue("gbrainHome must be an absolute path: \(home)")
-        }
-        var candidate = Profile(id: id, name: name.isEmpty ? id.rawValue : name, gbrainHome: home)
-        configure(&candidate)
+        var candidate = Profile(id: id, name: name.isEmpty ? id.rawValue : name)
+        try configure(&candidate)
         candidate.id = id
         var copy = self
         copy.profiles.append(candidate)
-        if let conflict = copy.validate(paths: paths).first(where: {
-            $0.contains("gbrainHome") || $0.contains("profile \(id):")
-        }) {
+        if let conflict = copy.validate(paths: paths).first(where: { $0.contains("profile \(id)") || $0.contains(" \(id) ") }) {
             throw ObserverError.invalidValue(conflict)
         }
         profiles.append(candidate)
@@ -374,35 +325,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         }
         if profiles.isEmpty { issues.append("no profiles defined") }
         if profile(activeProfileID) == nil { issues.append("active profile \(activeProfileID) does not exist") }
-        // Paths are compared by identity key (symlinks resolved, case folded),
-        // so another spelling of the same directory cannot share a brain.
-        var homes: [(ProfileID, String)] = []
-        for profile in profiles {
-            let home = pathIdentityKey(profile.gbrainHome)
-            if !profile.gbrainHome.hasPrefix("/") {
-                issues.append("profile \(profile.id): gbrainHome must be absolute: \(profile.gbrainHome)")
-            }
-            for (other, otherHome) in homes {
-                if home == otherHome || home.hasPrefix(otherHome + "/") || otherHome.hasPrefix(home + "/") {
-                    issues.append("profiles \(other) and \(profile.id) share or nest gbrainHome \(profile.gbrainHome)")
-                }
-            }
-            homes.append((profile.id, home))
-            if let url = profile.providerBaseURL, !Self.isHTTPURL(url) {
-                issues.append("profile \(profile.id): providerBaseURL is not an http(s) URL: \(url)")
-            }
-            if profile.embeddingModel.isEmpty { issues.append("profile \(profile.id): embeddingModel is empty") }
-            if profile.embeddingDimensions <= 0 {
-                issues.append("profile \(profile.id): embeddingDimensions must be positive")
-            }
-            // Another profile's data directory must not contain this gbrain home.
-            for other in profiles where other.id != profile.id {
-                let otherDir = pathIdentityKey(paths.profileDirectory(other.id).path)
-                if home.hasPrefix(otherDir + "/") {
-                    issues.append("profile \(profile.id): gbrainHome lies inside profile \(other.id)'s directory")
-                }
-            }
-        }
+        issues += connectionIssues()
         for (label, value) in [("llm.baseURL", llm.baseURL), ("stt.baseURL", stt.baseURL)] where !Self.isHTTPURL(value) {
             issues.append("\(label) is not an http(s) URL: \(value)")
         }
@@ -411,6 +334,46 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         if stt.model.isEmpty { issues.append("stt.model is empty") }
         if stt.language.isEmpty { issues.append("stt.language is empty") }
         issues += diarization.validate()
+        return issues
+    }
+
+    /// Problems with the profiles' gbrain connections. Each profile is its own
+    /// brain, so profiles never share a gbrain server (compared by scheme, host
+    /// and port, with `localhost` and `127.0.0.1` the same) nor a credentials
+    /// file (compared after resolving symlinks and ignoring case). Two clients
+    /// on one server would write into the same brain.
+    func connectionIssues() -> [String] {
+        var issues: [String] = []
+        var files: [(ProfileID, String)] = []
+        var servers: [(ProfileID, String)] = []
+        for profile in profiles {
+            if let url = profile.gbrainURL {
+                do {
+                    let server = try GbrainServer(url)
+                    for (other, key) in servers where key == server.identityKey {
+                        issues.append(
+                            "profiles \(other) and \(profile.id) use the same gbrain server \(server); "
+                                + "each profile needs its own server so their pages stay in separate brains")
+                    }
+                    servers.append((profile.id, server.identityKey))
+                } catch {
+                    issues.append("profile \(profile.id): \(error)")
+                }
+            }
+            if (profile.gbrainURL == nil) != (profile.gbrainCredentialsFile == nil) {
+                issues.append(
+                    "profile \(profile.id): set both the gbrain server URL and the credentials file, or neither")
+            }
+            guard let file = profile.gbrainCredentialsFile else { continue }
+            if !expandTilde(file).hasPrefix("/") {
+                issues.append("profile \(profile.id): the credentials file must be an absolute path: \(file)")
+            }
+            let key = pathIdentityKey(file)
+            for (other, otherKey) in files where otherKey == key {
+                issues.append("profiles \(other) and \(profile.id) use the same gbrain credentials file \(file)")
+            }
+            files.append((profile.id, key))
+        }
         return issues
     }
 
@@ -424,10 +387,10 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
     public static let settableKeys = [
         "llm.baseURL", "llm.model", "llm.apiKeyFile",
         "stt.baseURL", "stt.model", "stt.language", "stt.apiKeyFile",
-        "userDisplayName", "gbrainPath",
+        "userDisplayName",
     ] + DiarizationConfig.settableKeys.map { "diarization.\($0)" }
 
-    /// Sets one of ``settableKeys``. An empty value clears the optional `stt.apiKeyFile` and `gbrainPath`.
+    /// Sets one of ``settableKeys``. An empty value clears the optional `stt.apiKeyFile`.
     public mutating func set(key: String, value: String) throws {
         switch key {
         case "llm.baseURL": llm.baseURL = value
@@ -441,7 +404,6 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
             let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { throw ObserverError.invalidValue("userDisplayName must not be empty") }
             userDisplayName = name
-        case "gbrainPath": gbrainPath = value.isEmpty ? nil : value
         case _ where key.hasPrefix("diarization."):
             try diarization.set(key: String(key.dropFirst("diarization.".count)), value: value)
         default:

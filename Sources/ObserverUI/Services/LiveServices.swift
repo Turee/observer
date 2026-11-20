@@ -19,14 +19,11 @@ extension AppServices {
 }
 
 extension HealthChecker {
-    /// Checks against the real endpoints, gbrain binary, brains and model store.
+    /// Checks against the real endpoints, gbrain servers and model store.
     public static var live: HealthChecker {
         HealthChecker(
             transport: URLSessionTransport(),
-            findGbrain: { GbrainClient.findExecutable(configured: $0) },
-            brainState: { profile, config, paths in
-                (try? GbrainClient(profile: profile, config: config, paths: paths)).map { GbrainBrain(client: $0).state }
-            },
+            gbrainConnection: { await GbrainConnectionCheck.run(profile: $0, timeout: GbrainConnectionCheck.defaultTimeout) },
             diarizationModels: { config, paths in
                 let store = DiarizationModelStore(directory: config.diarization.resolvedModelDirectory(paths: paths))
                 return (store.isInstalled, store.repositoryURL.path)

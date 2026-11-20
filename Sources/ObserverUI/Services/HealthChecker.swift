@@ -34,15 +34,13 @@ public enum SystemAudioObservation: String, Codable, Sendable {
 /// reads the status the caller passes in.
 public struct HealthChecker: Sendable {
     public enum CheckID: String, CaseIterable, Sendable {
-        case config, speechToText, llm, gbrain, brain, diarization, prompts, microphone, systemAudio
+        case config, speechToText, llm, gbrain, diarization, prompts, microphone, systemAudio
     }
 
     public var transport: any HTTPTransport
     public var timeout: TimeInterval
-    /// Locates the gbrain executable (``GbrainClient/findExecutable(configured:)`` in production).
-    public var findGbrain: @Sendable (String?) -> URL?
-    /// The state of a profile's brain, or nil when it cannot be determined.
-    public var brainState: @Sendable (Profile, ObserverConfig, ObserverPaths) -> GbrainBrain.State?
+    /// Checks one profile's gbrain server connection (``GbrainConnectionCheck/run(profile:transport:timeout:)`` in production, with a short timeout); profiles are checked concurrently.
+    public var gbrainConnection: @Sendable (Profile) async -> GbrainConnectionCheck
     /// Whether the diarization models are installed, and where they are expected.
     public var diarizationModels: @Sendable (ObserverConfig, ObserverPaths) -> (installed: Bool, location: String)
     /// Loads the bundled prompts; returns their directory.
@@ -50,15 +48,13 @@ public struct HealthChecker: Sendable {
 
     public init(
         transport: any HTTPTransport, timeout: TimeInterval = 3,
-        findGbrain: @escaping @Sendable (String?) -> URL?,
-        brainState: @escaping @Sendable (Profile, ObserverConfig, ObserverPaths) -> GbrainBrain.State?,
+        gbrainConnection: @escaping @Sendable (Profile) async -> GbrainConnectionCheck,
         diarizationModels: @escaping @Sendable (ObserverConfig, ObserverPaths) -> (installed: Bool, location: String),
         prompts: @escaping @Sendable () throws -> String
     ) {
         self.transport = transport
         self.timeout = timeout
-        self.findGbrain = findGbrain
-        self.brainState = brainState
+        self.gbrainConnection = gbrainConnection
         self.diarizationModels = diarizationModels
         self.prompts = prompts
     }
@@ -69,8 +65,7 @@ public struct HealthChecker: Sendable {
         case .config: "Configuration"
         case .speechToText: "Speech-to-text server"
         case .llm: "LLM gateway"
-        case .gbrain: "gbrain"
-        case .brain: "Active profile's brain"
+        case .gbrain: "gbrain servers"
         case .diarization: "Speaker diarization models"
         case .prompts: "Summary prompts"
         case .microphone: "Microphone permission"
@@ -98,13 +93,17 @@ public struct HealthChecker: Sendable {
         case .llm:
             return await endpoint(title: title, id: id, baseURL: config.llm.baseURL, keyFile: config.llm.apiKeyFile)
         case .gbrain:
-            guard let url = findGbrain(config.gbrainPath) else {
-                return result(.failed, "gbrain not found: set its path, or install it on PATH or in ~/.bun/bin")
+            // Each profile has its own server: check them concurrently, report in profile order.
+            let check = gbrainConnection
+            let checks = await withTaskGroup(of: (Int, GbrainConnectionCheck).self) { group in
+                for (index, profile) in config.profiles.enumerated() {
+                    group.addTask { (index, await check(profile)) }
+                }
+                var results: [(Int, GbrainConnectionCheck)] = []
+                for await result in group { results.append(result) }
+                return results.sorted { $0.0 < $1.0 }.map(\.1)
             }
-            return result(.ok, url.path)
-        case .brain:
-            guard let profile = config.activeProfile else { return result(.failed, "no active profile") }
-            return brain(profile, config: config, paths: paths, title: title)
+            return Self.gbrainResult(checks, config: config)
         case .diarization:
             guard config.diarization.enabled else { return result(.info, "Off: the other side is labelled \"Muut\"") }
             let models = diarizationModels(config, paths)
@@ -140,20 +139,23 @@ public struct HealthChecker: Sendable {
         }
     }
 
-    private func brain(_ profile: Profile, config: ObserverConfig, paths: ObserverPaths, title: String) -> HealthCheck {
-        let name = "\(profile.name) (\(profile.gbrainHome))"
-        func result(_ status: HealthCheck.Status, _ detail: String) -> HealthCheck {
-            HealthCheck(id: .brain, title: title, status: status, detail: detail)
+    /// One health row for every profile's connection: failed when a configured
+    /// server does not work, info when the active profile is not connected.
+    static func gbrainResult(_ checks: [GbrainConnectionCheck], config: ObserverConfig) -> HealthCheck {
+        let lines = checks.map { check in
+            "\(config.profile(check.profile)?.name ?? check.profile.rawValue): \(check.summary)"
         }
-        switch brainState(profile, config, paths) {
-        case nil: return result(.failed, "\(name): the profile's gbrain home is not usable")
-        case .absent?: return result(.info, "\(name): created on the first ingestion")
-        case .incomplete?: return result(.warning, "\(name): setup unfinished; it resumes on the next ingestion")
-        case .ready?: return result(.ok, "\(name): ready")
-        case .unmanaged(let reason)?: return result(.ok, "\(name): existing brain (\(reason)); Observer only adds pages")
-        case .foreign(let owner)?:
-            return result(.failed, "\(name): belongs to profile \(owner); Observer will not add pages to it")
+        let broken = checks.contains {
+            switch $0.outcome {
+            case .failed, .limited: true
+            case .connected, .notConfigured: false
+            }
         }
+        let activeConnected = checks.first { $0.profile == config.activeProfileID }?.outcome == .connected
+        let status: HealthCheck.Status = broken ? .failed : (activeConnected ? .ok : .info)
+        return HealthCheck(
+            id: .gbrain, title: title(.gbrain), status: status,
+            detail: lines.isEmpty ? "No profiles" : lines.joined(separator: "\n"))
     }
 
     private func endpoint(title: String, id: CheckID, baseURL: String, keyFile: String?) async -> HealthCheck {

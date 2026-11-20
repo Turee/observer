@@ -12,7 +12,8 @@ enum PreviewServices {
             system: PreviewSystem(), activity: PreviewActivity(), loginItem: PreviewLoginItem(),
             notifications: PreviewNotifications(),
             health: HealthChecker(
-                transport: URLSessionTransport(), findGbrain: { _ in nil }, brainState: { _, _, _ in nil },
+                transport: URLSessionTransport(),
+                gbrainConnection: { SampleData.connection(for: $0) },
                 diarizationModels: { _, _ in (false, "") }, prompts: { "" }),
             now: { now })
     }

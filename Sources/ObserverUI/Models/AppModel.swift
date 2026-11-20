@@ -122,6 +122,11 @@ public final class AppModel {
                         queue.recordFailure(session: meta.id, .init(stage: failed, message: message))
                         if let hint = FailureHint.notice(for: message) { notice = hint }
                     }
+                } else if meta.status.ingested.state == .blocked, !profile.isConnected,
+                    Pipeline.stages.dropLast().allSatisfy({ meta.status[$0].state == .done })
+                {
+                    // Waiting for a gbrain server: nothing to do until the profile is connected.
+                    continue
                 } else if states.contains(where: { $0 != .done }) {
                     queue.enqueue(ProcessingJob(profile: profile.id, session: meta.id))
                 }
@@ -158,6 +163,16 @@ public final class AppModel {
     public func retry(_ row: SessionRow) {
         notice = nil
         queue.enqueue(ProcessingJob(profile: row.profile, session: row.id))
+    }
+
+    /// Queues every session of `profile` whose page was not sent because the
+    /// profile had no gbrain server (`ingested` blocked). Returns how many.
+    @discardableResult
+    public func retryBlockedIngestion(profile: ProfileID) -> Int {
+        let sessions = (try? SessionStore(paths: paths).list(profile: profile)) ?? []
+        let blocked = sessions.filter { $0.status.ingested.state == .blocked }
+        for meta in blocked { queue.enqueue(ProcessingJob(profile: profile, session: meta.id)) }
+        return blocked.count
     }
 
     public func showInFinder(_ row: SessionRow) { services.system.revealInFinder(row.directory) }
@@ -211,12 +226,8 @@ public final class AppModel {
 
     /// Stops a running recording so its files are complete. Processing is left
     /// as it is: an interrupted stage stays `running` and resumes at the next launch.
-    /// Stops an active recording (writing complete files) and any gbrain
-    /// child process, so no brain stays locked after Observer exits. A stage
-    /// cut short this way stays `running` and resumes at the next launch.
     public func shutdown() {
         recording.stop()
-        ChildProcesses.terminateAll()
     }
 
     // MARK: Wiring

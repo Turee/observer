@@ -5,7 +5,10 @@ public struct PipelineEvent: Sendable, Equatable {
     public enum Kind: String, Sendable {
         /// `warning`: something degraded but the stage goes on (for example
         /// diarization fell back to transcribing the system track whole).
-        case started, progress, warning, finished, skipped, failed
+        /// `blocked`: the stage cannot run until something outside Observer is
+        /// set up (the profile is not connected to a gbrain server); the run
+        /// ends without an error and the next run tries the stage again.
+        case started, progress, warning, finished, skipped, failed, blocked
     }
 
     public var sessionID: SessionID
@@ -45,14 +48,14 @@ public struct PipelineServices: Sendable {
         self.diarizer = diarizer
     }
 
-    /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts and ``GbrainIngestor``,
-    /// without a diarizer (`PipelineServices.liveWithDiarization` in ObserverDiarization adds one).
+    /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts and
+    /// ``GbrainServerIngestor`` (which throws ``GbrainServerError/notConnected(profile:)``
+    /// for a profile without a server), without a diarizer
+    /// (`PipelineServices.liveWithDiarization` in ObserverDiarization adds one).
     public static func live(config: ObserverConfig, paths: ObserverPaths) -> PipelineServices {
         PipelineServices(
             stt: STTClient(config: config.stt), chat: ChatClient(config: config.llm), prompts: { try PromptLibrary.load() },
-            brain: { profile in
-                GbrainIngestor(brain: GbrainBrain(client: try GbrainClient(profile: profile, config: config, paths: paths)))
-            })
+            brain: { profile in try GbrainServerIngestor(profile: profile) })
     }
 }
 
@@ -72,6 +75,11 @@ public struct PipelineServices: Sendable {
 ///   `failed` with the error message, in `meta.json`. A failure stops the run
 ///   and is rethrown; the next run resumes at the failed stage.
 /// - `from` forces that stage and every later one to run again.
+/// - When the profile is not connected to a gbrain server
+///   (``GbrainServerError/notConnected(profile:)``), `ingested` becomes
+///   `blocked` with that explanation: the transcript, summary and `page.md`
+///   stay, the run returns normally, and a later run (after connecting the
+///   profile) writes the page.
 /// - At most one pipeline run is active at a time, across processes too (the
 ///   app and the CLI share `<root>/locks/pipeline.lock`): the model servers are
 ///   shared and take one request at a time, and two runs must never work on
@@ -177,6 +185,11 @@ public struct Pipeline: Sendable {
                     PipelineEvent(
                         sessionID: sessionID, stage: stage, kind: .finished, fraction: 1,
                         message: "\(stage.rawValue) done in \(seconds) s" + (note.map { " (\($0))" } ?? "")))
+            } catch GbrainServerError.notConnected(let profile) {
+                let message = GbrainServerError.notConnected(profile: profile).description
+                meta = try store.update(profile: profileID, id: sessionID) { $0.mark(stage, .blocked, error: message) }
+                onEvent(PipelineEvent(sessionID: sessionID, stage: stage, kind: .blocked, message: message))
+                break
             } catch {
                 let message = Self.describe(error)
                 _ = try? store.update(profile: profileID, id: sessionID) { $0.mark(stage, .failed, error: message) }
@@ -281,12 +294,9 @@ public struct Pipeline: Sendable {
         let page: BrainPage
         if meta.kind == .meeting {
             page = renderer.meetingPage(
-                meta: meta, notes: notes, transcript: try Transcript.load(from: directory), slug: slug,
-                factsBackstop: profile.factsBackstop)
+                meta: meta, notes: notes, transcript: try Transcript.load(from: directory), slug: slug)
         } else {
-            page = renderer.textPage(
-                meta: meta, notes: notes, source: try Self.readSource(directory), slug: slug,
-                factsBackstop: profile.factsBackstop)
+            page = renderer.textPage(meta: meta, notes: notes, source: try Self.readSource(directory), slug: slug)
         }
         try writeAtomically(Data(page.markdown.utf8), to: directory.appending(path: Self.pageFileName))
         let ingestor = try services.brain(profile)
@@ -294,7 +304,8 @@ public struct Pipeline: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try writeAtomically(try encoder.encode(result), to: directory.appending(path: IngestReport.fileName))
-        return "\(result.slug) \(result.noop ? "unchanged" : (result.putStatus ?? "written"))"
+        return "\(result.slug) \(result.noop ? "unchanged" : (result.status ?? "written"))"
+            + (result.revision.map { ", revision \($0)" } ?? "")
     }
 
     static func readSource(_ directory: URL) throws -> String {
@@ -312,7 +323,7 @@ public struct Pipeline: Sendable {
         case is CancellationError: "cancelled"
         case let error as ObserverError: error.description
         case let error as ModelClientError: error.description
-        case let error as GbrainError: error.description
+        case let error as GbrainServerError: error.description
         case let error as Summarizer.Failure: error.description
         case let error as PipelineError: error.message
         default: error.localizedDescription

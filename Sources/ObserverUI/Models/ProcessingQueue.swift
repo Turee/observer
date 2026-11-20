@@ -164,7 +164,7 @@ public final class ProcessingQueue {
             current?.message = event.message
         case .warning:
             warnings[job.session, default: []].append(event.message)
-        case .finished, .skipped, .failed:
+        case .finished, .skipped, .failed, .blocked:
             break
         }
     }

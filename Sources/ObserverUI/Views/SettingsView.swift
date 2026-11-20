@@ -170,7 +170,7 @@ struct ProfilesSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             Label {
-                Text("Profiles are isolated. Each profile has its own sessions, voice prints and gbrain brain, and Observer never reads or writes another profile's data while working in one. Removing a profile keeps its files on disk.")
+                Text("Profiles are isolated. Each profile has its own sessions, voice prints and gbrain server credential, and Observer never reads or writes another profile's data while working in one. Removing a profile keeps its files on disk.")
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "lock.shield").foregroundStyle(Color.accentColor)
@@ -206,12 +206,26 @@ struct ProfileCard: View {
                     Button("Remove", role: .destructive) { model.removeProfile(profile.id) }
                 }
             }
-            SettingsRow(label: "gbrain home") {
-                Text(profile.gbrainHome).font(.caption.monospaced()).textSelection(.enabled)
-                    .lineLimit(2).truncationMode(.middle)
+            SettingsRow(label: "gbrain server") {
+                PlainTextField(prompt: "http://127.0.0.1:7433", text: connection(\.url))
             }
-            SettingsRow(label: "Brain") {
-                Text(profile.managed ? "Created and maintained by Observer" : "Existing brain: Observer only adds pages")
+            SettingsRow(label: "Credentials file") {
+                PlainTextField(prompt: "file from gbrain mcp grant --credentials-out", text: connection(\.credentialsFile))
+            }
+            SettingsRow(label: "Connection") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ConnectionStatusView(profile: profile, state: model.connections[profile.id])
+                    HStack(spacing: 8) {
+                        Button(model.connections[profile.id] == .checking ? "Checking…" : "Check Connection") {
+                            Task { await model.checkConnection(profile.id) }
+                        }
+                        .disabled(!profile.isConnected || model.connections[profile.id] == .checking)
+                        if model.connectionChanged(profile) {
+                            Button("Save Connection") { Task { await model.saveConnection(profile.id) } }
+                                .keyboardShortcut(.defaultAction)
+                        }
+                    }
+                }
             }
             SettingsRow(label: "Rename") {
                 HStack {
@@ -229,13 +243,83 @@ struct ProfileCard: View {
     private var rename: Binding<String> {
         Binding(get: { model.renames[profile.id] ?? "" }, set: { model.renames[profile.id] = $0 })
     }
+
+    private func connection(_ field: WritableKeyPath<SettingsModel.ConnectionDraft, String>) -> Binding<String> {
+        Binding(
+            get: { model.connectionDraft(profile)[keyPath: field] },
+            set: { value in
+                var draft = model.connectionDraft(profile)
+                draft[keyPath: field] = value
+                model.connectionDrafts[profile.id] = draft
+            })
+    }
+}
+
+/// A rounded text field whose placeholder is shown verbatim (a URL in a
+/// localized placeholder would be rendered as a link).
+struct PlainTextField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        TextField(text: $text, prompt: Text(verbatim: prompt)) { Text(verbatim: prompt) }
+            .textFieldStyle(.roundedBorder)
+    }
+}
+
+/// A profile's gbrain connection: not connected, not checked yet, checking, or the last check's result.
+struct ConnectionStatusView: View {
+    let profile: Profile
+    let state: SettingsModel.ConnectionState?
+
+    var body: some View {
+        Label {
+            Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(color)
+        }
+        .font(.callout)
+    }
+
+    private var check: GbrainConnectionCheck? {
+        if case .checked(let check)? = state { return check }
+        return nil
+    }
+
+    private var text: String {
+        guard profile.isConnected else { return "Not connected: pages are kept on this Mac until you connect a server" }
+        if state == .checking { return "Checking…" }
+        guard let check else { return "Not checked yet" }
+        return check.summary
+    }
+
+    private var symbol: String {
+        guard profile.isConnected else { return "bolt.horizontal.circle" }
+        switch check?.outcome {
+        case .connected?: return "checkmark.circle.fill"
+        case .limited?, .failed?: return "xmark.circle.fill"
+        case .notConfigured?, nil: return "circle.dotted"
+        }
+    }
+
+    private var color: Color {
+        guard profile.isConnected else { return .orange }
+        switch check?.outcome {
+        case .connected?: return .green
+        case .limited?, .failed?: return .red
+        case .notConfigured?, nil: return .secondary
+        }
+    }
 }
 
 struct AddProfileForm: View {
     @Bindable var model: SettingsModel
 
     var body: some View {
-        SettingsGroup(title: "Add a profile") {
+        SettingsGroup(
+            title: "Add a profile",
+            footnote: "Create the credential on the brain's host with gbrain mcp grant (see the README). A profile without a server still records and summarises; its pages are sent once you connect it."
+        ) {
             SettingsRow(label: "Name") {
                 TextField("Työ", text: $model.newProfile.name).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
             }
@@ -243,24 +327,11 @@ struct AddProfileForm: View {
                 TextField(model.newProfile.resolvedID.isEmpty ? "derived from the name" : model.newProfile.resolvedID, text: $model.newProfile.id)
                     .textFieldStyle(.roundedBorder).frame(maxWidth: 260)
             }
-            SettingsRow(label: "Brain") {
-                Picker("Brain", selection: $model.newProfile.existingBrain) {
-                    Text("New brain").tag(false)
-                    Text("Existing gbrain").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 260)
+            SettingsRow(label: "gbrain server") {
+                PlainTextField(prompt: "optional, e.g. http://127.0.0.1:7433", text: $model.newProfile.gbrainURL)
             }
-            if model.newProfile.existingBrain {
-                SettingsRow(label: "Folder") {
-                    TextField("Folder that contains .gbrain", text: $model.newProfile.existingHome)
-                        .textFieldStyle(.roundedBorder)
-                }
-            }
-            SettingsRow(label: "gbrain home") {
-                Text(model.newProfileHome.isEmpty ? "–" : model.newProfileHome)
-                    .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+            SettingsRow(label: "Credentials file") {
+                PlainTextField(prompt: "file from gbrain mcp grant --credentials-out", text: $model.newProfile.credentialsFile)
             }
             HStack {
                 Spacer()
@@ -291,9 +362,6 @@ struct EndpointsSettings: View {
                 field("Base URL", text: $model.draft.sttBaseURL, prompt: STTConfig.defaultBaseURL)
                 field("Model", text: $model.draft.sttModel, prompt: STTConfig.defaultModel)
                 field("Key file", text: $model.draft.sttKeyFile, prompt: "none")
-            }
-            SettingsGroup(title: "gbrain", footnote: "Leave empty to look on PATH, in ~/.bun/bin, ~/.local/bin and Homebrew.") {
-                field("Executable", text: $model.draft.gbrainPath, prompt: "found automatically")
             }
             DraftButtons(model: model)
         }
@@ -337,7 +405,7 @@ struct HealthSettings: View {
     }
 
     private var statusLine: String {
-        if health.isRunning { return "Checking the endpoints, gbrain and permissions…" }
+        if health.isRunning { return "Checking the endpoints, gbrain servers and permissions…" }
         guard let date = health.lastRun else { return "Not checked yet" }
         let failures = health.failures
         return (failures == 0 ? "All checks passed" : "\(failures) problem\(failures == 1 ? "" : "s") found")

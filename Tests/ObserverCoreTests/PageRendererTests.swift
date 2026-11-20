@@ -54,21 +54,20 @@ import Testing
                 TranscriptSegment(start: 12, end: 14, speaker: "Aino Virtanen", track: .system, text: "Selvä."),
                 TranscriptSegment(start: 15, end: 16, speaker: "Muut", track: .system, text: "Joo."),
             ])
-        let page = renderer.meetingPage(meta: meta(.meeting), notes: notes, transcript: transcript, slug: "meetings/x", factsBackstop: false)
-        #expect(page.isMeeting)
+        let page = renderer.meetingPage(meta: meta(.meeting), notes: notes, transcript: transcript, slug: "meetings/x")
         let text = page.markdown
         #expect(text.hasPrefix("---\ntype: meeting\ntitle: \"Julkaisupalaveri \\\"v2\\\"\"\ndate: 2026-11-18\nstarted_at: \"2026-11-18T09:00:00+02:00\"\nduration_min: 32\nattendees: [\"Aino Virtanen\"]\n"))
         for line in [
             "connector: observer", "observer_id: \"20261118-090000-meeting-ab12cd\"", "audio_tracks: [mic, system]",
-            "facts_backstop: false", "language: fi", "## Summary\nSovittiin julkaisusta.", "## Decisions\n- Julkaistaan tiistaina.",
+            "language: fi", "## Summary\nSovittiin julkaisusta.", "## Decisions\n- Julkaistaan tiistaina.",
             "- [ ] Ture: Testata versio. (määräaika: maanantaina, 2026-11-23)",
             "**Attendees:** [[people/aino-virtanen|Aino Virtanen]]",
             "## Transcript\n**Ture** (00:00:05): Aloitetaan.\n**Aino Virtanen** (00:00:12): Selvä.\n**Muut** (00:00:15): Joo.\n",
         ] {
             #expect(text.contains(line), "missing: \(line)")
         }
-        let withFacts = renderer.meetingPage(meta: meta(.meeting), notes: notes, transcript: transcript, slug: "meetings/x", factsBackstop: true)
-        #expect(!withFacts.markdown.contains("facts_backstop"))
+        // Whether facts are extracted is the server's decision: the page does not opt out.
+        #expect(!text.contains("facts_backstop"))
     }
 
     @Test func savedThreadPage() {
@@ -80,8 +79,7 @@ import Testing
             [2026-11-16 09:16] Laura Heikkinen: Kiitos!
             """
         let notes = Notes(title: "Staging jumissa", summary: "Levy siivottiin.")
-        let page = renderer.textPage(meta: meta(.slackThread), notes: notes, source: source, slug: "slack/saved/x", factsBackstop: false)
-        #expect(!page.isMeeting)
+        let page = renderer.textPage(meta: meta(.slackThread), notes: notes, source: source, slug: "slack/saved/x")
         let text = page.markdown
         for line in [
             "type: slack", "date: 2026-11-16", "participants: [\"Laura Heikkinen\", \"Jari Nieminen\"]", "messages: 3",
@@ -89,7 +87,7 @@ import Testing
         ] {
             #expect(text.contains(line), "missing: \(line)")
         }
-        let note = renderer.textPage(meta: meta(.note, title: "Oma muistiinpano"), notes: notes, source: "vapaata tekstiä", slug: "notes/x", factsBackstop: false)
+        let note = renderer.textPage(meta: meta(.note, title: "Oma muistiinpano"), notes: notes, source: "vapaata tekstiä", slug: "notes/x")
         #expect(note.markdown.contains("type: note"))
         #expect(note.markdown.contains("title: \"Oma muistiinpano\""))
         #expect(note.markdown.contains("## Text\nvapaata tekstiä"))
@@ -101,13 +99,13 @@ import Testing
         let source = "Pekka: Siirretään migraatio tammikuulle.\nLaura: Sopii.\nPekka: Teen tiketin.\nTure: Kiitos!"
         let page = renderer.textPage(
             meta: meta(.slackThread), notes: Notes(title: "Migraatio", summary: "Siirretään."), source: source,
-            slug: "slack/saved/x", factsBackstop: false)
+            slug: "slack/saved/x")
         #expect(page.markdown.contains("messages: 4"))
         #expect(page.markdown.contains("**Messages:** 4"))
         #expect(page.markdown.contains("participants: [\"Pekka\", \"Laura\", \"Ture\"]"))
         let prose = renderer.textPage(
             meta: meta(.slackThread), notes: Notes(title: "X", summary: "Y."), source: "pelkkää tekstiä ilman nimiä",
-            slug: "slack/saved/y", factsBackstop: false)
+            slug: "slack/saved/y")
         #expect(!prose.markdown.contains("**Messages:**"))
         #expect(!prose.markdown.contains("messages:"))
     }

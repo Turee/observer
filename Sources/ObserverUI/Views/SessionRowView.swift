@@ -30,6 +30,13 @@ struct SessionRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
+                if case .notConnected = row.status {
+                    Text("Connect this profile to a gbrain server in Settings › Profiles, then retry.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if case .processing(_, let fraction) = row.status {
                     ProgressBar(fraction: fraction).padding(.top, 2)
                 }
@@ -114,6 +121,7 @@ struct StatusPill: View {
         case .queued, .waiting, .done: .secondary
         case .processing: .accentColor
         case .failed: .red
+        case .notConnected: .orange
         }
     }
 }

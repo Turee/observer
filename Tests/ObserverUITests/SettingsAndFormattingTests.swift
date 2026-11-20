@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 @Suite struct SettingsModelTests {
-    @Test func addsAManagedProfileWithTheDefaultHome() throws {
+    @Test func addsAProfileWithoutAServer() throws {
         let harness = Harness(paths: try makeHome())
         let settings = SettingsModel(app: harness.app())
         settings.newProfile.name = "Sivuprojekti Ä"
@@ -14,31 +14,54 @@ import Testing
         settings.addProfile()
         #expect(settings.error == nil)
         let profile = try #require(settings.app.config.profile(try ProfileID("sivuprojekti-a")))
-        #expect(profile.managed)
-        #expect(profile.gbrainHome == harness.paths.defaultGbrainHome(profile.id).path)
+        #expect(!profile.isConnected)
         #expect(try ConfigStore(paths: harness.paths).load().profiles.count == 2)
         #expect(settings.newProfile == SettingsModel.NewProfile())
     }
 
-    @Test func existingBrainNeedsAGbrainFolderAndIsUnmanaged() throws {
+    @Test func addsAConnectedProfileOnlyWithBothFields() throws {
         let harness = Harness(paths: try makeHome())
         let settings = SettingsModel(app: harness.app())
-        let brain = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "observer-ui-brain-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: brain, withIntermediateDirectories: true)
-        settings.newProfile = SettingsModel.NewProfile()
-        settings.newProfile.name = "Vanha"
-        settings.newProfile.existingBrain = true
-        settings.newProfile.existingHome = brain.path
+        settings.newProfile.name = "Työ"
+        settings.newProfile.gbrainURL = "http://127.0.0.1:7433/mcp"
         settings.addProfile()
-        #expect(settings.error?.contains("no .gbrain folder") == true)
+        #expect(settings.error?.contains("both") == true)
         #expect(settings.app.config.profiles.count == 1)
-
-        try FileManager.default.createDirectory(at: brain.appending(path: ".gbrain"), withIntermediateDirectories: true)
+        settings.newProfile.credentialsFile = "/tmp/tyo.json"
         settings.addProfile()
         #expect(settings.error == nil)
-        let profile = try #require(settings.app.config.profile(try ProfileID("vanha")))
-        #expect(!profile.managed)
-        #expect(profile.gbrainHome == brain.path)
+        let profile = try #require(settings.app.config.profile(try ProfileID("tyo")))
+        #expect(profile.gbrainURL == "http://127.0.0.1:7433")
+        #expect(profile.gbrainCredentialsFile == "/tmp/tyo.json")
+    }
+
+    /// Connecting a profile checks it and queues the sessions that were waiting for a server.
+    @Test func savingAConnectionChecksItAndQueuesWaitingSessions() async throws {
+        let paths = try makeHome()
+        let harness = Harness(paths: paths)
+        let app = harness.app()
+        let store = SessionStore(paths: paths)
+        var waiting = try store.create(profile: app.config.activeProfileID, kind: .note, title: "x", startedAt: Date())
+        for stage in [PipelineStage.recorded, .transcribed, .summarized] { waiting.mark(stage, .done) }
+        waiting.mark(.ingested, .blocked, error: "not connected")
+        try store.update(waiting)
+        let settings = SettingsModel(app: app)
+        let id = app.config.activeProfileID
+        settings.connectionDrafts[id] = .init(url: "http://127.0.0.1:7533", credentialsFile: "")
+        await settings.saveConnection(id)
+        #expect(settings.error?.contains("both") == true)
+        settings.connectionDrafts[id] = .init(url: "http://127.0.0.1:7533", credentialsFile: "/tmp/creds.json")
+        await settings.saveConnection(id)
+        #expect(settings.error == nil)
+        #expect(app.config.profile(id)?.isConnected == true)
+        guard case .checked(let check)? = settings.connections[id] else {
+            Issue.record("no connection check")
+            return
+        }
+        #expect(check.outcome == .connected)
+        #expect(settings.message?.contains("1 waiting session") == true)
+        await app.queue.waitUntilIdle()
+        #expect(harness.processor.calls.contains { $0.session == waiting.id })
     }
 
     @Test func renamesAndRemovesButNeverTheActiveProfile() throws {
@@ -144,7 +167,7 @@ import Testing
         #expect(await checker.run(.microphone, config: config, paths: paths, microphone: .notDetermined, systemAudio: .none).status == .info)
         #expect(await checker.run(.microphone, config: config, paths: paths, microphone: .denied, systemAudio: .none).status == .failed)
         #expect(await checker.run(.systemAudio, config: config, paths: paths, microphone: .granted, systemAudio: .probablyNotPermitted).status == .warning)
-        #expect(await checker.run(.brain, config: config, paths: paths, microphone: .granted, systemAudio: .none).status == .info)
+        #expect(await checker.run(.gbrain, config: config, paths: paths, microphone: .granted, systemAudio: .none).status == .info)
         #expect(harness.microphone.requests == 0)
     }
 
@@ -189,6 +212,10 @@ import Testing
         #expect(!row(meta).canRetry)
         #expect(row(meta).hasSummary)
         #expect(!row(meta).hasTranscript)
+        meta.mark(.ingested, .blocked, error: "profile work is not connected to a gbrain server")
+        #expect(row(meta).status == .notConnected(message: "profile work is not connected to a gbrain server"))
+        #expect(row(meta).statusText == "Not sent to gbrain")
+        #expect(row(meta).canRetry && !row(meta).isFailed)
     }
 
     @Test func titleFallsBackToNotesThenKind() throws {

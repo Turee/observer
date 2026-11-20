@@ -11,7 +11,7 @@ func makeHome(profiles: [String] = ["work"]) throws -> ObserverPaths {
     let ids = try profiles.map { try ProfileID($0) }
     let config = ObserverConfig(
         activeProfileID: ids[0],
-        profiles: ids.map { Profile(id: $0, name: $0.rawValue.capitalized, gbrainHome: paths.defaultGbrainHome($0).path) })
+        profiles: ids.map { Profile(id: $0, name: $0.rawValue.capitalized) })
     try ConfigStore(paths: paths).save(config)
     return paths
 }
@@ -258,10 +258,23 @@ struct Harness {
             clipboard: clipboard, system: system, activity: activity, loginItem: loginItem,
             notifications: notifications,
             health: HealthChecker(
-                transport: transport, findGbrain: { _ in URL(fileURLWithPath: "/opt/gbrain") },
-                brainState: { _, _, _ in .absent }, diarizationModels: { _, _ in (true, "/models") },
+                transport: transport, gbrainConnection: Harness.fakeConnection, diarizationModels: { _, _ in (true, "/models") },
                 prompts: { "/prompts" }))
     }
 
     func app() -> AppModel { AppModel(paths: paths, services: services, autoTick: false) }
+
+    /// Connection checks without a network: a profile whose server URL contains
+    /// "broken" fails, any other configured one is connected.
+    static let fakeConnection: @Sendable (Profile) async -> GbrainConnectionCheck = { profile in
+        guard let url = profile.gbrainURL else {
+            return GbrainConnectionCheck(profile: profile.id, server: nil, outcome: .notConfigured)
+        }
+        if url.contains("broken") {
+            return GbrainConnectionCheck(profile: profile.id, server: url, outcome: .failed("gbrain server \(url) is not reachable"))
+        }
+        return GbrainConnectionCheck(
+            profile: profile.id, server: url, outcome: .connected,
+            identity: GbrainIdentity(clientID: "gbrain_cl_test", clientName: "observer", scopes: ["read", "write"]))
+    }
 }

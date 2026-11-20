@@ -4,50 +4,50 @@ import Testing
 @testable import ObserverCore
 
 @Suite struct ConfigPipelineFieldsTests {
-    /// A config.json written before the pipeline fields existed.
-    @Test func oldConfigDecodesWithDefaults() throws {
+    /// A config.json written by the version that drove the gbrain CLI: its
+    /// per-profile brain fields and `gbrainPath` are ignored, and the profile is
+    /// not connected.
+    @Test func cliEraConfigDecodesWithTheBrainFieldsIgnored() throws {
         let json = #"""
-            {"version":1,"activeProfileID":"default","profiles":[{"id":"default","name":"Default","gbrainHome":"/tmp/b"}],
+            {"version":1,"activeProfileID":"default","gbrainPath":"/opt/gbrain",
+             "profiles":[{"id":"default","name":"Default","gbrainHome":"/tmp/b","managed":false,
+                          "providerBaseURL":"http://p/v1","providerAPIKeyFile":"~/k","embeddingModel":"m",
+                          "embeddingDimensions":1024,"factsBackstop":true}],
              "llm":{"baseURL":"http://g/v1","model":"m","apiKeyFile":"~/k"},"stt":{"baseURL":"http://s/v1","model":"w","language":"fi"}}
             """#
         let config = try JSONDecoder().decode(ObserverConfig.self, from: Data(json.utf8))
         #expect(config.userDisplayName == "Minä")
-        #expect(config.gbrainPath == nil)
+        #expect(config.decodeWarnings.isEmpty)
         let profile = try #require(config.profiles.first)
-        #expect(profile.managed)
-        #expect(profile.providerBaseURL == nil)
-        #expect(profile.resolvedProviderBaseURL(llm: config.llm) == "http://g/v1")
-        #expect(profile.resolvedProviderAPIKeyFile(llm: config.llm) == "~/k")
-        #expect(profile.embeddingModel == "qwen3-embedding-4b")
-        #expect(profile.embeddingDimensions == 2560)
-        #expect(profile.factsBackstop == false)
+        #expect(profile == Profile(id: ObserverConfig.defaultProfileID, name: "Default"))
+        #expect(!profile.isConnected)
+        // Saving writes only the current fields.
+        let encoded = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+        for dropped in ["gbrainHome", "managed", "providerBaseURL", "embeddingModel", "factsBackstop", "gbrainPath"] {
+            #expect(!encoded.contains(dropped), "\(dropped)")
+        }
     }
 
-    @Test func newFieldsRoundTrip() throws {
+    @Test func connectionRoundTrips() throws {
         let root = TempRoot()
         var config = ObserverConfig.defaults(paths: root.paths)
         config.userDisplayName = "Ture"
-        try config.addProfile(id: try ProfileID("real"), name: "Real", gbrainHome: "/Users/x", paths: root.paths) {
-            $0.managed = false
-            $0.providerBaseURL = "http://127.0.0.1:8001/v1"
-            $0.embeddingDimensions = 1024
+        try config.addProfile(id: try ProfileID("real"), name: "Real", paths: root.paths) {
+            try $0.set(key: "gbrainURL", value: "http://localhost:7433")
+            try $0.set(key: "gbrainCredentials", value: "~/creds/real.json")
         }
         let store = ConfigStore(paths: root.paths)
         try store.save(config)
         let loaded = try store.load()
         #expect(loaded == config)
-        #expect(loaded.profile(try ProfileID("real"))?.managed == false)
-        #expect(loaded.profile(try ProfileID("real"))?.embeddingDimensions == 1024)
+        #expect(loaded.profile(try ProfileID("real"))?.gbrainCredentialsFile == "~/creds/real.json")
     }
 
-    @Test func badNewFieldsFallBack() throws {
-        let json = #"{"profiles":[{"id":"a","managed":"yes","embeddingDimensions":-5,"embeddingModel":"","providerBaseURL":""}],"userDisplayName":"  "}"#
+    @Test func blankConnectionFieldsMeanNotConnected() throws {
+        let json = #"{"profiles":[{"id":"a","gbrainURL":"  ","gbrainCredentialsFile":""}],"userDisplayName":"  "}"#
         let config = try JSONDecoder().decode(ObserverConfig.self, from: Data(json.utf8))
         let profile = try #require(config.profiles.first)
-        #expect(profile.managed)
-        #expect(profile.embeddingDimensions == 2560)
-        #expect(profile.embeddingModel == "qwen3-embedding-4b")
-        #expect(profile.providerBaseURL == nil)
+        #expect(profile.gbrainURL == nil && profile.gbrainCredentialsFile == nil)
         #expect(config.userDisplayName == "Minä")
     }
 
@@ -57,16 +57,16 @@ import Testing
         try config.set(key: "userDisplayName", value: "Ture")
         #expect(config.userDisplayName == "Ture")
         #expect(throws: ObserverError.self) { try config.set(key: "userDisplayName", value: " ") }
+        #expect(throws: ObserverError.self) { try config.set(key: "gbrainPath", value: "/x") }
         var profile = try #require(config.profiles.first)
-        try profile.set(key: "managed", value: "false")
-        try profile.set(key: "providerBaseURL", value: "http://x/v1")
-        try profile.set(key: "factsBackstop", value: "true")
-        #expect(!profile.managed && profile.factsBackstop && profile.providerBaseURL == "http://x/v1")
-        try profile.set(key: "providerBaseURL", value: "")
-        #expect(profile.providerBaseURL == nil)
-        #expect(throws: ObserverError.self) { try profile.set(key: "embeddingDimensions", value: "0") }
-        #expect(throws: ObserverError.self) { try profile.set(key: "bogus", value: "1") }
-        config.profiles[0].providerBaseURL = "ftp://x"
-        #expect(config.validate(paths: root.paths).contains { $0.contains("providerBaseURL") })
+        try profile.set(key: "gbrainURL", value: "https://brain.example/mcp")
+        try profile.set(key: "gbrainCredentials", value: "/c.json")
+        #expect(profile.gbrainURL == "https://brain.example" && profile.isConnected)
+        try profile.set(key: "gbrainURL", value: "")
+        #expect(profile.gbrainURL == nil && !profile.isConnected)
+        #expect(throws: ObserverError.self) { try profile.set(key: "gbrainURL", value: "brain:7433") }
+        #expect(throws: ObserverError.self) { try profile.set(key: "managed", value: "false") }
+        config.profiles[0] = profile
+        #expect(config.validate(paths: root.paths).contains { $0.contains("both") })
     }
 }

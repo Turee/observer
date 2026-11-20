@@ -33,7 +33,6 @@ public final class SettingsModel {
         public var sttBaseURL: String
         public var sttModel: String
         public var sttKeyFile: String
-        public var gbrainPath: String
 
         init(_ config: ObserverConfig) {
             llmBaseURL = config.llm.baseURL
@@ -42,7 +41,6 @@ public final class SettingsModel {
             sttBaseURL = config.stt.baseURL
             sttModel = config.stt.model
             sttKeyFile = config.stt.apiKeyFile ?? ""
-            gbrainPath = config.gbrainPath ?? ""
         }
 
         func apply(to config: inout ObserverConfig) throws {
@@ -53,7 +51,6 @@ public final class SettingsModel {
             try config.set(key: "stt.baseURL", value: trimmed(sttBaseURL))
             try config.set(key: "stt.model", value: trimmed(sttModel))
             try config.set(key: "stt.apiKeyFile", value: trimmed(sttKeyFile))
-            try config.set(key: "gbrainPath", value: trimmed(gbrainPath))
             if trimmed(llmKeyFile).isEmpty { throw ObserverError.invalidValue("the LLM key file path must not be empty") }
         }
     }
@@ -63,10 +60,10 @@ public final class SettingsModel {
         public var name = ""
         /// Leave empty to derive it from the name.
         public var id = ""
-        /// Use a gbrain that already exists instead of letting Observer create one.
-        public var existingBrain = false
-        /// The existing brain's home: the folder that contains `.gbrain`.
-        public var existingHome = ""
+        /// The gbrain server URL; may stay empty (the profile is then not connected).
+        public var gbrainURL = ""
+        /// The credentials file from `gbrain mcp grant --credentials-out`.
+        public var credentialsFile = ""
         public init() {}
 
         /// The id the profile gets: the typed id, or one made from the name.
@@ -84,6 +81,33 @@ public final class SettingsModel {
     public var newProfile = NewProfile()
     /// Renames being typed, by profile.
     public var renames: [ProfileID: String] = [:]
+
+    /// A profile's gbrain connection being edited.
+    public struct ConnectionDraft: Equatable, Sendable {
+        public var url: String
+        public var credentialsFile: String
+
+        public init(url: String = "", credentialsFile: String = "") {
+            self.url = url
+            self.credentialsFile = credentialsFile
+        }
+
+        init(_ profile: Profile) {
+            url = profile.gbrainURL ?? ""
+            credentialsFile = profile.gbrainCredentialsFile ?? ""
+        }
+    }
+
+    /// The connection status shown on a profile card.
+    public enum ConnectionState: Equatable, Sendable {
+        case checking
+        case checked(GbrainConnectionCheck)
+    }
+
+    /// Connection edits being typed, by profile (absent = the saved values).
+    public var connectionDrafts: [ProfileID: ConnectionDraft] = [:]
+    /// The last connection check per profile.
+    public private(set) var connections: [ProfileID: ConnectionState] = [:]
     public private(set) var error: String?
     public private(set) var message: String?
     public private(set) var launchAtLogin: Bool
@@ -130,13 +154,6 @@ public final class SettingsModel {
         commit(enabled ? "Speaker diarization is on" : "Speaker diarization is off") { $0.diarization.enabled = enabled }
     }
 
-    /// The gbrain home a new profile would get.
-    public var newProfileHome: String {
-        if newProfile.existingBrain { return expandTilde(newProfile.existingHome.trimmingCharacters(in: .whitespaces)) }
-        guard let id = try? ProfileID(newProfile.resolvedID) else { return "" }
-        return app.paths.defaultGbrainHome(id).path
-    }
-
     public func addProfile() {
         let name = newProfile.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return fail("Give the profile a name") }
@@ -146,20 +163,68 @@ public final class SettingsModel {
         } catch {
             return fail("The id may contain only a-z, 0-9 and '-' (1-64 characters)")
         }
-        let existing = newProfile.existingBrain
-        let home = newProfileHome
-        if existing {
-            guard home.hasPrefix("/") else { return fail("Choose the folder that contains the existing .gbrain") }
-            guard FileManager.default.fileExists(atPath: URL(fileURLWithPath: home).appending(path: ".gbrain").path) else {
-                return fail("\(home) has no .gbrain folder: choose the folder that contains it")
-            }
+        let url = newProfile.gbrainURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let file = newProfile.credentialsFile.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard url.isEmpty == file.isEmpty else {
+            return fail("Give both the gbrain server URL and the credentials file, or neither")
         }
-        commit("Added profile \(name)") { config in
-            try config.addProfile(id: id, name: name, gbrainHome: existing ? home : nil, paths: self.app.paths) {
-                $0.managed = !existing
+        commit(url.isEmpty ? "Added profile \(name); connect it to a gbrain server later" : "Added profile \(name)") {
+            config in
+            try config.addProfile(id: id, name: name, paths: self.app.paths) { profile in
+                try profile.set(key: "gbrainURL", value: url)
+                try profile.set(key: "gbrainCredentials", value: file)
             }
         }
         if error == nil { newProfile = NewProfile() }
+    }
+
+    /// The connection fields shown for a profile: what is being typed, or the saved values.
+    public func connectionDraft(_ profile: Profile) -> ConnectionDraft {
+        connectionDrafts[profile.id] ?? ConnectionDraft(profile)
+    }
+
+    /// True when the typed connection differs from the saved one.
+    public func connectionChanged(_ profile: Profile) -> Bool {
+        connectionDraft(profile) != ConnectionDraft(profile)
+    }
+
+    /// Saves a profile's server URL and credentials file (both empty
+    /// disconnects it), then checks the connection. Sessions of the profile
+    /// that were waiting for a server are queued again.
+    public func saveConnection(_ id: ProfileID) async {
+        guard let profile = app.config.profile(id) else { return }
+        let draft = connectionDraft(profile)
+        let url = draft.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let file = draft.credentialsFile.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard url.isEmpty == file.isEmpty else {
+            return fail("Give both the gbrain server URL and the credentials file, or neither")
+        }
+        commit(url.isEmpty ? "Disconnected \(profile.name) from gbrain" : "Saved the gbrain connection of \(profile.name)") {
+            config in
+            guard let index = config.profiles.firstIndex(where: { $0.id == id }) else {
+                throw ObserverError.notFound("no profile \(id)")
+            }
+            try config.profiles[index].set(key: "gbrainURL", value: url)
+            try config.profiles[index].set(key: "gbrainCredentials", value: file)
+        }
+        guard error == nil else { return }
+        connectionDrafts[id] = nil
+        connections[id] = nil
+        guard !url.isEmpty else { return }
+        await checkConnection(id)
+        if case .checked(let check)? = connections[id], check.outcome == .connected {
+            let queued = app.retryBlockedIngestion(profile: id)
+            if queued > 0 {
+                message = "Connected; sending \(queued) waiting session\(queued == 1 ? "" : "s") to gbrain"
+            }
+        }
+    }
+
+    /// Checks the saved connection of a profile (health and `whoami`).
+    public func checkConnection(_ id: ProfileID) async {
+        guard let profile = app.config.profile(id) else { return }
+        connections[id] = .checking
+        connections[id] = .checked(await health.checker.gbrainConnection(profile))
     }
 
     public func renameProfile(_ id: ProfileID) {
@@ -173,7 +238,7 @@ public final class SettingsModel {
         if error == nil { renames[id] = nil }
     }
 
-    /// Removes a profile from the configuration. Its sessions and brain stay on disk.
+    /// Removes a profile from the configuration. Its sessions stay on disk; nothing changes on its gbrain server.
     public func removeProfile(_ id: ProfileID) {
         commit("Removed profile \(id.rawValue); its files were kept") { try $0.removeProfile(id) }
     }

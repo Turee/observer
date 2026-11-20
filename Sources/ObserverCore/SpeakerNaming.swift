@@ -167,8 +167,7 @@ public struct SpeakerNaming: Sendable {
         }
         if let slug = meta.pageSlug, let transcript, let notesFile {
             let page = PageRenderer(userDisplayName: config.userDisplayName, timeZone: timeZone).meetingPage(
-                meta: meta, notes: notesFile.notes, transcript: transcript, slug: slug,
-                factsBackstop: config.profile(profile)?.factsBackstop ?? false)
+                meta: meta, notes: notesFile.notes, transcript: transcript, slug: slug)
             try writeAtomically(Data(page.markdown.utf8), to: directory.appending(path: Pipeline.pageFileName))
             files.append(Pipeline.pageFileName)
         }

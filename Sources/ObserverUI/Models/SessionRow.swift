@@ -8,6 +8,8 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         case queued(ahead: Int)
         case processing(stage: PipelineStage, fraction: Double?)
         case failed(stage: PipelineStage?, message: String)
+        /// Transcribed and summarised, but the profile has no gbrain server, so the page was not sent.
+        case notConnected(message: String)
         /// Recorded but not processed, and not queued (for example, waiting for a retry).
         case waiting
         case done
@@ -73,6 +75,9 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         for stage in PipelineStage.allCases where meta.status[stage].state == .failed {
             return .failed(stage: stage, message: meta.status[stage].error ?? "unknown error")
         }
+        if meta.status.ingested.state == .blocked {
+            return .notConnected(message: meta.status.ingested.error ?? "not connected to a gbrain server")
+        }
         if Pipeline.stages.allSatisfy({ meta.status[$0].state == .done }) { return .done }
         return .waiting
     }
@@ -85,6 +90,7 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         case .processing(let stage, let fraction):
             StageText.running(stage) + (fraction.map { " \(Int(($0 * 100).rounded())) %" } ?? "…")
         case .failed(let stage, _): StageText.failed(stage)
+        case .notConnected: "Not sent to gbrain"
         case .waiting: "Not processed yet"
         case .done: "Done"
         }
@@ -95,7 +101,7 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         switch status {
         // A recording that failed has nothing to process.
         case .failed(let stage, _): stage != .recorded
-        case .waiting: true
+        case .waiting, .notConnected: true
         default: false
         }
     }

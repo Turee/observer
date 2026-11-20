@@ -34,10 +34,6 @@ public struct ObserverPaths: Sendable, Equatable {
         profilesDirectory.appending(path: id.rawValue, directoryHint: .isDirectory)
     }
 
-    public func defaultGbrainHome(_ id: ProfileID) -> URL {
-        profileDirectory(id).appending(path: "gbrain", directoryHint: .isDirectory)
-    }
-
     /// Model files shared by every profile (they hold no user data): `<root>/models`.
     public var modelsDirectory: URL { root.appending(path: "models", directoryHint: .isDirectory) }
 

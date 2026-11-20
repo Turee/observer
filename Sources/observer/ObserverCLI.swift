@@ -13,7 +13,7 @@ struct Observer: AsyncParsableCommand {
         abstract: "Manage Observer profiles, sessions, processing and configuration.",
         discussion: "Data lives under $OBSERVER_HOME (default: ~/Library/Application Support/Observer).",
         subcommands: [
-            Profiles.self, Sessions.self, ProcessCommand.self, Speakers.self, ImportAudio.self, CaptureText.self, Brain.self,
+            Profiles.self, Sessions.self, ProcessCommand.self, Speakers.self, ImportAudio.self, CaptureText.self,
             ConfigCommand.self, Doctor.self,
         ]
     )
@@ -40,10 +40,11 @@ struct CLIError: Error, CustomStringConvertible {
 
 // MARK: profiles
 
-struct Profiles: ParsableCommand {
+struct Profiles: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "profiles", abstract: "List and manage profiles (isolated gbrain installations).",
-        subcommands: [List.self, Add.self, Use.self, Remove.self, Set.self], defaultSubcommand: List.self)
+        commandName: "profiles",
+        abstract: "List and manage profiles (isolated sessions and voice prints, each with its own gbrain server).",
+        subcommands: [List.self, Add.self, Use.self, Remove.self, Set.self, Check.self], defaultSubcommand: List.self)
 
     struct List: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "List profiles; * marks the active one.")
@@ -51,45 +52,39 @@ struct Profiles: ParsableCommand {
             let (_, config) = try loadConfig()
             for profile in config.profiles {
                 let marker = profile.id == config.activeProfileID ? "*" : " "
-                let managed = profile.managed ? "managed" : "unmanaged"
-                print("\(marker) \(profile.id)\t\(profile.name)\t\(profile.gbrainHome)\t\(managed)")
+                let server = profile.gbrainURL ?? "not connected"
+                let credentials = profile.gbrainCredentialsFile ?? "-"
+                print("\(marker) \(profile.id)\t\(profile.name)\t\(server)\t\(credentials)")
             }
         }
     }
 
     struct Add: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Add a profile.")
+        static let configuration = CommandConfiguration(
+            abstract: "Add a profile.",
+            discussion: """
+                Without --gbrain-url and --gbrain-credentials the profile is not connected: its sessions are \
+                transcribed and summarised, and written to gbrain once you connect it with `observer profiles set`.
+                """)
         @Argument(help: "Profile id: lowercase letters, digits and hyphens.") var id: String
         @Option(help: "Display name (default: the id).") var name: String?
-        @Option(help: "Absolute GBRAIN_HOME for this profile (default: <root>/profiles/<id>/gbrain).")
-        var gbrainHome: String?
-        @Flag(help: "Never initialise or migrate this brain; only put pages, embed and extract.")
-        var unmanaged = false
-        @Option(help: "Provider base URL for gbrain's embeddings and chat (default: llm.baseURL).")
-        var providerBaseUrl: String?
-        @Option(help: "Provider key file (default: llm.apiKeyFile).")
-        var providerKeyFile: String?
-        @Option(help: "Embedding model for a new brain (default: \(Profile.defaultEmbeddingModel)).")
-        var embeddingModel: String?
-        @Option(help: "Embedding dimensions for a new brain (default: \(Profile.defaultEmbeddingDimensions)).")
-        var embeddingDimensions: Int?
+        @Option(help: "The gbrain server, for example http://127.0.0.1:7433.") var gbrainUrl: String?
+        @Option(help: "Credentials file written by `gbrain mcp grant ... --credentials-out FILE`.")
+        var gbrainCredentials: String?
 
         func run() throws {
             let (store, config) = try loadConfig()
             var updated = config
             let id = try parseProfileID(id)
             do {
-                try updated.addProfile(id: id, name: name ?? id.rawValue, gbrainHome: gbrainHome, paths: store.paths) {
-                    profile in
-                    profile.managed = !unmanaged
-                    profile.providerBaseURL = providerBaseUrl
-                    profile.providerAPIKeyFile = providerKeyFile
-                    if let embeddingModel { profile.embeddingModel = embeddingModel }
-                    if let embeddingDimensions { profile.embeddingDimensions = embeddingDimensions }
+                try updated.addProfile(id: id, name: name ?? id.rawValue, paths: store.paths) { profile in
+                    if let gbrainUrl { try profile.set(key: "gbrainURL", value: gbrainUrl) }
+                    if let gbrainCredentials { try profile.set(key: "gbrainCredentials", value: gbrainCredentials) }
                 }
             } catch { throw CLIError("\(error)") }
             try store.save(updated)
-            print("added profile \(id) (gbrainHome \(updated.profile(id)?.gbrainHome ?? ""))")
+            let server = updated.profile(id)?.gbrainURL.map { "gbrain server \($0)" } ?? "not connected to gbrain"
+            print("added profile \(id) (\(server))")
         }
     }
 
@@ -107,28 +102,82 @@ struct Profiles: ParsableCommand {
 
     struct Set: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Change one setting of a profile.",
-            discussion: "Keys: \(Profile.settableKeys.joined(separator: ", ")). An empty value resets a provider setting to the llm default.")
+            abstract: "Change a profile's name or gbrain connection.",
+            discussion: """
+                Either options (observer profiles set work --gbrain-url URL --gbrain-credentials FILE) or one \
+                key and value (keys: \(Profile.settableKeys.joined(separator: ", "))). The server URL and the \
+                credentials file are set together; empty values for both disconnect the profile.
+                """)
         @Argument var id: String
-        @Argument var key: String
-        @Argument var value: String
+        @Argument(help: "A key to set (instead of the options).") var key: String?
+        @Argument(help: "The key's value.") var value: String?
+        @Option(help: "Display name.") var name: String?
+        @Option(help: "The gbrain server, for example http://127.0.0.1:7433 (empty: disconnect).") var gbrainUrl: String?
+        @Option(help: "Credentials file from `gbrain mcp grant --credentials-out` (empty: disconnect).")
+        var gbrainCredentials: String?
+
+        func validate() throws {
+            if (key == nil) != (value == nil) { throw ValidationError("give a key and a value, or use the options") }
+            if key == nil, name == nil, gbrainUrl == nil, gbrainCredentials == nil {
+                throw ValidationError("nothing to change")
+            }
+        }
+
         func run() throws {
             let (store, config) = try loadConfig()
             var updated = config
             let id = try parseProfileID(id)
             guard let index = updated.profiles.firstIndex(where: { $0.id == id }) else { throw CLIError("no profile \(id)") }
-            do { try updated.profiles[index].set(key: key, value: value) } catch { throw CLIError("\(error)") }
+            var changes: [(String, String)] = []
+            if let key, let value { changes.append((key, value)) }
+            if let name { changes.append(("name", name)) }
+            if let gbrainUrl { changes.append(("gbrainURL", gbrainUrl)) }
+            if let gbrainCredentials { changes.append(("gbrainCredentials", gbrainCredentials)) }
+            do {
+                for (key, value) in changes { try updated.profiles[index].set(key: key, value: value) }
+            } catch { throw CLIError("\(error)") }
             let issues = updated.validate(paths: store.paths)
             if !issues.isEmpty { throw CLIError("refusing to save: \(issues.joined(separator: "; "))") }
             try store.save(updated)
-            print("profile \(id): \(key) = \(value)")
+            let profile = updated.profiles[index]
+            print(
+                "profile \(id): name \(profile.name), gbrain server \(profile.gbrainURL ?? "none"), "
+                    + "credentials \(profile.gbrainCredentialsFile ?? "none")")
+        }
+    }
+
+    struct Check: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Check profiles' gbrain connections and print what each credential may do.",
+            discussion: "Calls the server's /health and `whoami` with the profile's credential. Never prints a secret or token.")
+        @Argument(help: "Profile id (default: every profile).") var id: String?
+
+        func run() async throws {
+            let (_, config) = try loadConfig()
+            let profiles = try id.map { [try resolveProfile($0, in: config)] } ?? config.profiles
+            var failed = false
+            for profile in profiles {
+                let check = await GbrainConnectionCheck.run(profile: profile)
+                let mark: String
+                switch check.outcome {
+                case .connected: mark = "ok  "
+                case .notConfigured: mark = "info"
+                case .limited, .failed:
+                    mark = "FAIL"
+                    failed = true
+                }
+                print("\(mark) profile \(profile.id): \(check.summary)")
+                if let file = profile.gbrainCredentialsFile { print("     credentials file: \(expandTilde(file))") }
+                for line in check.details { print("     \(line)") }
+            }
+            if failed { throw ExitCode(1) }
         }
     }
 
     struct Remove: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Remove a profile from the configuration.",
-            discussion: "Session data and the gbrain home on disk are left untouched. The id cannot be reused until that profile directory is moved or deleted.")
+            discussion: "Session data on disk is left untouched; nothing is deleted on the gbrain server. The id cannot be reused until that profile directory is moved or deleted.")
         @Argument var id: String
         func run() throws {
             let (store, config) = try loadConfig()

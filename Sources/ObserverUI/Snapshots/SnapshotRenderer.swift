@@ -98,11 +98,12 @@ public enum SnapshotRenderer {
             if section == .health { settings.health.show(SampleData.health, at: now) }
             if section == .profiles {
                 settings.newProfile.name = "Sivuprojekti"
+                await settings.checkConnection(SampleData.work)
             }
             shots.append(
                 Shot(
                     name: "settings-\(section.rawValue.lowercased())", view: AnyView(SettingsView(model: settings)),
-                    size: CGSize(width: 760, height: section == .profiles ? 820 : 600)))
+                    size: CGSize(width: 760, height: section == .profiles ? 960 : 600)))
         }
 
         // Session window tabs, on the sample meeting.

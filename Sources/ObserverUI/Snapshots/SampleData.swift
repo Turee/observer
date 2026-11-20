@@ -28,9 +28,13 @@ enum SampleData {
         var config = ObserverConfig(
             activeProfileID: work,
             profiles: [
-                Profile(id: work, name: "Työ", gbrainHome: paths.defaultGbrainHome(work).path),
-                Profile(
-                    id: home, name: "Koti", gbrainHome: "/Users/minä/brains/koti", managed: false),
+                // The "failed" sample shows a session waiting for a server, so Työ is not connected there.
+                contents.contains(.failed)
+                    ? Profile(id: work, name: "Työ")
+                    : Profile(
+                        id: work, name: "Työ", gbrainURL: "http://127.0.0.1:7433",
+                        gbrainCredentialsFile: "~/.config/observer/tyo-gbrain.json"),
+                Profile(id: home, name: "Koti"),
             ])
         config.userDisplayName = "Ture"
         try ConfigStore(paths: paths).save(config)
@@ -52,6 +56,14 @@ enum SampleData {
                 .summarized, .failed,
                 error: "http://agentgateway.dokploy.internal/v1/chat/completions: The request timed out.")
             try store.update(failed)
+            var blocked = try store.create(
+                profile: work, kind: .meeting, title: "Budjettikatsaus", startedAt: now.addingTimeInterval(-5 * 3600))
+            blocked.endedAt = blocked.startedAt.addingTimeInterval(25 * 60)
+            blocked.setTrack(track(.mic, minutes: 25))
+            for stage in [PipelineStage.recorded, .transcribed, .summarized] { blocked.mark(stage, .done) }
+            blocked.mark(
+                .ingested, .blocked, error: GbrainServerError.notConnected(profile: work).description)
+            try store.update(blocked)
         }
         if contents.contains(.pending) {
             for (title, minutes, ago) in [("Sprintin suunnittelu", 58, 1.5), ("", 12, 0.6)] {
@@ -151,12 +163,25 @@ enum SampleData {
             sampleQuote: "Kuuluuko minut nyt?", match: nil, bestScore: nil, enrolledPrintID: nil),
     ]
 
+    /// A connection check result for the snapshot's profiles (nothing is contacted).
+    static func connection(for profile: Profile) -> GbrainConnectionCheck {
+        guard profile.isConnected else {
+            return GbrainConnectionCheck(profile: profile.id, server: nil, outcome: .notConfigured)
+        }
+        return GbrainConnectionCheck(
+            profile: profile.id, server: profile.gbrainURL, outcome: .connected,
+            health: GbrainHealth(status: "ok", version: "0.60.740.0", engine: "postgres"),
+            identity: GbrainIdentity(
+                clientID: "gbrain_cl_3fa9", clientName: "observer", grantProfile: "memory-writer", scopes: ["read", "write"],
+                surface: "starter", writeSource: "default", readSources: ["default"],
+                availableOperations: ["put_page", "get_page", "whoami"]))
+    }
+
     static let health: [HealthCheck] = [
         .init(id: .config, title: HealthChecker.title(.config), status: .ok, detail: "2 profile(s); data in ~/Library/Application Support/Observer"),
         .init(id: .speechToText, title: HealthChecker.title(.speechToText), status: .ok, detail: "http://127.0.0.1:8178/v1 answered HTTP 200 in 4 ms"),
         .init(id: .llm, title: HealthChecker.title(.llm), status: .failed, detail: "http://agentgateway.dokploy.internal/v1 is not reachable (The request timed out.)"),
-        .init(id: .gbrain, title: HealthChecker.title(.gbrain), status: .ok, detail: "/Users/minä/.bun/bin/gbrain"),
-        .init(id: .brain, title: HealthChecker.title(.brain), status: .info, detail: "Työ: created on the first ingestion"),
+        .init(id: .gbrain, title: HealthChecker.title(.gbrain), status: .ok, detail: "Työ: Connected to http://127.0.0.1:7433 (gbrain 0.60.740.0) as observer (read, write)\nKoti: Not connected to a gbrain server"),
         .init(id: .diarization, title: HealthChecker.title(.diarization), status: .ok, detail: "Installed in ~/Library/Application Support/Observer/models/diarization"),
         .init(id: .prompts, title: HealthChecker.title(.prompts), status: .ok, detail: "Observer.app/Contents/Resources/Observer_ObserverCore.bundle/llm"),
         .init(id: .microphone, title: HealthChecker.title(.microphone), status: .ok, detail: "Allowed"),

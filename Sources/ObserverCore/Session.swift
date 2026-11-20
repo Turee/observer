@@ -48,6 +48,10 @@ public enum StageState: String, Codable, Sendable {
     case running
     case done
     case failed
+    /// Waiting for something outside Observer (only `ingested`: the profile is
+    /// not connected to a gbrain server). Not an error; the next run retries.
+    /// Older versions read it as `pending`.
+    case blocked
 }
 
 public struct StageStatus: Codable, Sendable, Equatable {

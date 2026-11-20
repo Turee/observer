@@ -1,12 +1,10 @@
 import CryptoKit
 import Foundation
 
-/// A gbrain page ready to be put.
+/// A gbrain page ready to be written: its slug and complete Markdown with frontmatter.
 public struct BrainPage: Sendable, Equatable {
     public var slug: String
     public var markdown: String
-    /// Meeting pages also get `extract timeline --from-meetings` after the put.
-    public var isMeeting: Bool
 }
 
 /// Renders sessions as gbrain pages with stable slugs.
@@ -31,19 +29,29 @@ public struct PageRenderer: Sendable {
 
     // MARK: Slugs
 
+    /// The slug prefix Observer writes a session kind under (`meetings/`,
+    /// `slack/saved/`, `notes/`). A credential's slug fence must cover it.
+    public static func slugRoot(for kind: SessionKind) -> String {
+        switch kind {
+        case .meeting: "meetings/"
+        case .slackThread: "slack/saved/"
+        case .note: "notes/"
+        }
+    }
+
     /// The slug for a session. For a saved thread, pass its `source` text so the
     /// date is the first message's day when the text has `[yyyy-mm-dd ...]` lines.
     public func slug(for meta: SessionMeta, title: String, source: String? = nil) -> String {
-        let prefix: String
         let fallback: String
         switch meta.kind {
-        case .meeting: (prefix, fallback) = ("meetings", "kokous")
-        case .slackThread: (prefix, fallback) = ("slack/saved", "ketju")
-        case .note: (prefix, fallback) = ("notes", "muistiinpano")
+        case .meeting: fallback = "kokous"
+        case .slackThread: fallback = "ketju"
+        case .note: fallback = "muistiinpano"
         }
+        let prefix = Self.slugRoot(for: meta.kind)
         let titleSlug = Self.slugify(title, maxLength: 60)
         let date = source.flatMap { Self.parseMessages($0).first?.day } ?? day(meta.startedAt)
-        return "\(prefix)/\(date)-\(titleSlug.isEmpty ? fallback : titleSlug)-\(Self.shortHash(meta.id.rawValue))"
+        return "\(prefix)\(date)-\(titleSlug.isEmpty ? fallback : titleSlug)-\(Self.shortHash(meta.id.rawValue))"
     }
 
     /// Lower-case ASCII slug: Finnish and other accents folded (ä→a, ö→o, å→a),
@@ -84,7 +92,7 @@ public struct PageRenderer: Sendable {
 
     /// A `type: meeting` page: frontmatter, summary, decisions, action items, and the transcript.
     public func meetingPage(
-        meta: SessionMeta, notes: Notes, transcript: Transcript, slug: String, factsBackstop: Bool
+        meta: SessionMeta, notes: Notes, transcript: Transcript, slug: String
     ) -> BrainPage {
         let title = title(meta: meta, notes: notes)
         let duration = durationMinutes(meta)
@@ -104,7 +112,6 @@ public struct PageRenderer: Sendable {
             "audio_tracks: [\(meta.tracks.map(\.role.rawValue).joined(separator: ", "))]",
             "tags: [observer]",
         ]
-        if !factsBackstop { front.append("facts_backstop: false") }
 
         let renderer = NotesRenderer(userDisplayName: userDisplayName)
         var body = ["# \(title)", ""]
@@ -119,11 +126,11 @@ public struct PageRenderer: Sendable {
         body.append("## Transcript")
         let lines = transcript.markdown().trimmingCharacters(in: .newlines)
         body.append(lines.isEmpty ? "_Ei tunnistettua puhetta._" : lines)
-        return BrainPage(slug: slug, markdown: Self.document(front: front, body: body), isMeeting: true)
+        return BrainPage(slug: slug, markdown: Self.document(front: front, body: body))
     }
 
     /// A saved-thread page (`type: slack`) or a note (`type: note`) with the source text.
-    public func textPage(meta: SessionMeta, notes: Notes, source: String, slug: String, factsBackstop: Bool) -> BrainPage {
+    public func textPage(meta: SessionMeta, notes: Notes, source: String, slug: String) -> BrainPage {
         let title = title(meta: meta, notes: notes)
         let messages = Self.parseMessages(source)
         let date = messages.first.map(\.day) ?? day(meta.startedAt)
@@ -143,7 +150,6 @@ public struct PageRenderer: Sendable {
             if !authors.isEmpty { front.append("messages: \(authors.count)") }
         }
         front.append("tags: [observer]")
-        if !factsBackstop { front.append("facts_backstop: false") }
 
         var body = ["# \(title)", ""]
         if meta.kind == .slackThread {
@@ -161,7 +167,7 @@ public struct PageRenderer: Sendable {
             body.append("## Text")
             body.append(source.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        return BrainPage(slug: slug, markdown: Self.document(front: front, body: body), isMeeting: false)
+        return BrainPage(slug: slug, markdown: Self.document(front: front, body: body))
     }
 
     // MARK: Helpers

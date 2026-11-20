@@ -59,6 +59,31 @@ import Testing
         #expect(app.config.activeProfileID == ObserverConfig.defaultProfileID)
         #expect(app.menuBarState == .idle)
     }
+
+    /// A session waiting for a gbrain server is not re-run at every launch while
+    /// its profile has none, and is sent at launch once the profile is connected.
+    @Test func launchQueuesSessionsWaitingForAServerOnlyWhenConnected() async throws {
+        let paths = try makeHome(profiles: ["work", "home"])
+        var config = try ConfigStore(paths: paths).load()
+        config.profiles[1].gbrainURL = "http://127.0.0.1:7533"
+        config.profiles[1].gbrainCredentialsFile = "/tmp/home-creds.json"
+        try ConfigStore(paths: paths).save(config)
+        let store = SessionStore(paths: paths)
+        var waiting: [SessionID] = []
+        for profile in config.profiles {
+            var meta = try store.create(profile: profile.id, kind: .note, title: "x", startedAt: Date())
+            for stage in [PipelineStage.recorded, .transcribed, .summarized] { meta.mark(stage, .done) }
+            meta.mark(.ingested, .blocked, error: "not connected")
+            try store.update(meta)
+            waiting.append(meta.id)
+        }
+        let harness = Harness(paths: paths)
+        let app = harness.app()
+        app.launch()
+        await app.queue.waitUntilIdle()
+        #expect(harness.processor.calls.map(\.session) == [waiting[1]])
+        #expect(app.sessions.first?.status == .notConnected(message: "not connected"))
+    }
 }
 
 @MainActor

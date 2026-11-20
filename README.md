@@ -4,14 +4,14 @@
 
 A personal macOS menu bar app that records meetings as two tracks (your
 microphone and the system audio), and later transcribes the Finnish speech,
-summarises it with a local LLM and ingests the result into gbrain (a personal
-knowledge-brain CLI), with one isolated gbrain installation per profile. All
-inference runs on OpenAI-compatible endpoints you host. The one exception is
-speaker diarization, which runs inside the app with Core ML.
+summarises it with a local LLM and writes the result as a page to a gbrain
+server (a personal knowledge brain, `gbrain serve --http`), one server per
+profile. All inference runs on OpenAI-compatible endpoints you host. The one
+exception is speaker diarization, which runs inside the app with Core ML.
 
 The repository holds the Swift package: the capture module, the processing
-pipeline (speaker diarization, transcription, summary, gbrain ingestion), the
-`observer` CLI and the menu bar app.
+pipeline (speaker diarization, transcription, summary, writing the page to
+gbrain), the `observer` CLI and the menu bar app.
 
 ## First run
 
@@ -26,7 +26,7 @@ pipeline (speaker diarization, transcription, summary, gbrain ingestion), the
    Observer lives in the menu bar (a waveform icon). It asks for nothing at
    launch. `observer doctor` (`swift run observer doctor`, or
    `.build/debug/observer doctor` after `swift build`) checks the endpoints,
-   the gbrain binary, the diarization models and every profile's brain.
+   the diarization models and every profile's gbrain connection.
    The diarization models are not downloaded automatically. If doctor reports
    them missing, fetch them once (about 21 MB from Hugging Face) with
    `observer speakers models --download`; without them the other side of a
@@ -46,7 +46,7 @@ pipeline (speaker diarization, transcription, summary, gbrain ingestion), the
    gbrain) starts in the background, one session at a time, with the stage and
    progress in the panel. Failures show the error and a retry button.
    Recordings and processing interrupted by a crash or Quit resume at the next
-   launch (Quit also stops a running gbrain command, so no brain stays locked).
+   launch.
    **Wear headphones if you can.** Without them the microphone also hears the
    other side. Echo suppression removes that echo only when both tracks are
    recognised nearly word for word at the same moment, and it keeps anything
@@ -63,26 +63,21 @@ pipeline (speaker diarization, transcription, summary, gbrain ingestion), the
    Layout below).
 5. **Threads.** Copy a chat thread and press *Save as Thread* in the panel; it
    is summarised and saved to gbrain like a meeting.
-6. **Profiles.** Settings › Profiles › *Add a profile*: a new brain created by
-   Observer, or an existing gbrain (the folder that contains `.gbrain`).
-   Profiles are isolated: separate sessions, voice prints and brain. Switch the
-   active profile in the panel (not while recording). The same from the CLI:
-   `observer profiles add work --name "Työ"` and `observer profiles use work`.
-   Removing a profile keeps its folder `profiles/<id>/`; the id cannot be used
-   again until that folder is moved away, so a new profile never inherits old
-   sessions or voice prints.
-7. **Query a profile's brain** (gbrain runs in the profile's isolated
-   environment):
-
-   ```sh
-   observer brain --profile work -- query "mitä päätettiin julkaisusta?"
-   observer brain --profile work -- search "Kuusamo"
-   observer brain --profile work -- get meetings/2026-11-20-viikkopalaveri-3fa9c1
-   ```
+6. **Profiles.** Settings › Profiles › *Add a profile*: a name, and
+   optionally the gbrain server URL and credentials file (see
+   [gbrain](#gbrain)). Profiles are isolated: separate sessions, voice prints
+   and gbrain credential. Switch the active profile in the panel (not while
+   recording). The same from the CLI: `observer profiles add work --name "Työ"
+   --gbrain-url http://127.0.0.1:7433 --gbrain-credentials ~/.config/observer/work-gbrain.json`
+   and `observer profiles use work`. Removing a profile keeps its folder
+   `profiles/<id>/`; the id cannot be used again until that folder is moved
+   away, so a new profile never inherits old sessions or voice prints.
+7. **Search and query** happen in gbrain itself (its own CLI, MCP clients or
+   agents). Observer only writes pages.
 
 Settings › Health runs the doctor checks (speech-to-text server, LLM gateway,
-gbrain, the active brain, diarization models, microphone permission, system
-audio). Settings › General has *Launch at login* and *Notify when processing
+every profile's gbrain server, diarization models, microphone permission,
+system audio). Settings › General has *Launch at login* and *Notify when processing
 finishes*; both are off, and macOS registers or asks only when you switch them
 on.
 
@@ -108,11 +103,12 @@ placeholders on macOS.
 | `Sources/ObserverCapture` | `MeetingRecorder`: mic + system audio to 16 kHz mono WAV, crash recovery |
 | `Sources/ObserverUI` | The app's view models (testable, with fakes), SwiftUI views and the snapshot renderer |
 | `Sources/ObserverApp` | Menu bar app entry point (`Observer.app`), the headless `--self-test`, `--resource-check`, `--diarization-check` and `--render-snapshots` |
-| `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `speakers`, `import-audio`, `capture-text`, `brain`, `config`, `doctor` |
-| `scripts/build-app.sh` | Release build, bundle and signing |
+| `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `speakers`, `import-audio`, `capture-text`, `config`, `doctor` |
+| `scripts/build-app.sh` | Release build, bundle and signing (`[output-dir]`, default `build/`) |
 | `scripts/verify-capture.sh` | Morning check of both tracks (plays sound) |
 | `scripts/silent-capture-check.sh` | Capture check with the speakers muted |
 | `scripts/dev-stt-server.sh` | Local Finnish speech-to-text server for development |
+| `scripts/dev-gbrain-server.sh` | Throwaway local gbrain server for development |
 
 Data lives in `~/Library/Application Support/Observer/`, or in `$OBSERVER_HOME`:
 
@@ -120,7 +116,6 @@ Data lives in `~/Library/Application Support/Observer/`, or in `$OBSERVER_HOME`:
 config.json
 app-preferences.json                                          app-only toggles (notifications), last system-audio result
 models/diarization/speaker-diarization/                      diarization models (shared, not user data)
-profiles/<profile>/gbrain/                                  default GBRAIN_HOME of the profile
 profiles/<profile>/voiceprints/voiceprints.json             named voices of this profile only
 profiles/<profile>/sessions/<yyyyMMdd-HHmmss>-<kind>-<id>/
     meta.json  mic.wav  system.wav  capture.log  capture-state.json   recording
@@ -130,7 +125,6 @@ profiles/<profile>/sessions/<yyyyMMdd-HHmmss>-<kind>-<id>/
     transcript.json  transcript.md                                    transcribed
     notes.json  summary.md                                            summarized
     page.md  ingest.json                                              ingested
-locks/gbrain-<hash>.lock                                     serialises gbrain calls per brain
 locks/pipeline.lock                                          one pipeline run at a time (app and CLI)
 ```
 
@@ -149,9 +143,17 @@ scripts/build-app.sh            # -> build/Observer.app, signed with "Apple Deve
 codesign --verify --deep --strict build/Observer.app
 ```
 
-The tests never touch `~/Library/Application Support/Observer` or `~/.gbrain`:
-gbrain is replaced by a fake script, and the model-backed diarizer test is
-opt-in through environment variables.
+The tests never touch `~/Library/Application Support/Observer`, `~/.gbrain` or
+any gbrain server: the server is replaced by an in-memory fake that speaks the
+same HTTP contract, and the model-backed diarizer test is opt-in through
+environment variables. One more opt-in test writes, reads back and rewrites a
+page on a real throwaway server (never a brain you care about):
+
+```sh
+OBSERVER_LIVE_GBRAIN_URL=http://127.0.0.1:7533 \
+OBSERVER_LIVE_GBRAIN_CREDENTIALS="$HOME/Library/Application Support/Observer/dev-gbrain/observer.json" \
+OBSERVER_HOME=/tmp/observer-dev swift test --filter GbrainLive
+```
 
 `build-app.sh` signs with `OBSERVER_SIGN_IDENTITY` (default `Apple Development`)
 and bundle id `dev.ture.observer`. macOS ties the microphone and system-audio
@@ -169,7 +171,8 @@ first run shows the microphone and system-audio prompts; choose Allow.
 
 `scripts/silent-capture-check.sh OUT [SECONDS] [PHRASE] [-- --store]` does the
 same with the speakers muted (the process tap records before the volume is
-applied) and restores the mute state afterwards.
+applied) and restores the mute state afterwards. `OBSERVER_APP=DIR/Observer.app`
+uses a bundle built with `scripts/build-app.sh DIR` instead of `build/`.
 
 The self-test can also be run directly. Always start it with `open`, so macOS
 attributes the permissions to Observer.app and not to your terminal:
@@ -190,9 +193,10 @@ cat /tmp/obs-check/result.json
 
 ```sh
 swift run observer profiles list | use <id> | remove <id>
-swift run observer profiles add <id> [--name N] [--gbrain-home PATH] [--unmanaged]
-    [--provider-base-url URL] [--provider-key-file F] [--embedding-model M] [--embedding-dimensions N]
-swift run observer profiles set <id> <key> <value>
+swift run observer profiles add <id> [--name N] [--gbrain-url URL --gbrain-credentials FILE]
+swift run observer profiles set <id> [--name N] [--gbrain-url URL --gbrain-credentials FILE]
+swift run observer profiles set <id> <name|gbrainURL|gbrainCredentials> <value>
+swift run observer profiles check [<id>]
 swift run observer sessions list [--profile <id>]
 swift run observer sessions show <session> [--profile <id>]
 swift run observer import-audio --mic F --system F [--title T] [--started-at ISO8601] [--profile <id>]
@@ -202,9 +206,8 @@ swift run observer speakers list <session> [--profile <id>]
 swift run observer speakers name <session> <number> "<Name>" [--profile <id>]
 swift run observer speakers voiceprints | forget <id-or-name> [--profile <id>]
 swift run observer speakers models [--download]
-swift run observer brain [--profile <id>] -- <gbrain arguments>
 swift run observer config show | set <key> <value>
-swift run observer doctor [--deep]
+swift run observer doctor [--timeout S]
 ```
 
 A session can be named by its full id, `latest`, or a unique part of the id.
@@ -280,12 +283,19 @@ the other finished.
    model are dropped. Transcripts over
    about 25,000 words, and any answer that is cut off or not valid JSON, go
    through map-reduce. Text sessions use the thread prompt.
-3. **ingested**: the page is put into the profile's gbrain
-   (`put --force`, then `embed --stale`, and for meetings
-   `extract timeline --from-meetings`). Meeting pages are `type: meeting`
-   under `meetings/`, saved threads `type: slack` under `slack/saved/`, notes
-   `type: note` under `notes/`. The slug is stored in `meta.json` on the first
-   ingestion, so re-ingesting updates the same page.
+3. **ingested**: the page (`page.md`) is written to the profile's gbrain
+   server with `put_page` (see [gbrain](#gbrain)); the server's receipt
+   (status, revision, request id, embedding and fact-extraction state) goes to
+   `ingest.json`. Meeting pages are `type: meeting` under `meetings/`, saved
+   threads `type: slack` under `slack/saved/`, notes `type: note` under
+   `notes/`. The slug is stored in `meta.json` on the first ingestion, so
+   re-ingesting updates the same page, and identical content is a no-op on
+   the server. A profile without a server gets `ingested=blocked`: the
+   transcript, summary and `page.md` are kept, the panel shows "Not sent to
+   gbrain", `observer process` says so and exits 0, and the page is
+   sent by the next run after the profile is connected (Retry, `observer
+   process <session>`, or automatically when you save the connection in
+   Settings or at the next launch).
 
 ## Speakers
 
@@ -349,42 +359,148 @@ from inside the signed bundle (with `$OBSERVER_HOME`'s settings).
   CC-BY-4.0.
 - [swift-argument-parser](https://github.com/apple/swift-argument-parser), Apache-2.0.
 
-## gbrain profiles
+## gbrain
 
-Every gbrain call starts from an empty environment holding only `HOME`,
-`PATH`, `TMPDIR`, `LANG`, `GBRAIN_HOME` (the parent of the `.gbrain` data
-directory), `GBRAIN_COORDINATION_HOME`, the switches that turn off update
-checks and autopilot, and the provider URL and key (`OLLAMA_BASE_URL`,
-`OLLAMA_API_KEY`, read from the key file at that moment). It runs in the
-profile's gbrain home with default signal handling. Calls for one brain are
-serialised, also across the app and the CLI.
+Observer talks to a gbrain server that is already running (`gbrain serve
+--http`) and does one thing with it: it writes a page. Setting up, upgrading
+and configuring the brain, embeddings, fact and event extraction, timelines and
+storage are the server's job. Each profile has its own server URL and its own
+credential; "several isolated brains" means several servers, one per profile.
 
-A brain is **managed** when Observer creates it: on first ingestion it runs
-`gbrain init` (PGLite, `ollama:<embeddingModel>` at `embeddingDimensions`,
-default qwen3-embedding-4b at 2560 through the `llm` endpoint), applies the
-migrations without the autopilot job, and turns off self-upgrade, automatic
-upkeep and the conversation archive. A marker file `.observer-brain.json` in
-the gbrain home records this. A gbrain home that already holds a `.gbrain`
-without the marker, or a profile added with `--unmanaged`, is **unmanaged**:
-Observer never initialises or migrates it and only puts pages, embeds and
-extracts. For such a brain `OLLAMA_BASE_URL` is passed only when the profile
-sets `providerBaseURL`, so the brain's own provider setting applies (an
-existing brain with 1024-dimension vectors must not get the raw gateway).
-Pages carry `facts_backstop: false` unless the profile sets `factsBackstop`
-to true.
+### Grant Observer a credential (on the brain's host)
 
-Two profiles can never share a brain. Their gbrain homes are compared after
-resolving symlinks and ignoring letter case, so another spelling of the same
-folder is rejected, and the marker names the profile that created the brain:
-Observer refuses to write a brain whose marker names another profile.
+The server must expose `put_page` and `get_page`: run it with `--surface
+starter` (or `full`). With `--surface verbs` (the narrowest) Observer cannot
+write pages, and `observer profiles check` says so.
 
-`observer brain -- <args>` runs any other gbrain command the same way, for
-example `observer brain -- search-exact "Kuusamo" --json`.
+On the host that runs the brain, once per profile:
+
+```sh
+gbrain mcp grant observer --harness generic --profile memory-writer --source default \
+  --skills memory-only --url http://127.0.0.1:7433/mcp \
+  --credentials-out ~/.config/observer/work-gbrain.json --json
+```
+
+- `--harness generic`: a machine client with the OAuth client-credentials grant
+  and one-hour tokens that Observer renews by itself.
+- `--profile memory-writer`: scopes read and write, no admin.
+- `--source default`: the gbrain source pages are written to and read from.
+- `--skills memory-only`: no shared-skill membership.
+- `--url`: the server's MCP URL as Observer reaches it.
+- `--credentials-out`: the private file (mode 0600) Observer reads. It holds a
+  client secret: keep it out of repositories and backups you share.
+- Add `--dry-run` to preview, and `--admin-token-file FILE` when the grant must
+  go through the running server's owner API (a PGLite brain; on Postgres the
+  CLI can write the grant directly while the server runs).
+- Do not add `--bound-slug-prefixes`: the server then skips fact and event
+  extraction for every page that client writes. `observer profiles check`
+  reports a restriction if there is one, names the page kinds it refuses
+  (Observer writes under `meetings/`, `slack/saved/` and `notes/`), and fails
+  when it admits none of them.
+
+The client name (`observer`) must be unique per server; a second grant with the
+same name fails with `client_already_exists`.
+
+### Connect a profile
+
+```sh
+observer profiles set work --gbrain-url http://127.0.0.1:7433 \
+  --gbrain-credentials ~/.config/observer/work-gbrain.json
+observer profiles check work
+```
+
+or Settings › Profiles: the server URL, the credentials file and *Check
+Connection*. `profiles check` (and doctor, Settings and the health panel)
+calls the server's `/health` and `whoami` and shows the client, scopes, server
+surface, write source, slug restriction and whether the credential can write
+pages. These checks allow each request 10 seconds (doctor: `--timeout`, at
+least 10), and the health panel checks all profiles at once. Only the
+path of the credentials file is stored in `config.json`; the file is read when
+a token is needed, and neither the secret nor a token is ever logged, shown or
+written to disk. Empty values for both disconnect a profile.
+
+Two profiles can never share a server or a credentials file: the same server
+URL (also as `localhost` versus `127.0.0.1`, or with a trailing slash or
+`/mcp`), even with another client, and the same file (also through a symlink
+or another letter case) are refused, because two clients on one server write
+into the same brain. A credential whose `mcp_url` names another server than
+the profile's is refused before anything is sent (`localhost`, `127.0.0.1` and
+`::1` count as the same host).
+
+### What Observer sends
+
+1. `POST <server>/token` with `grant_type=client_credentials` and the client id
+   and secret from the file. The token is kept in memory until a minute before
+   it expires; on a 401 Observer gets a new one and retries once.
+2. `POST <server>/mcp`, stateless MCP over HTTP (`Accept: application/json,
+   text/event-stream`, one JSON-RPC request, an SSE answer), `tools/call
+   put_page` with the slug, the whole page and a new request id. If the page
+   exists (`revision_required`), Observer reads its revision with `get_page`
+   and writes again with `expected_revision`. A write the server admitted but
+   has not committed (a `write_pending` error, or a `status: "pending"` answer
+   for a write deferred behind a refresh) is polled with `get_write_request`
+   for up to 120 s; the stage is done only when the receipt says `committed`,
+   and a write that ends `conflict`, `failed` or `cancelled`, or is still
+   pending, fails the stage so the next run sends the page again.
+
+The server normalises the frontmatter (for example `date` becomes a
+timestamp, `trust_tier` and `ingested_at` are added), and remote reads of
+meeting text come back wrapped as quoted source material. Pages no longer carry
+`facts_backstop: false`: whether facts are extracted is the server's decision.
+
+### What the server is responsible for
+
+- Embeddings: queued and run by the server after each write.
+- Fact extraction: queued per page. On Postgres it runs only when a job worker
+  runs next to the server (`gbrain jobs supervisor`); without one, the jobs wait
+  in the queue. A PGLite server drains them itself every ten minutes.
+- Events (chronicle), attendee links and people timelines: an autopilot or
+  dream cycle, or `gbrain extract timeline --from-meetings` / `gbrain sweep`
+  on the host. `gbrain serve --http` does not do these for remote writes.
+  Observer used to run `extract timeline --from-meetings` after every meeting;
+  that is now the brain operator's to schedule.
+- Upgrades, backups and storage.
+
+### Migration from the Observer-managed brains
+
+Earlier versions created a PGLite brain per profile in
+`profiles/<id>/gbrain/` and drove the gbrain CLI. When the new version starts:
+
+- `config.json` still loads; the old per-profile fields (`gbrainHome`,
+  `managed`, provider and embedding settings, `factsBackstop`) and
+  `gbrainPath` are ignored and dropped the next time the configuration is
+  saved. Every profile starts out not connected.
+- Sessions and their files stay valid. Sessions that were already ingested
+  stay `ingested=done`; new and unfinished ones end at `ingested=blocked`
+  until the profile is connected.
+- The old `profiles/<id>/gbrain/` folders and `locks/gbrain-*.lock` files are
+  left on disk, unused. Observer never reads or deletes them; move their
+  contents into your server with gbrain's own tools if you want them, then
+  delete them yourself.
+- To send a session that went into an old brain to the new server, connect the
+  profile and run `observer process <session> --profile <id> --from ingested`
+  (the page keeps its slug).
 
 ## Development servers
 
 `scripts/dev-stt-server.sh start|stop|status` runs a local Finnish
 speech-to-text server on `http://127.0.0.1:8178/v1` (whisper.cpp with the
 Finnish-NLP large-v3 model behind `eval/stt/serve/openai_adapter.py`). The
-summariser uses the LLM endpoint in `llm.baseURL`. `observer doctor` checks
-both, the prompts, the gbrain binary and every profile's brain.
+summariser uses the LLM endpoint in `llm.baseURL`.
+
+`scripts/dev-gbrain-server.sh start|stop|restart|status|grant` runs a
+throwaway gbrain server on `http://127.0.0.1:7533` (PGLite in
+`~/Library/Application Support/Observer/dev-gbrain/`, `--surface starter`,
+models through the LLM gateway, every gbrain call in an empty environment so
+it can never reach `~/.gbrain`). `grant` writes the credential
+`dev-gbrain/observer.json` with the grant command above. Connect a development
+profile to it:
+
+```sh
+OBSERVER_HOME=/tmp/observer-dev observer profiles set default --gbrain-url http://127.0.0.1:7533 \
+  --gbrain-credentials "$HOME/Library/Application Support/Observer/dev-gbrain/observer.json"
+```
+
+`GBRAIN_DEV_DIR=DIR GBRAIN_DEV_PORT=7534` runs a second, separate server (for a
+second profile). `scripts/dev-gbrain-server.sh gbrain ARGS` runs the gbrain CLI
+against the throwaway brain only. The script refuses port 7433.

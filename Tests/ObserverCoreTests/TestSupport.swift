@@ -132,9 +132,8 @@ final class FakeBrain: BrainIngesting {
             return pages.last == page
         }
         return IngestReport(
-            slug: page.slug, profileID: ObserverConfig.defaultProfileID, managed: true,
-            putStatus: noop ? "skipped" : "created_or_updated", noop: noop, revision: nil, embeddedChunks: 1,
-            timelineEntries: nil, wallSeconds: 0)
+            slug: page.slug, profileID: ObserverConfig.defaultProfileID,
+            status: noop ? "skipped" : "created_or_updated", noop: noop, revision: nil, wallSeconds: 0)
     }
 }
 

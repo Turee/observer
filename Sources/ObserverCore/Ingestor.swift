@@ -6,63 +6,68 @@ public struct IngestReport: Codable, Sendable, Equatable {
 
     public var slug: String
     public var profileID: ProfileID
-    /// False when the brain is unmanaged (only put/embed/extract were run).
-    public var managed: Bool
-    /// gbrain's put status, for example `created_or_updated` or `skipped`.
-    public var putStatus: String?
-    /// True when the page content was identical and gbrain changed nothing.
+    /// The gbrain server the page was written to.
+    public var server: String?
+    /// The server's write status, for example `created_or_updated`, or `skipped` for identical content.
+    public var status: String?
+    /// True when the page content was identical and the server changed nothing.
     public var noop: Bool
     public var revision: String?
-    public var embeddedChunks: Int?
-    public var timelineEntries: Int?
+    /// The id of the write request (for `get_write_request` on the server).
+    public var requestID: String?
+    /// The server's embedding state for the page, for example `queued`.
+    public var embeddingState: String?
+    /// What the server does about fact extraction, for example `queued` or `skipped: not_imported`.
+    public var factsBackstop: String?
     public var wallSeconds: Double
 
     public init(
-        slug: String, profileID: ProfileID, managed: Bool, putStatus: String?, noop: Bool, revision: String?,
-        embeddedChunks: Int?, timelineEntries: Int?, wallSeconds: Double
+        slug: String, profileID: ProfileID, server: String? = nil, status: String?, noop: Bool, revision: String?,
+        requestID: String? = nil, embeddingState: String? = nil, factsBackstop: String? = nil, wallSeconds: Double
     ) {
         self.slug = slug
         self.profileID = profileID
-        self.managed = managed
-        self.putStatus = putStatus
+        self.server = server
+        self.status = status
         self.noop = noop
         self.revision = revision
-        self.embeddedChunks = embeddedChunks
-        self.timelineEntries = timelineEntries
+        self.requestID = requestID
+        self.embeddingState = embeddingState
+        self.factsBackstop = factsBackstop
         self.wallSeconds = wallSeconds
     }
 }
 
-/// Puts a page into a profile's knowledge base. ``GbrainIngestor`` is the gbrain implementation.
+/// Puts a page into a profile's knowledge base. ``GbrainServerIngestor`` is the gbrain implementation.
 public protocol BrainIngesting: Sendable {
     func ingest(_ page: BrainPage, progress: @Sendable (String) -> Void) async throws -> IngestReport
 }
 
-/// Ingests pages into a profile's gbrain: lazily initialises a managed brain,
-/// then `put --force` (identical content is a no-op, changed content updates
-/// the same slug), `embed --stale`, and for meetings `extract timeline --from-meetings`.
-public struct GbrainIngestor: BrainIngesting {
-    public let brain: GbrainBrain
+/// Writes pages to the profile's gbrain server with ``GbrainServerClient/putPage(slug:markdown:)``.
+/// Embedding, fact extraction, timelines and storage are the server's job.
+public struct GbrainServerIngestor: BrainIngesting {
+    public let profileID: ProfileID
+    public let client: GbrainServerClient
 
-    public init(brain: GbrainBrain) { self.brain = brain }
+    public init(profileID: ProfileID, client: GbrainServerClient) {
+        self.profileID = profileID
+        self.client = client
+    }
+
+    /// The ingestor for a profile; throws ``GbrainServerError/notConnected(profile:)``
+    /// when the profile has no server URL or credentials file.
+    public init(profile: Profile, transport: any HTTPTransport = URLSessionTransport()) throws {
+        self.init(profileID: profile.id, client: try GbrainServerClient(profile: profile, transport: transport))
+    }
 
     public func ingest(_ page: BrainPage, progress: @Sendable (String) -> Void) async throws -> IngestReport {
         let started = Date()
-        let state = try await brain.ensureReady(progress: progress)
-        progress("gbrain: put \(page.slug)")
-        let put = try await brain.put(slug: page.slug, markdown: page.markdown).jsonObject() ?? [:]
-        progress("gbrain: embedding new chunks")
-        let embed = try await brain.embedStale().jsonObject() ?? [:]
-        var timeline: Int?
-        if page.isMeeting {
-            progress("gbrain: extracting meeting timeline")
-            let extract = try await brain.extractMeetingTimeline().jsonObject() ?? [:]
-            timeline = extract["timeline_entries_created"] as? Int
-        }
+        progress("gbrain: writing \(page.slug) to \(client.server)")
+        let receipt = try await client.putPage(slug: page.slug, markdown: page.markdown)
         return IngestReport(
-            slug: (put["slug"] as? String) ?? page.slug, profileID: brain.profile.id, managed: state.isManaged,
-            putStatus: put["status"] as? String, noop: (put["noop"] as? Bool) ?? false,
-            revision: put["revision"] as? String, embeddedChunks: embed["embedded"] as? Int, timelineEntries: timeline,
+            slug: receipt.slug, profileID: profileID, server: client.server.description, status: receipt.status,
+            noop: receipt.noop, revision: receipt.revision, requestID: receipt.requestID,
+            embeddingState: receipt.embeddingState, factsBackstop: receipt.factsBackstop,
             wallSeconds: Date().timeIntervalSince(started))
     }
 }

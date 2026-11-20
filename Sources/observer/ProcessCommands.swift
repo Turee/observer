@@ -9,13 +9,15 @@ extension PipelineStage: ExpressibleByArgument {}
 struct ProcessCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "process",
-        abstract: "Transcribe, summarise and ingest a session into its profile's gbrain.",
+        abstract: "Transcribe, summarise and write a session to its profile's gbrain server.",
         discussion: """
             Runs the stages that are not done yet, in order: transcribed (meetings), summarized, ingested. \
             Meetings are diarized first unless diarization.enabled is false; a diarization problem only gives \
             a warning, and diarization.json is reused on later runs (delete it to diarize again). \
-            A finished session is left alone; --from re-runs a stage and everything after it. \
-            Progress goes to stderr.
+            A finished session is left alone; --from re-runs a stage and everything after it \
+            (--from ingested sends the page again, for example to a newly connected server). \
+            A profile without a gbrain server leaves ingested=blocked, keeps the transcript and summary, \
+            and exits 0. Progress goes to stderr.
             """)
     @Argument(help: "Session id, \"latest\" or a unique part of the id.") var session: String
     @Option(help: "Profile id (default: the active profile).") var profile: String?
@@ -41,6 +43,7 @@ struct ProcessCommand: AsyncParsableCommand {
             let stages = PipelineStage.allCases.map { "\($0.rawValue)=\(result.status[$0].state.rawValue)" }
             print("\(result.id) \(stages.joined(separator: " ")) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
             if let slug = result.pageSlug { print("page \(slug)") }
+            if result.status.ingested.state == .blocked, let note = result.status.ingested.error { print("not sent: \(note)") }
         } catch {
             throw CLIError("\(error)")
         }
