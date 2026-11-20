@@ -10,6 +10,9 @@ public struct ReviewChange: Sendable, Equatable {
     public var notesReplacements: Int
     /// The glossary entry added or updated (corrections only).
     public var glossaryEntry: GlossaryEntry?
+    /// The glossary entry a correction undid and removed (see
+    /// ``ReviewActions/correct(profile:session:wrong:right:source:question:addToGlossary:)``).
+    public var glossaryRemoved: GlossaryEntry?
     /// Session files rewritten.
     public var updatedFiles: [String]
     /// True when this call set a stage back to pending: the review stopped
@@ -105,6 +108,16 @@ public struct ReviewActions: Sendable {
     ///
     /// A correction that changes nothing (the term does not occur) is still
     /// recorded and added to the glossary; ``ReviewChange/replacements`` is 0.
+    ///
+    /// A correction that undoes an earlier one (its wrong form is the right
+    /// form of a correction in this review or in the glossary) puts the heard
+    /// form back in this session and is never added to the glossary: that
+    /// would rewrite every right form in later meetings. The glossary entry it
+    /// reverses exactly (`right → wrong` after `wrong → right`) is removed
+    /// (``ReviewChange/glossaryRemoved``).
+    ///
+    /// The glossary is changed before any session file, so a glossary that
+    /// cannot be read or written leaves the session as it was.
     public func correct(
         profile: ProfileID, session: SessionID, wrong: String, right: String, source: CorrectionSource = .user,
         question: String? = nil, addToGlossary: Bool = true
@@ -112,6 +125,25 @@ public struct ReviewActions: Sendable {
         let corrector = try TermCorrector(wrong: wrong, right: right)
         return try await change(profile: profile, session: session) { review, meta, directory in
             if let question { try close(question, in: &review, as: .answered, answer: corrector.right) }
+            let glossary = glossary(profile: profile)
+            let key = { (term: String) in TermCorrector.normalized(term).lowercased() }
+            let entries = addToGlossary ? try glossary.entries() : (try? glossary.entries()) ?? []
+            // A correction of a form an earlier correction wrote undoes it, in part at least.
+            let undoes =
+                entries.contains { key($0.right) == key(corrector.wrong) }
+                || review.corrections.contains { key($0.right) == key(corrector.wrong) }
+            var removed: GlossaryEntry?
+            if let undone = entries.first(where: {
+                key($0.wrong) == key(corrector.right) && key($0.right) == key(corrector.wrong)
+            }) {
+                try glossary.remove(undone.wrong)
+                removed = undone
+            }
+            let entry =
+                addToGlossary && !undoes
+                ? try glossary.add(
+                    wrong: corrector.wrong, right: corrector.right, source: source, session: meta.id, now: now())
+                : nil
             var files: [String] = []
             var replacements = 0
             if var transcript = try? Transcript.load(from: directory) {
@@ -134,14 +166,11 @@ public struct ReviewActions: Sendable {
                 ReviewCorrection(
                     wrong: corrector.wrong, right: corrector.right, source: source, count: replacements,
                     notesCount: notesReplacements, questionID: question, at: now().roundedToMilliseconds))
-            let entry =
-                addToGlossary
-                ? try glossary(profile: profile).add(
-                    wrong: corrector.wrong, right: corrector.right, source: source, session: meta.id, now: now())
-                : nil
-            return ReviewChange(
+            var change = ReviewChange(
                 review: review, replacements: replacements, notesReplacements: notesReplacements, glossaryEntry: entry,
                 updatedFiles: files, needsProcessing: false)
+            change.glossaryRemoved = removed
+            return change
         }
     }
 

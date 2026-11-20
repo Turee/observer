@@ -265,6 +265,53 @@ final class TestClock: Sendable {
         #expect(setup.fixture.brain.pages.last?.markdown.contains("Kubernetes on jo päivitetty") == true)
     }
 
+    @Test func aDamagedGlossaryLeavesTheSessionAsItWas() async throws {
+        let setup = try Setup { $0.review.autoIngestHours = 0 }
+        setup.fixture.chat.enqueue(
+            ChatResponse(
+                content: FakeChat.notesJSON(title: "Kuupernetti päivitys").replacingOccurrences(of: "Observer", with: "kuupernetti"),
+                finishReason: "stop"))
+        _ = try await setup.process()
+        let glossary = TermGlossary(paths: setup.fixture.root.paths, profile: setup.profile)
+        try Data("not json".utf8).write(to: glossary.fileURL)
+        let transcriptBefore = try setup.transcript()
+        let notesBefore = try NotesFile.load(from: setup.directory).notes
+
+        await #expect(throws: ObserverError.self) {
+            _ = try await setup.actions.correct(
+                profile: setup.profile, session: setup.meta.id, wrong: "kuupernetti", right: "Kubernetes", question: "q1")
+        }
+        #expect(try setup.transcript() == transcriptBefore)
+        #expect(try NotesFile.load(from: setup.directory).notes == notesBefore)
+        #expect(try setup.review().corrections.count == 1)  // the reviewer's only
+        #expect(try setup.review().question("q1")?.isOpen == true)
+        #expect(try setup.load().status.ingested.state == .done)
+    }
+
+    @Test func undoingACorrectionNeverPutsTheReverseInTheGlossary() async throws {
+        let setup = try Setup { $0.review.autoIngestHours = 0 }
+        _ = try await setup.process()
+        let glossary = TermGlossary(paths: setup.fixture.root.paths, profile: setup.profile)
+        _ = try await setup.actions.correct(
+            profile: setup.profile, session: setup.meta.id, wrong: "kuupernetti", right: "Kubernetes", question: "q1")
+        #expect(try glossary.lookup("kuupernetti")?.right == "Kubernetes")
+
+        // "That was wrong, it was kuupernetti": the entry goes, no reverse comes.
+        let undo = try await setup.actions.correct(
+            profile: setup.profile, session: setup.meta.id, wrong: "Kubernetes", right: "kuupernetti")
+        #expect(undo.glossaryEntry == nil)
+        #expect(undo.glossaryRemoved?.wrong == "kuupernetti")
+        #expect(try glossary.entries().isEmpty)
+        #expect(try setup.transcript().segments.contains { $0.text.hasPrefix("Kuupernetti on jo päivitetty") })
+
+        // The reviewer's gbrain correction (Jarviz) undone: not remembered either.
+        let jarvis = try await setup.actions.correct(
+            profile: setup.profile, session: setup.meta.id, wrong: "Jarviz", right: "jarvis")
+        #expect(jarvis.replacements == 2)
+        #expect(jarvis.glossaryEntry == nil)
+        #expect(try glossary.entries().isEmpty)
+    }
+
     @Test func fromReviewedStartsOverFromTheTranscriptAsTranscribed() async throws {
         let setup = try Setup()
         _ = try await setup.process()
