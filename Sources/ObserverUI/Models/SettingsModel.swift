@@ -1,0 +1,222 @@
+import Foundation
+import ObserverCore
+import Observation
+
+/// The Settings window's editable state. Text settings are edited in a draft
+/// and saved together; profile actions and toggles take effect at once.
+/// Every change goes through ``AppModel/save(_:)``, which validates it first.
+@MainActor
+@Observable
+public final class SettingsModel {
+    public enum Section: String, CaseIterable, Identifiable, Sendable {
+        case general = "General"
+        case profiles = "Profiles"
+        case endpoints = "Endpoints"
+        case health = "Health"
+        public var id: String { rawValue }
+
+        public var symbolName: String {
+            switch self {
+            case .general: "gearshape"
+            case .profiles: "person.2"
+            case .endpoints: "network"
+            case .health: "stethoscope"
+            }
+        }
+    }
+
+    /// The endpoint settings being edited.
+    public struct Draft: Equatable, Sendable {
+        public var llmBaseURL: String
+        public var llmModel: String
+        public var llmKeyFile: String
+        public var sttBaseURL: String
+        public var sttModel: String
+        public var sttKeyFile: String
+        public var gbrainPath: String
+
+        init(_ config: ObserverConfig) {
+            llmBaseURL = config.llm.baseURL
+            llmModel = config.llm.model
+            llmKeyFile = config.llm.apiKeyFile
+            sttBaseURL = config.stt.baseURL
+            sttModel = config.stt.model
+            sttKeyFile = config.stt.apiKeyFile ?? ""
+            gbrainPath = config.gbrainPath ?? ""
+        }
+
+        func apply(to config: inout ObserverConfig) throws {
+            func trimmed(_ value: String) -> String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
+            try config.set(key: "llm.baseURL", value: trimmed(llmBaseURL))
+            try config.set(key: "llm.model", value: trimmed(llmModel))
+            try config.set(key: "llm.apiKeyFile", value: trimmed(llmKeyFile))
+            try config.set(key: "stt.baseURL", value: trimmed(sttBaseURL))
+            try config.set(key: "stt.model", value: trimmed(sttModel))
+            try config.set(key: "stt.apiKeyFile", value: trimmed(sttKeyFile))
+            try config.set(key: "gbrainPath", value: trimmed(gbrainPath))
+            if trimmed(llmKeyFile).isEmpty { throw ObserverError.invalidValue("the LLM key file path must not be empty") }
+        }
+    }
+
+    /// A profile being added.
+    public struct NewProfile: Equatable, Sendable {
+        public var name = ""
+        /// Leave empty to derive it from the name.
+        public var id = ""
+        /// Use a gbrain that already exists instead of letting Observer create one.
+        public var existingBrain = false
+        /// The existing brain's home: the folder that contains `.gbrain`.
+        public var existingHome = ""
+        public init() {}
+
+        /// The id the profile gets: the typed id, or one made from the name.
+        public var resolvedID: String {
+            let typed = id.trimmingCharacters(in: .whitespaces)
+            if !typed.isEmpty { return typed }
+            return PageRenderer.slugify(name, maxLength: 40)
+        }
+    }
+
+    public var section: Section = .general
+    public var draft: Draft
+    /// The display name being typed.
+    public var displayName: String
+    public var newProfile = NewProfile()
+    /// Renames being typed, by profile.
+    public var renames: [ProfileID: String] = [:]
+    public private(set) var error: String?
+    public private(set) var message: String?
+    public private(set) var launchAtLogin: Bool
+
+    public let app: AppModel
+    public let health: HealthModel
+
+    public init(app: AppModel) {
+        self.app = app
+        draft = Draft(app.config)
+        displayName = app.config.userDisplayName
+        health = HealthModel(checker: app.services.health)
+        launchAtLogin = app.services.loginItem.isEnabled
+    }
+
+    public var hasChanges: Bool { draft != Draft(app.config) }
+
+    /// Re-reads the configuration (discarding unsaved edits).
+    public func revert() {
+        draft = Draft(app.config)
+        displayName = app.config.userDisplayName
+        error = nil
+    }
+
+    public func saveDraft() {
+        commit("Saved") { try self.draft.apply(to: &$0) }
+        if error == nil { draft = Draft(app.config) }
+    }
+
+    public var displayNameChanged: Bool {
+        displayName.trimmingCharacters(in: .whitespacesAndNewlines) != app.config.userDisplayName
+    }
+
+    public func saveDisplayName() {
+        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        commit("Display name saved; it applies to sessions processed from now on") {
+            try $0.set(key: "userDisplayName", value: name)
+        }
+        if error == nil { displayName = app.config.userDisplayName }
+    }
+
+    /// Switches speaker diarization on or off (takes effect for the next session processed).
+    public func setDiarization(_ enabled: Bool) {
+        commit(enabled ? "Speaker diarization is on" : "Speaker diarization is off") { $0.diarization.enabled = enabled }
+    }
+
+    /// The gbrain home a new profile would get.
+    public var newProfileHome: String {
+        if newProfile.existingBrain { return expandTilde(newProfile.existingHome.trimmingCharacters(in: .whitespaces)) }
+        guard let id = try? ProfileID(newProfile.resolvedID) else { return "" }
+        return app.paths.defaultGbrainHome(id).path
+    }
+
+    public func addProfile() {
+        let name = newProfile.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return fail("Give the profile a name") }
+        let id: ProfileID
+        do {
+            id = try ProfileID(newProfile.resolvedID)
+        } catch {
+            return fail("The id may contain only a-z, 0-9 and '-' (1-64 characters)")
+        }
+        let existing = newProfile.existingBrain
+        let home = newProfileHome
+        if existing {
+            guard home.hasPrefix("/") else { return fail("Choose the folder that contains the existing .gbrain") }
+            guard FileManager.default.fileExists(atPath: URL(fileURLWithPath: home).appending(path: ".gbrain").path) else {
+                return fail("\(home) has no .gbrain folder: choose the folder that contains it")
+            }
+        }
+        commit("Added profile \(name)") { config in
+            try config.addProfile(id: id, name: name, gbrainHome: existing ? home : nil, paths: self.app.paths) {
+                $0.managed = !existing
+            }
+        }
+        if error == nil { newProfile = NewProfile() }
+    }
+
+    public func renameProfile(_ id: ProfileID) {
+        guard let name = renames[id]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
+        commit("Renamed") { config in
+            guard let index = config.profiles.firstIndex(where: { $0.id == id }) else {
+                throw ObserverError.notFound("no profile \(id)")
+            }
+            try config.profiles[index].set(key: "name", value: name)
+        }
+        if error == nil { renames[id] = nil }
+    }
+
+    /// Removes a profile from the configuration. Its sessions and brain stay on disk.
+    public func removeProfile(_ id: ProfileID) {
+        commit("Removed profile \(id.rawValue); its files were kept") { try $0.removeProfile(id) }
+    }
+
+    public func makeActive(_ id: ProfileID) {
+        guard app.canSwitchProfile else { return fail("Stop the recording before switching profiles") }
+        app.switchProfile(to: id)
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try app.services.loginItem.setEnabled(enabled)
+            error = nil
+        } catch {
+            fail("Could not change Launch at login: \(ProcessingQueue.describe(error))")
+        }
+        launchAtLogin = app.services.loginItem.isEnabled
+    }
+
+    public func setNotify(_ enabled: Bool) async {
+        await app.setNotifyWhenProcessed(enabled)
+    }
+
+    public func runHealthChecks() async {
+        await health.run(
+            config: app.config, paths: app.paths, microphone: app.services.microphone.status,
+            systemAudio: app.preferences.systemAudio, now: app.services.now())
+    }
+
+    private func commit(_ success: String, _ change: (inout ObserverConfig) throws -> Void) {
+        var updated = app.config
+        do {
+            try change(&updated)
+            try app.save(updated)
+            error = nil
+            message = success
+        } catch {
+            fail(ProcessingQueue.describe(error))
+        }
+    }
+
+    private func fail(_ text: String) {
+        error = text
+        message = nil
+    }
+}

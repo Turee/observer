@@ -1,0 +1,102 @@
+import Foundation
+import ObserverCore
+
+/// One recent session as the panel lists it.
+public struct SessionRow: Identifiable, Equatable, Sendable {
+    public enum Status: Equatable, Sendable {
+        case recording
+        case queued(ahead: Int)
+        case processing(stage: PipelineStage, fraction: Double?)
+        case failed(stage: PipelineStage?, message: String)
+        /// Recorded but not processed, and not queued (for example, waiting for a retry).
+        case waiting
+        case done
+    }
+
+    public var id: SessionID
+    public var profile: ProfileID
+    public var kind: SessionKind
+    public var title: String
+    public var startedAt: Date
+    /// Recording length; nil for text sessions.
+    public var duration: TimeInterval?
+    public var status: Status
+    public var hasSummary: Bool
+    public var hasTranscript: Bool
+    public var directory: URL
+
+    /// Builds a row from a session's `meta.json` and the app's live state.
+    /// - Parameters:
+    ///   - notesTitle: the summary's title, used when the session has none.
+    ///   - fileExists: whether a file of the session directory exists (injected for tests).
+    public static func make(
+        meta: SessionMeta, directory: URL, recordingID: SessionID?, position: ProcessingQueue.Position?,
+        failure: ProcessingQueue.Failure?, notesTitle: String?, fileExists: (String) -> Bool
+    ) -> SessionRow {
+        SessionRow(
+            id: meta.id, profile: meta.profileID, kind: meta.kind,
+            title: title(meta: meta, notesTitle: notesTitle), startedAt: meta.startedAt,
+            duration: meta.kind.isText ? nil : duration(meta),
+            status: status(meta: meta, recordingID: recordingID, position: position, failure: failure),
+            hasSummary: fileExists(NotesFile.fileName),
+            hasTranscript: fileExists(meta.kind.isText ? Pipeline.sourceFileName : Transcript.fileName),
+            directory: directory)
+    }
+
+    static func title(meta: SessionMeta, notesTitle: String?) -> String {
+        let own = meta.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !own.isEmpty { return own }
+        if let notesTitle, !notesTitle.trimmingCharacters(in: .whitespaces).isEmpty { return notesTitle }
+        switch meta.kind {
+        case .meeting: return "Meeting at \(Formatting.time(meta.startedAt))"
+        case .slackThread: return "Saved thread"
+        case .note: return "Note"
+        }
+    }
+
+    static func duration(_ meta: SessionMeta) -> TimeInterval? {
+        if let longest = meta.tracks.map(\.durationSeconds).max(), longest > 0 { return longest }
+        return meta.endedAt.map { $0.timeIntervalSince(meta.startedAt) }
+    }
+
+    static func status(
+        meta: SessionMeta, recordingID: SessionID?, position: ProcessingQueue.Position?,
+        failure: ProcessingQueue.Failure?
+    ) -> Status {
+        if meta.id == recordingID { return .recording }
+        switch position {
+        case .running(let progress)?: return .processing(stage: progress.stage, fraction: progress.fraction)
+        case .queued(let ahead)?: return .queued(ahead: ahead)
+        case nil: break
+        }
+        if let failure { return .failed(stage: failure.stage, message: failure.message) }
+        for stage in PipelineStage.allCases where meta.status[stage].state == .failed {
+            return .failed(stage: stage, message: meta.status[stage].error ?? "unknown error")
+        }
+        if Pipeline.stages.allSatisfy({ meta.status[$0].state == .done }) { return .done }
+        return .waiting
+    }
+
+    /// Short English status for the row.
+    public var statusText: String {
+        switch status {
+        case .recording: "Recording"
+        case .queued(let ahead): ahead == 0 ? "Queued" : "Queued (\(ahead) ahead)"
+        case .processing(let stage, let fraction):
+            StageText.running(stage) + (fraction.map { " \(Int(($0 * 100).rounded())) %" } ?? "…")
+        case .failed(let stage, _): StageText.failed(stage)
+        case .waiting: "Not processed yet"
+        case .done: "Done"
+        }
+    }
+
+    public var isFailed: Bool { if case .failed = status { true } else { false } }
+    public var canRetry: Bool {
+        switch status {
+        // A recording that failed has nothing to process.
+        case .failed(let stage, _): stage != .recorded
+        case .waiting: true
+        default: false
+        }
+    }
+}

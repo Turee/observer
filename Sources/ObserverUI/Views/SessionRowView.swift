@@ -1,0 +1,119 @@
+import AppKit
+import ObserverCore
+import SwiftUI
+
+/// One recent session in the panel: title, date, duration, status and actions.
+struct SessionRowView: View {
+    let row: SessionRow
+    let app: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: kindSymbol)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.title).font(.body.weight(.medium)).lineLimit(1).truncationMode(.tail)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    StatusPill(row: row)
+                }
+                if case .failed(_, let message) = row.status {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                if case .processing(_, let fraction) = row.status {
+                    ProgressBar(fraction: fraction).padding(.top, 2)
+                }
+            }
+            actions
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { open(.summary) }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 2) {
+            if row.canRetry {
+                Button {
+                    app.retry(row)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help("Retry processing")
+            }
+            Menu {
+                Button("Open Summary") { open(.summary) }.disabled(!row.hasSummary)
+                Button(row.kind.isText ? "Open Saved Text" : "Open Transcript") { open(.transcript) }
+                    .disabled(!row.hasTranscript)
+                if row.kind == .meeting {
+                    Button("Name Speakers…") { open(.speakers) }.disabled(!row.hasTranscript)
+                }
+                Divider()
+                Button("Show in Finder") { app.showInFinder(row) }
+                Button("Retry Processing") { app.retry(row) }.disabled(!row.canRetry)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Actions")
+        }
+        .padding(.top, 1)
+    }
+
+    private func open(_ tab: SessionDetailModel.Tab) {
+        openWindow(value: SessionRef(profile: row.profile, session: row.id, tab: tab))
+        NSApplication.shared.activate()
+    }
+
+    private var kindSymbol: String {
+        switch row.kind {
+        case .meeting: "person.2.wave.2"
+        case .slackThread: "bubble.left.and.bubble.right"
+        case .note: "note.text"
+        }
+    }
+
+    private var subtitle: String {
+        var parts = [Formatting.day(row.startedAt, now: app.services.now())]
+        if let duration = row.duration { parts.append(Formatting.duration(duration)) }
+        if row.kind == .slackThread { parts.append("thread") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// The coloured status label of a session row.
+struct StatusPill: View {
+    let row: SessionRow
+
+    var body: some View {
+        Text(row.statusText)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.14), in: Capsule())
+            .fixedSize()
+    }
+
+    private var color: Color {
+        switch row.status {
+        case .recording: .red
+        case .queued, .waiting, .done: .secondary
+        case .processing: .accentColor
+        case .failed: .red
+        }
+    }
+}

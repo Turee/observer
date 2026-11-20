@@ -1,0 +1,227 @@
+import AppKit
+import Foundation
+import ObserverCapture
+import ObserverCore
+import ObserverDiarization
+import ServiceManagement
+import Synchronization
+import UserNotifications
+
+extension AppServices {
+    /// The production services for the data under `paths`.
+    public static func live(paths: ObserverPaths) -> AppServices {
+        AppServices(
+            recorder: LiveRecorder(paths: paths), microphone: LiveMicrophone(),
+            processor: LiveSessionProcessor(paths: paths), speakerNaming: LiveSpeakerNaming(paths: paths),
+            clipboard: LiveClipboard(), system: LiveSystemActions(), activity: LiveActivity(),
+            loginItem: LiveLoginItem(), notifications: LiveNotifications(), health: .live)
+    }
+}
+
+extension HealthChecker {
+    /// Checks against the real endpoints, gbrain binary, brains and model store.
+    public static var live: HealthChecker {
+        HealthChecker(
+            transport: URLSessionTransport(),
+            findGbrain: { GbrainClient.findExecutable(configured: $0) },
+            brainState: { profile, config, paths in
+                (try? GbrainClient(profile: profile, config: config, paths: paths)).map { GbrainBrain(client: $0).state }
+            },
+            diarizationModels: { config, paths in
+                let store = DiarizationModelStore(directory: config.diarization.resolvedModelDirectory(paths: paths))
+                return (store.isInstalled, store.repositoryURL.path)
+            },
+            prompts: { try PromptLibrary.load().directory.path })
+    }
+}
+
+/// Records through `SessionRecording`, the same path as the `--self-test --store` check.
+@MainActor
+final class LiveRecorder: RecorderService {
+    let paths: ObserverPaths
+
+    init(paths: ObserverPaths) { self.paths = paths }
+
+    func start(profile: ProfileID, title: String, captureMicrophone: Bool) throws -> any RecordingHandle {
+        let recording = try SessionRecording.start(
+            store: SessionStore(paths: paths), profile: profile, kind: .meeting, title: title,
+            options: .init(captureMicrophone: captureMicrophone, captureSystemAudio: true))
+        return LiveRecordingHandle(recording: recording)
+    }
+
+    func recoverInterrupted(profile: ProfileID) throws -> Int {
+        try CaptureRecovery.recoverInterruptedSessions(store: SessionStore(paths: paths), profile: profile).count
+    }
+}
+
+@MainActor
+final class LiveRecordingHandle: RecordingHandle {
+    private let recording: SessionRecording
+    let sessionID: SessionID
+    let profileID: ProfileID
+    let startedAt: Date
+
+    init(recording: SessionRecording) {
+        self.recording = recording
+        sessionID = recording.meta.id
+        profileID = recording.meta.profileID
+        startedAt = recording.meta.startedAt
+    }
+
+    func levels() -> RecordingLevels {
+        let levels = recording.recorder.levels()
+        let system = recording.recorder.stats()[.system]
+        var zeroSeconds: Double?
+        if let system, system.allZero {
+            zeroSeconds = Double(system.frames - system.paddedFrames) / 16_000
+        }
+        return RecordingLevels(
+            micPeak: Double(levels[.mic]?.peak ?? 0), systemPeak: Double(levels[.system]?.peak ?? 0),
+            systemAllZeroSeconds: zeroSeconds)
+    }
+
+    func stop() throws -> (meta: SessionMeta, systemAudioSuspect: Bool) {
+        let (meta, summary) = try recording.stop()
+        return (meta, summary.systemAudioHint == .probablyNotPermitted)
+    }
+}
+
+@MainActor
+final class LiveMicrophone: MicrophoneAccess {
+    var status: MicrophoneStatus {
+        switch MicrophonePermission.status {
+        case .granted: .granted
+        case .denied: .denied
+        case .notDetermined: .notDetermined
+        }
+    }
+
+    func request() async -> Bool { await MicrophonePermission.request() }
+}
+
+/// Runs ``Pipeline`` with diarization. The services (and so the loaded
+/// diarization models) are reused while the configuration stays the same.
+final class LiveSessionProcessor: SessionProcessing {
+    private let paths: ObserverPaths
+    private let cache = Mutex<(config: ObserverConfig, services: PipelineServices)?>(nil)
+
+    init(paths: ObserverPaths) { self.paths = paths }
+
+    func process(
+        profile: ProfileID, session: SessionID, from: PipelineStage?, config: ObserverConfig,
+        onEvent: @escaping @Sendable (PipelineEvent) -> Void
+    ) async throws -> SessionMeta {
+        let services = cache.withLock { cached -> PipelineServices in
+            if let cached, cached.config == config { return cached.services }
+            let services = PipelineServices.liveWithDiarization(config: config, paths: paths)
+            cached = (config, services)
+            return services
+        }
+        return try await Pipeline(paths: paths, config: config, services: services)
+            .process(profile: profile, session: session, from: from, onEvent: onEvent)
+    }
+}
+
+struct LiveSpeakerNaming: SpeakerNamingService {
+    let paths: ObserverPaths
+
+    func speakers(profile: ProfileID, session: SessionID, config: ObserverConfig) throws -> [SessionSpeaker] {
+        try SpeakerNaming(paths: paths, config: config).speakers(profile: profile, session: session)
+    }
+
+    func name(profile: ProfileID, session: SessionID, index: Int, as name: String, config: ObserverConfig) async throws
+        -> SpeakerNamingResult
+    {
+        try await SpeakerNaming(paths: paths, config: config).name(profile: profile, session: session, index: index, as: name)
+    }
+}
+
+/// The general pasteboard. Only the list of types is inspected unless the user
+/// has set Observer to "always allow" pasting, so opening the panel never shows
+/// macOS's pasteboard-access alert; the text itself is read when the user saves it.
+@MainActor
+final class LiveClipboard: ClipboardService {
+    private var cached: (changeCount: Int, contents: ClipboardContents)?
+
+    func peek() -> ClipboardContents {
+        let pasteboard = NSPasteboard.general
+        if let cached, cached.changeCount == pasteboard.changeCount { return cached.contents }
+        let contents: ClipboardContents
+        if !(pasteboard.types ?? []).contains(.string) {
+            contents = .empty
+        } else if pasteboard.accessBehavior == .alwaysAllow, let text = pasteboard.string(forType: .string) {
+            contents = ClipboardModel.measure(text)
+        } else {
+            contents = .textNotInspected
+        }
+        cached = (pasteboard.changeCount, contents)
+        return contents
+    }
+
+    func readText() -> String? { NSPasteboard.general.string(forType: .string) }
+}
+
+@MainActor
+final class LiveSystemActions: SystemActions {
+    func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    func revealInFinder(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+
+    func openMicrophonePrivacySettings() {
+        openSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+    }
+
+    func openSystemAudioPrivacySettings() {
+        openSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+    }
+
+    func openLocalNetworkPrivacySettings() {
+        openSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")
+    }
+
+    private func openSettings(_ link: String) {
+        if let url = URL(string: link) { NSWorkspace.shared.open(url) }
+    }
+}
+
+@MainActor
+final class LiveActivity: ActivityService {
+    private var activities: [ActivityToken: any NSObjectProtocol] = [:]
+
+    func begin(_ reason: String) -> ActivityToken {
+        let token = ActivityToken()
+        // userInitiated: no App Nap and no idle system sleep while it lasts.
+        activities[token] = ProcessInfo.processInfo.beginActivity(options: [.userInitiated], reason: reason)
+        return token
+    }
+
+    func end(_ token: ActivityToken) {
+        if let activity = activities.removeValue(forKey: token) { ProcessInfo.processInfo.endActivity(activity) }
+    }
+}
+
+/// `SMAppService.mainApp`: registers only when the user switches it on.
+@MainActor
+final class LiveLoginItem: LoginItemService {
+    var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+
+    func setEnabled(_ enabled: Bool) throws {
+        if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+    }
+}
+
+/// Asks for notification permission only from ``requestAuthorization()``,
+/// which the app calls when the user switches notifications on.
+@MainActor
+final class LiveNotifications: NotificationService {
+    func requestAuthorization() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) ?? false
+    }
+
+    func post(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+}

@@ -1,0 +1,6 @@
+Slack thread (first message date: {{DATE}}, {{WEEKDAY}}):
+<thread>
+{{TRANSCRIPT}}
+</thread>
+
+Return the structured notes as JSON.

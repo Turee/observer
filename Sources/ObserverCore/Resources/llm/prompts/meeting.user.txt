@@ -1,0 +1,10 @@
+Meeting date: {{DATE}} ({{WEEKDAY}})
+Source: recorded meeting, microphone track = "Minä", system audio = "Muut"
+{{PART_NOTE}}
+
+Transcript:
+<transcript>
+{{TRANSCRIPT}}
+</transcript>
+
+Return the structured notes as JSON.

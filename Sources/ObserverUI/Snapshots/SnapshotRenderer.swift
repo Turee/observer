@@ -1,0 +1,180 @@
+import AppKit
+import ObserverCore
+import SwiftUI
+
+/// `Observer --render-snapshots DIR [--renderer hosting|image]`: renders the
+/// panel, Settings and a session window in representative states, in light and
+/// dark appearance, to PNG files, using fake services and Finnish sample data.
+///
+/// The default renderer draws an off-screen `NSHostingView` into a bitmap
+/// (`cacheDisplay`), which includes AppKit-backed controls (text fields, menus,
+/// toggles, segmented pickers). `--renderer image` uses SwiftUI's
+/// `ImageRenderer`, which draws those controls as placeholders on macOS.
+/// Neither captures the screen, and nothing is shown on screen.
+@MainActor
+public enum SnapshotRenderer {
+    public enum Engine: String, Sendable { case hosting, image }
+
+    struct Shot {
+        var name: String
+        var view: AnyView
+        var size: CGSize?
+    }
+
+    /// Renders every snapshot into `directory`; returns the file names written.
+    public static func run(directory: URL, engine: Engine = .hosting) async throws -> [String] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let data = directory.appending(path: "sample-data")
+        try? FileManager.default.removeItem(at: data)
+        var written: [String] = []
+        for shot in try await shots(data: data) {
+            for dark in [false, true] {
+                let name = "\(shot.name)-\(dark ? "dark" : "light").png"
+                guard let png = render(shot, dark: dark, engine: engine) else {
+                    throw ObserverError.io("could not render \(name)")
+                }
+                try png.write(to: directory.appending(path: name))
+                written.append(name)
+            }
+        }
+        return written
+    }
+
+    // MARK: States
+
+    private static func shots(data: URL) async throws -> [Shot] {
+        var shots: [Shot] = []
+        let now = SampleData.now
+
+        // Panel, idle: finished sessions only.
+        let idle = try model(data.appending(path: "idle"), contents: [.done])
+        idle.launch()
+        shots.append(panel("panel-idle", idle))
+
+        // Panel, recording: elapsed time, live levels and the quiet system-audio hint.
+        let recordingRoot = data.appending(path: "recording")
+        try SampleData.write(root: recordingRoot, contents: [.done])
+        let recordingPaths = ObserverPaths(root: recordingRoot)
+        let recording = AppModel(
+            paths: recordingPaths,
+            services: PreviewServices.make(
+                paths: recordingPaths, now: now,
+                levels: RecordingLevels(micPeak: 0.32, systemPeak: 0, systemAllZeroSeconds: 9)),
+            autoTick: false)
+        recording.launch()
+        recording.recording.title = "Kuusamo-projektin viikkopalaveri"
+        await recording.recording.start()
+        recording.recording.tick()
+        recording.reloadSessions()
+        shots.append(panel("panel-recording", recording))
+
+        // Panel, processing: one session transcribing, one queued.
+        let processing = try model(data.appending(path: "processing"), contents: [.done, .pending])
+        processing.launch()
+        try await Task.sleep(for: .milliseconds(200))
+        processing.reloadSessions()
+        shots.append(panel("panel-processing", processing))
+
+        // Panel, failed: a summary that timed out, with retry.
+        let failed = try model(data.appending(path: "failed"), contents: [.done, .failed])
+        failed.launch()
+        shots.append(panel("panel-failed", failed))
+
+        // Panel, microphone denied.
+        let deniedRoot = data.appending(path: "denied")
+        try SampleData.write(root: deniedRoot, contents: [.done])
+        let deniedPaths = ObserverPaths(root: deniedRoot)
+        let deniedServices = PreviewServices.make(paths: deniedPaths, now: now)
+        (deniedServices.microphone as? PreviewMicrophone)?.status = .denied
+        let denied = AppModel(paths: deniedPaths, services: deniedServices, autoTick: false)
+        denied.launch()
+        await denied.recording.start()
+        shots.append(panel("panel-mic-denied", denied))
+
+        // Settings sections.
+        for section in SettingsModel.Section.allCases {
+            let settings = SettingsModel(app: idle)
+            settings.section = section
+            if section == .health { settings.health.show(SampleData.health, at: now) }
+            if section == .profiles {
+                settings.newProfile.name = "Sivuprojekti"
+            }
+            shots.append(
+                Shot(
+                    name: "settings-\(section.rawValue.lowercased())", view: AnyView(SettingsView(model: settings)),
+                    size: CGSize(width: 760, height: section == .profiles ? 820 : 600)))
+        }
+
+        // Session window tabs, on the sample meeting.
+        let meetingRoot = data.appending(path: "session")
+        let meeting = try SampleData.write(root: meetingRoot, contents: [.done])
+        let meetingApp = AppModel(
+            paths: ObserverPaths(root: meetingRoot),
+            services: PreviewServices.make(paths: ObserverPaths(root: meetingRoot), now: now), autoTick: false)
+        meetingApp.launch()
+        for tab in SessionDetailModel.Tab.allCases {
+            let detail = SessionDetailModel(app: meetingApp, profile: meeting.profileID, session: meeting.id, tab: tab)
+            detail.load()
+            if tab == .speakers { detail.nameDrafts[1] = "Mikko Korhonen" }
+            shots.append(
+                Shot(
+                    name: "session-\(tab.rawValue.lowercased())",
+                    view: AnyView(SessionWindow(model: detail, app: meetingApp)),
+                    size: CGSize(width: 720, height: 680)))
+        }
+        return shots
+    }
+
+    private static func model(_ root: URL, contents: SampleData.Contents) throws -> AppModel {
+        try SampleData.write(root: root, contents: contents)
+        let paths = ObserverPaths(root: root)
+        return AppModel(paths: paths, services: PreviewServices.make(paths: paths, now: SampleData.now), autoTick: false)
+    }
+
+    private static func panel(_ name: String, _ app: AppModel) -> Shot {
+        Shot(
+            name: name,
+            view: AnyView(
+                MenuPanel(app: app, onQuit: {})
+                    .background(Color(nsColor: .windowBackgroundColor))),
+            size: nil)
+    }
+
+    // MARK: Rendering
+
+    private static func render(_ shot: Shot, dark: Bool, engine: Engine) -> Data? {
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let view = shot.view.background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, dark ? .dark : .light)
+        switch engine {
+        case .image:
+            let renderer = ImageRenderer(content: view.frame(width: shot.size?.width ?? MenuPanel.width, height: shot.size?.height))
+            renderer.scale = 2
+            guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                let bitmap = NSBitmapImageRep(data: tiff)
+            else { return nil }
+            return bitmap.representation(using: .png, properties: [:])
+        case .hosting:
+            let hosting = NSHostingView(rootView: view)
+            hosting.appearance = appearance
+            var size = shot.size ?? CGSize(width: MenuPanel.width, height: 100)
+            if shot.size == nil {
+                hosting.frame = NSRect(origin: .zero, size: size)
+                size.height = hosting.fittingSize.height
+            }
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.appearance = appearance
+            window.backgroundColor = .windowBackgroundColor
+            window.contentView = hosting
+            hosting.frame = NSRect(origin: .zero, size: size)
+            hosting.layoutSubtreeIfNeeded()
+            // Let SwiftUI finish its first update pass before drawing.
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            hosting.layoutSubtreeIfNeeded()
+            guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+            window.contentView = nil
+            return bitmap.representation(using: .png, properties: [:])
+        }
+    }
+}

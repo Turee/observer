@@ -1,0 +1,170 @@
+import Foundation
+import ObserverCore
+import Observation
+
+/// Identifies a session window (and which tab it opens on).
+public struct SessionRef: Codable, Hashable, Sendable {
+    public var profile: String
+    public var session: String
+    public var tab: SessionDetailModel.Tab
+
+    public init(profile: ProfileID, session: SessionID, tab: SessionDetailModel.Tab = .summary) {
+        self.profile = profile.rawValue
+        self.session = session.rawValue
+        self.tab = tab
+    }
+}
+
+/// One transcript line for display.
+public struct TranscriptLine: Identifiable, Equatable, Sendable {
+    public var id: Int
+    public var speaker: String
+    public var time: String
+    public var text: String
+    /// Spoken on the microphone track (the user).
+    public var isUser: Bool
+}
+
+/// A session window: the Finnish notes, the transcript and the meeting's speakers,
+/// with naming. Naming a speaker enrols the voice print in the session's profile,
+/// relabels the transcript and notes, and queues the session so its gbrain page is updated.
+@MainActor
+@Observable
+public final class SessionDetailModel {
+    public enum Tab: String, CaseIterable, Codable, Sendable, Identifiable {
+        case summary = "Summary"
+        case transcript = "Transcript"
+        case speakers = "Speakers"
+        public var id: String { rawValue }
+    }
+
+    public var tab: Tab
+    public private(set) var meta: SessionMeta?
+    public private(set) var notes: Notes?
+    public private(set) var lines: [TranscriptLine] = []
+    /// The saved text of a thread or note session.
+    public private(set) var sourceText: String?
+    public private(set) var speakers: [SessionSpeaker] = []
+    /// Why there is no speaker list (not a meeting, not diarized yet, …).
+    public private(set) var speakersUnavailable: String?
+    public private(set) var diarizationWarning: String?
+    /// Names being typed, by speaker index.
+    public var nameDrafts: [Int: String] = [:]
+    public private(set) var namingIndex: Int?
+    public private(set) var message: String?
+    public private(set) var error: String?
+
+    public let profile: ProfileID
+    public let session: SessionID
+    @ObservationIgnored private let app: AppModel
+
+    public init(app: AppModel, profile: ProfileID, session: SessionID, tab: Tab = .summary) {
+        self.app = app
+        self.profile = profile
+        self.session = session
+        self.tab = tab
+    }
+
+    /// Builds the model for a window reference; nil when the ids are invalid.
+    public convenience init?(app: AppModel, ref: SessionRef) {
+        guard let profile = ProfileID(rawValue: ref.profile), let session = SessionID(rawValue: ref.session) else {
+            return nil
+        }
+        self.init(app: app, profile: profile, session: session, tab: ref.tab)
+    }
+
+    public var title: String {
+        guard let meta else { return "Session" }
+        return SessionRow.title(meta: meta, notesTitle: notes?.title)
+    }
+
+    /// The session's row in the panel, for its live status.
+    public var row: SessionRow? { app.sessions.first { $0.id == session } }
+
+    public var directory: URL { SessionStore(paths: app.paths).directory(profile: profile, id: session) }
+
+    public var userDisplayName: String { app.config.userDisplayName }
+
+    /// Speakers with less speech than this get no voice print when named.
+    public var minimumEnrolSeconds: Double { app.config.diarization.minimumEnrolSeconds }
+
+    /// Re-reads the session's files.
+    public func load() {
+        let store = SessionStore(paths: app.paths)
+        do {
+            meta = try store.load(profile: profile, id: session)
+        } catch {
+            self.error = ProcessingQueue.describe(error)
+            return
+        }
+        let directory = store.directory(profile: profile, id: session)
+        notes = (try? NotesFile.load(from: directory))?.notes
+        if let transcript = try? Transcript.load(from: directory) {
+            lines = transcript.segments.enumerated().map { index, segment in
+                TranscriptLine(
+                    id: index, speaker: segment.speaker, time: Transcript.clock(segment.start), text: segment.text,
+                    isUser: segment.track == .mic)
+            }
+        } else {
+            lines = []
+        }
+        sourceText = FileManager.default.contents(atPath: directory.appending(path: Pipeline.sourceFileName).path)
+            .map { String(decoding: $0, as: UTF8.self) }
+        diarizationWarning = (try? DiarizationRecord.load(from: directory))?.warning
+        loadSpeakers()
+    }
+
+    private func loadSpeakers() {
+        guard meta?.kind == .meeting else {
+            speakers = []
+            speakersUnavailable = "Only meetings have speakers."
+            return
+        }
+        do {
+            speakers = try app.services.speakerNaming.speakers(profile: profile, session: session, config: app.config)
+            speakersUnavailable = speakers.isEmpty ? "No other speakers were found in the system audio." : nil
+        } catch {
+            speakers = []
+            speakersUnavailable =
+                app.config.diarization.enabled
+                ? "Speakers appear here after the meeting has been transcribed with speaker diarization."
+                : "Speaker diarization is off in Settings."
+        }
+    }
+
+    /// Names speaker `index` with the drafted name, then queues the gbrain update.
+    public func nameSpeaker(_ index: Int) async {
+        guard namingIndex == nil, let raw = nameDrafts[index] else { return }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        namingIndex = index
+        error = nil
+        message = nil
+        do {
+            let result = try await app.services.speakerNaming.name(
+                profile: profile, session: session, index: index, as: name, config: app.config)
+            nameDrafts[index] = nil
+            message = Self.describe(result)
+            if result.ingestionPending {
+                app.queue.enqueue(ProcessingJob(profile: profile, session: session))
+            }
+        } catch {
+            self.error = ProcessingQueue.describe(error)
+        }
+        namingIndex = nil
+        load()
+        app.reloadSessions()
+    }
+
+    static func describe(_ result: SpeakerNamingResult) -> String {
+        var text = "\(result.previousLabel) is now \(result.speaker.label)"
+        switch result.voicePrint {
+        case .enrolled: text += "; voice print saved"
+        case .reinforced: text += "; voice print updated"
+        case .unchanged: break
+        case .skipped(let reason): text += "; no voice print (\(reason))"
+        }
+        if result.ingestionPending { text += ". Updating the gbrain page…" }
+        return text
+    }
+}

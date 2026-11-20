@@ -1,0 +1,220 @@
+import Foundation
+import ObserverCore
+import Testing
+
+@testable import ObserverUI
+
+@MainActor
+@Suite struct SettingsModelTests {
+    @Test func addsAManagedProfileWithTheDefaultHome() throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        settings.newProfile.name = "Sivuprojekti Ä"
+        #expect(settings.newProfile.resolvedID == "sivuprojekti-a")
+        settings.addProfile()
+        #expect(settings.error == nil)
+        let profile = try #require(settings.app.config.profile(try ProfileID("sivuprojekti-a")))
+        #expect(profile.managed)
+        #expect(profile.gbrainHome == harness.paths.defaultGbrainHome(profile.id).path)
+        #expect(try ConfigStore(paths: harness.paths).load().profiles.count == 2)
+        #expect(settings.newProfile == SettingsModel.NewProfile())
+    }
+
+    @Test func existingBrainNeedsAGbrainFolderAndIsUnmanaged() throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        let brain = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "observer-ui-brain-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: brain, withIntermediateDirectories: true)
+        settings.newProfile = SettingsModel.NewProfile()
+        settings.newProfile.name = "Vanha"
+        settings.newProfile.existingBrain = true
+        settings.newProfile.existingHome = brain.path
+        settings.addProfile()
+        #expect(settings.error?.contains("no .gbrain folder") == true)
+        #expect(settings.app.config.profiles.count == 1)
+
+        try FileManager.default.createDirectory(at: brain.appending(path: ".gbrain"), withIntermediateDirectories: true)
+        settings.addProfile()
+        #expect(settings.error == nil)
+        let profile = try #require(settings.app.config.profile(try ProfileID("vanha")))
+        #expect(!profile.managed)
+        #expect(profile.gbrainHome == brain.path)
+    }
+
+    @Test func renamesAndRemovesButNeverTheActiveProfile() throws {
+        let harness = Harness(paths: try makeHome(profiles: ["work", "home"]))
+        let settings = SettingsModel(app: harness.app())
+        let work = try ProfileID("work")
+        let home = try ProfileID("home")
+        settings.renames[home] = "Koti"
+        settings.renameProfile(home)
+        #expect(settings.app.config.profile(home)?.name == "Koti")
+        settings.removeProfile(work)
+        #expect(settings.error?.contains("active") == true)
+        settings.removeProfile(home)
+        #expect(settings.error == nil)
+        #expect(try ConfigStore(paths: harness.paths).load().profiles.map(\.id) == [work])
+    }
+
+    @Test func invalidEndpointIsRejectedAndNothingIsSaved() throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        settings.draft.sttBaseURL = "not a url"
+        #expect(settings.hasChanges)
+        settings.saveDraft()
+        #expect(settings.error?.contains("stt.baseURL") == true)
+        #expect(try ConfigStore(paths: harness.paths).load().stt.baseURL == STTConfig.defaultBaseURL)
+
+        settings.draft.sttBaseURL = "http://127.0.0.1:9000/v1"
+        settings.draft.sttKeyFile = " "
+        settings.saveDraft()
+        #expect(settings.error == nil)
+        let saved = try ConfigStore(paths: harness.paths).load()
+        #expect(saved.stt.baseURL == "http://127.0.0.1:9000/v1")
+        #expect(saved.stt.apiKeyFile == nil)
+        #expect(!settings.hasChanges)
+    }
+
+    @Test func displayNameAndDiarizationSaveImmediately() throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        settings.displayName = "  "
+        settings.saveDisplayName()
+        #expect(settings.error != nil)
+        settings.displayName = "Ture"
+        #expect(settings.displayNameChanged)
+        settings.saveDisplayName()
+        settings.setDiarization(false)
+        let saved = try ConfigStore(paths: harness.paths).load()
+        #expect(saved.userDisplayName == "Ture")
+        #expect(!saved.diarization.enabled)
+    }
+
+    @Test func loginItemIsRegisteredOnlyWhenSwitchedOn() throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        #expect(harness.loginItem.calls.isEmpty)
+        #expect(!settings.launchAtLogin)
+        settings.setLaunchAtLogin(true)
+        #expect(harness.loginItem.calls == [true])
+        #expect(settings.launchAtLogin)
+    }
+}
+
+@MainActor
+@Suite struct HealthCheckTests {
+    @Test func reportsEndpointsWithoutRevealingTheKey() async throws {
+        let paths = try makeHome()
+        let keyFile = paths.root.appending(path: "key.txt")
+        try Data("sk-secret-value\n".utf8).write(to: keyFile)
+        let transport = StubTransport(status: 200)
+        let harness = Harness(paths: paths, transport: transport)
+        var config = try ConfigStore(paths: paths).load()
+        config.llm.apiKeyFile = keyFile.path
+        let checker = harness.services.health
+        let llm = await checker.run(.llm, config: config, paths: paths, microphone: .granted, systemAudio: .none)
+        #expect(llm.status == .ok)
+        #expect(!llm.detail.contains("sk-secret"))
+        let request = try #require(transport.requests.withLock { $0.first })
+        #expect(request.url?.absoluteString == LLMConfig.defaultBaseURL + "/models")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-secret-value")
+
+        let stt = await checker.run(.speechToText, config: config, paths: paths, microphone: .granted, systemAudio: .none)
+        #expect(stt.status == .ok)
+        #expect(transport.requests.withLock { $0.last?.value(forHTTPHeaderField: "Authorization") } == nil)
+    }
+
+    @Test func unreachableEndpointAndMissingKeyFail() async throws {
+        let paths = try makeHome()
+        let harness = Harness(paths: paths, transport: StubTransport(error: URLError(.cannotConnectToHost)))
+        var config = try ConfigStore(paths: paths).load()
+        let stt = await harness.services.health.run(.speechToText, config: config, paths: paths, microphone: .granted, systemAudio: .none)
+        #expect(stt.status == .failed)
+        config.llm.apiKeyFile = paths.root.appending(path: "missing").path
+        let llm = await harness.services.health.run(.llm, config: config, paths: paths, microphone: .granted, systemAudio: .none)
+        #expect(llm.status == .failed)
+        #expect(llm.detail.contains("not readable"))
+    }
+
+    @Test func permissionChecksOnlyReportStatus() async throws {
+        let paths = try makeHome()
+        let harness = Harness(paths: paths)
+        let config = try ConfigStore(paths: paths).load()
+        let checker = harness.services.health
+        #expect(await checker.run(.microphone, config: config, paths: paths, microphone: .notDetermined, systemAudio: .none).status == .info)
+        #expect(await checker.run(.microphone, config: config, paths: paths, microphone: .denied, systemAudio: .none).status == .failed)
+        #expect(await checker.run(.systemAudio, config: config, paths: paths, microphone: .granted, systemAudio: .probablyNotPermitted).status == .warning)
+        #expect(await checker.run(.brain, config: config, paths: paths, microphone: .granted, systemAudio: .none).status == .info)
+        #expect(harness.microphone.requests == 0)
+    }
+
+    @Test func healthModelRunsEveryCheck() async throws {
+        let paths = try makeHome()
+        let harness = Harness(paths: paths)
+        let settings = SettingsModel(app: harness.app())
+        await settings.runHealthChecks()
+        #expect(settings.health.checks.map(\.id) == HealthChecker.CheckID.allCases)
+        #expect(!settings.health.checks.contains { $0.status == .running })
+        #expect(settings.health.failures == 0)
+    }
+}
+
+@Suite struct SessionRowTests {
+    let directory = URL(fileURLWithPath: "/tmp/x")
+
+    func meta(_ kind: SessionKind = .meeting, title: String = "") throws -> SessionMeta {
+        var meta = SessionMeta(
+            id: try SessionID("20261120-101500-meeting-abcdef"), profileID: try ProfileID("work"), kind: kind, title: title,
+            startedAt: Date(timeIntervalSince1970: 1_795_000_000))
+        meta.setTrack(TrackInfo(role: .mic, file: "mic.wav", sampleRate: 16_000, channels: 1, startOffsetSeconds: 0, frames: 16_000 * 125))
+        return meta
+    }
+
+    func row(_ meta: SessionMeta, recording: SessionID? = nil, position: ProcessingQueue.Position? = nil,
+             failure: ProcessingQueue.Failure? = nil, notesTitle: String? = nil) -> SessionRow {
+        SessionRow.make(meta: meta, directory: directory, recordingID: recording, position: position, failure: failure,
+                        notesTitle: notesTitle, fileExists: { $0 == NotesFile.fileName })
+    }
+
+    @Test func statusPrecedence() throws {
+        var meta = try meta()
+        #expect(row(meta).status == .waiting)
+        #expect(row(meta, recording: meta.id).status == .recording)
+        #expect(row(meta, position: .queued(ahead: 1)).statusText == "Queued (1 ahead)")
+        meta.mark(.transcribed, .failed, error: "STT down")
+        #expect(row(meta).status == .failed(stage: .transcribed, message: "STT down"))
+        #expect(row(meta).statusText == "Transcription failed")
+        for stage in PipelineStage.allCases { meta.mark(stage, .done) }
+        #expect(row(meta).status == .done)
+        #expect(!row(meta).canRetry)
+        #expect(row(meta).hasSummary)
+        #expect(!row(meta).hasTranscript)
+    }
+
+    @Test func titleFallsBackToNotesThenKind() throws {
+        #expect(row(try meta(title: "Oma")).title == "Oma")
+        #expect(row(try meta(), notesTitle: "Mallin otsikko").title == "Mallin otsikko")
+        #expect(row(try meta()).title.hasPrefix("Meeting at "))
+        #expect(row(try meta(.slackThread)).title == "Saved thread")
+        #expect(row(try meta(.slackThread)).duration == nil)
+        #expect(row(try meta()).duration == 125)
+    }
+
+    @Test func formatting() {
+        #expect(Formatting.duration(45) == "45 s")
+        #expect(Formatting.duration(32 * 60 + 10) == "32 min")
+        #expect(Formatting.duration(3900) == "1 h 05 min")
+        #expect(Formatting.clock(247) == "4:07")
+        #expect(Formatting.clock(3729) == "1:02:09")
+        #expect(Formatting.count(1240, "word") == "1 240 words")
+        #expect(Formatting.count(1, "word") == "1 word")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Helsinki") ?? .current
+        let now = Date(timeIntervalSince1970: 1_795_000_000)
+        #expect(Formatting.day(now, now: now, calendar: calendar).hasPrefix("Today "))
+        #expect(Formatting.day(now.addingTimeInterval(-86_400), now: now, calendar: calendar).hasPrefix("Yesterday "))
+        #expect(LevelMeter.fill(1) == 1)
+        #expect(LevelMeter.fill(0) == 0)
+        #expect(abs(LevelMeter.fill(0.001) - 0) < 0.01)
+    }
+}

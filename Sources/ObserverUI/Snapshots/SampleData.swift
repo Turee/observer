@@ -1,0 +1,165 @@
+import Foundation
+import ObserverCore
+
+/// Finnish sample sessions for the snapshot renderer, written as real session
+/// files so the views go through the same loaders as in the app.
+enum SampleData {
+    static let work = ProfileID(rawValue: "tyo") ?? ObserverConfig.defaultProfileID
+    static let home = ProfileID(rawValue: "koti") ?? ObserverConfig.defaultProfileID
+
+    /// 2026-11-20 10:15 in the current time zone.
+    static var now: Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 20, hour: 10, minute: 15)) ?? Date()
+    }
+
+    /// Which sessions a sample home holds.
+    struct Contents: OptionSet {
+        let rawValue: Int
+        static let done = Contents(rawValue: 1)
+        static let failed = Contents(rawValue: 2)
+        static let pending = Contents(rawValue: 4)
+        static let all: Contents = [.done, .failed, .pending]
+    }
+
+    /// Writes `config.json` and sample sessions under `root`; returns the meeting with notes.
+    @discardableResult
+    static func write(root: URL, contents: Contents) throws -> SessionMeta {
+        let paths = ObserverPaths(root: root)
+        var config = ObserverConfig(
+            activeProfileID: work,
+            profiles: [
+                Profile(id: work, name: "Työ", gbrainHome: paths.defaultGbrainHome(work).path),
+                Profile(
+                    id: home, name: "Koti", gbrainHome: "/Users/minä/brains/koti", managed: false),
+            ])
+        config.userDisplayName = "Ture"
+        try ConfigStore(paths: paths).save(config)
+        let store = SessionStore(paths: paths)
+        let meeting = try writeMeeting(store: store)
+        if contents.contains(.done) {
+            try writeThread(store: store)
+            try writeShortMeeting(store: store)
+        }
+        if contents.contains(.failed) {
+            var failed = try store.create(
+                profile: work, kind: .meeting, title: "Asiakastapaaminen: Pohjola Rakennus",
+                startedAt: now.addingTimeInterval(-3 * 3600))
+            failed.endedAt = failed.startedAt.addingTimeInterval(47 * 60)
+            failed.setTrack(track(.system, minutes: 47))
+            failed.mark(.recorded, .done)
+            failed.mark(.transcribed, .done)
+            failed.mark(
+                .summarized, .failed,
+                error: "http://agentgateway.dokploy.internal/v1/chat/completions: The request timed out.")
+            try store.update(failed)
+        }
+        if contents.contains(.pending) {
+            for (title, minutes, ago) in [("Sprintin suunnittelu", 58, 1.5), ("", 12, 0.6)] {
+                var pending = try store.create(
+                    profile: work, kind: .meeting, title: title, startedAt: now.addingTimeInterval(-ago * 3600))
+                pending.endedAt = pending.startedAt.addingTimeInterval(Double(minutes) * 60)
+                pending.setTrack(track(.mic, minutes: minutes))
+                pending.mark(.recorded, .done)
+                try store.update(pending)
+            }
+        }
+        return meeting
+    }
+
+    static func track(_ role: TrackRole, minutes: Int) -> TrackInfo {
+        TrackInfo(
+            role: role, file: role.fileName, sampleRate: 16_000, channels: 1, startOffsetSeconds: 0.3,
+            frames: Int64(minutes * 60 * 16_000))
+    }
+
+    private static func writeMeeting(store: SessionStore) throws -> SessionMeta {
+        let started = Calendar.current.date(byAdding: .day, value: -1, to: now)?.addingTimeInterval(-75 * 60) ?? now
+        var meta = try store.create(profile: work, kind: .meeting, title: "Kuusamo-projektin viikkopalaveri", startedAt: started)
+        meta.endedAt = started.addingTimeInterval(32 * 60)
+        meta.setTrack(track(.mic, minutes: 32))
+        meta.setTrack(track(.system, minutes: 32))
+        for stage in PipelineStage.allCases { meta.mark(stage, .done) }
+        meta.pageSlug = "meetings/2026-11-19-kuusamo-projektin-viikkopalaveri-3fa9c1"
+        try store.update(meta)
+        let directory = store.directory(for: meta)
+        try NotesFile(
+            sessionID: meta.id, kind: .meeting, mode: .single, model: "qwen3.8-flash-next", referenceDate: "2026-11-19",
+            parts: 1, promptTokens: 6_120, completionTokens: 640, wallSeconds: 41, notes: notes
+        ).write(to: directory, userDisplayName: "Ture")
+        try Transcript(sessionID: meta.id, segments: segments).write(to: directory)
+        return meta
+    }
+
+    private static func writeThread(store: SessionStore) throws {
+        var meta = try SessionImport.captureText(
+            store: store, profile: work, kind: .slackThread, title: "Pallastunturin mökin vesijohtovuoto",
+            text: "[2026-11-17 08:15] Liisa Nieminen: Keittiön lattialla on vettä.\n[2026-11-17 08:20] Ture: Voitko sulkea pääventtiilin?",
+            startedAt: now.addingTimeInterval(-26 * 3600))
+        meta.mark(.summarized, .done)
+        meta.mark(.ingested, .done)
+        try store.update(meta)
+    }
+
+    private static func writeShortMeeting(store: SessionStore) throws {
+        let started = Calendar.current.date(byAdding: .day, value: -2, to: now) ?? now
+        var meta = try store.create(profile: work, kind: .meeting, title: "Aamupalaveri", startedAt: started)
+        meta.endedAt = started.addingTimeInterval(14 * 60)
+        meta.setTrack(track(.mic, minutes: 14))
+        for stage in PipelineStage.allCases { meta.mark(stage, .done) }
+        try store.update(meta)
+    }
+
+    static let notes = Notes(
+        title: "Kuusamo-projektin viikkopalaveri",
+        summary: "Käytiin läpi Kuusamo-projektin tilanne. Pankin testiympäristö on ollut poissa käytöstä tiistaista asti, mikä viivästyttää maksuintegraation testausta noin viikolla. Julkaisu päätettiin siirtää joulukuun puoliväliin, ja asiakkaalle kerrotaan muutoksesta perjantaihin mennessä.",
+        decisions: [
+            .init(decision: "Julkaisu siirretään 15.12.2026 asti.", rationale: "pankin testiympäristön katko"),
+            .init(decision: "Maksuintegraation testit ajetaan rinnakkain kahdessa ympäristössä."),
+        ],
+        actionItems: [
+            .init(task: "Pyydä pankilta uusi aikataulu testiympäristön palautukselle", owner: "Mikko Korhonen", dueText: "perjantaihin mennessä", dueDate: "2026-11-21"),
+            .init(task: "Päivitä julkaisusuunnitelma ja kerro muutoksesta asiakkaalle", owner: "Minä", dueText: "ensi viikolla"),
+            .init(task: "Selvitä, voiko kuormitustestit ajaa jo ennen pankin ympäristön palautumista"),
+        ],
+        openQuestions: [
+            "Tarvitaanko asiakkaalta erillinen hyväksyntä uudelle julkaisupäivälle?",
+            "Riittääkö nykyinen testidata kuormitustesteihin?",
+        ],
+        people: [.init(name: "Aino Virtanen", role: "projektipäällikkö"), .init(name: "Mikko Korhonen"), .init(name: "Minä")],
+        projects: ["Kuusamo-projekti"])
+
+    static let segments: [TranscriptSegment] = [
+        .init(start: 5, end: 9, speaker: "Aino Virtanen", track: .system, text: "Hyvää huomenta, aloitetaan. Käydään ensin läpi viime viikon tilanne."),
+        .init(start: 12, end: 21, speaker: "Puhuja 2", track: .system, text: "Pankin testiympäristö on ollut alhaalla tiistaista asti, joten maksuintegraation testit ovat jumissa."),
+        .init(start: 23, end: 30, speaker: "Ture", track: .mic, text: "Kuinka pitkä viive tästä arviolta tulee? Pitäisikö julkaisua siirtää?"),
+        .init(start: 31, end: 40, speaker: "Aino Virtanen", track: .system, text: "Arvioisin noin viikon. Ehdotan, että siirretään julkaisu joulukuun puoliväliin."),
+        .init(start: 41, end: 46, speaker: "Ture", track: .mic, text: "Sopii minulle. Kerron asiakkaalle perjantaihin mennessä."),
+        .init(start: 48, end: 57, speaker: "Puhuja 2", track: .system, text: "Pyydän pankilta uuden aikataulun ympäristön palautukselle ja ilmoitan heti, kun kuulen jotain."),
+    ]
+
+    static let speakers: [SessionSpeaker] = [
+        SessionSpeaker(
+            index: 0, label: "Aino Virtanen", labelSource: .voicePrint, speechSeconds: 611, segmentCount: 48,
+            sampleQuote: "Arvioisin noin viikon. Ehdotan, että siirretään julkaisu joulukuun puoliväliin.",
+            match: .init(printID: UUID(), name: "Aino Virtanen", similarity: 0.86), bestScore: nil, enrolledPrintID: nil),
+        SessionSpeaker(
+            index: 1, label: "Puhuja 2", labelSource: .generic, speechSeconds: 402, segmentCount: 31,
+            sampleQuote: "Pyydän pankilta uuden aikataulun ympäristön palautukselle ja ilmoitan heti, kun kuulen jotain.",
+            match: nil, bestScore: .init(printID: UUID(), name: "Mikko Korhonen", similarity: 0.61), enrolledPrintID: nil),
+        SessionSpeaker(
+            index: 2, label: "Puhuja 3", labelSource: .generic, speechSeconds: 14, segmentCount: 2,
+            sampleQuote: "Kuuluuko minut nyt?", match: nil, bestScore: nil, enrolledPrintID: nil),
+    ]
+
+    static let health: [HealthCheck] = [
+        .init(id: .config, title: HealthChecker.title(.config), status: .ok, detail: "2 profile(s); data in ~/Library/Application Support/Observer"),
+        .init(id: .speechToText, title: HealthChecker.title(.speechToText), status: .ok, detail: "http://127.0.0.1:8178/v1 answered HTTP 200 in 4 ms"),
+        .init(id: .llm, title: HealthChecker.title(.llm), status: .failed, detail: "http://agentgateway.dokploy.internal/v1 is not reachable (The request timed out.)"),
+        .init(id: .gbrain, title: HealthChecker.title(.gbrain), status: .ok, detail: "/Users/minä/.bun/bin/gbrain"),
+        .init(id: .brain, title: HealthChecker.title(.brain), status: .info, detail: "Työ: created on the first ingestion"),
+        .init(id: .diarization, title: HealthChecker.title(.diarization), status: .ok, detail: "Installed in ~/Library/Application Support/Observer/models/diarization"),
+        .init(id: .prompts, title: HealthChecker.title(.prompts), status: .ok, detail: "Observer.app/Contents/Resources/Observer_ObserverCore.bundle/llm"),
+        .init(id: .microphone, title: HealthChecker.title(.microphone), status: .ok, detail: "Allowed"),
+        .init(id: .systemAudio, title: HealthChecker.title(.systemAudio), status: .warning, detail: "The last recording's system track was silent: nothing was playing, or Observer is not allowed under Privacy & Security › Screen & System Audio Recording"),
+    ]
+}
