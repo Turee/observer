@@ -53,13 +53,15 @@ gbrain), the `observer` CLI and the menu bar app.
    it is unsure about, so some echo can remain in the transcript as your own
    words (see Processing pipeline).
 4. **Results.** Each session row has *Open Summary*, *Open Transcript*, *Name
-   Speakers…*, *Show in Finder* and *Retry Processing* in its ⋯ menu. The
+   Speakers…*, *Open Review Chat*, *Show in Finder* and *Retry Processing* in
+   its ⋯ menu. The
    session window shows the summary, decisions, action items and open
    questions (written in English, under English section headings) and the
    transcript. On the *Speakers* tab each speaker has up to three audio samples
    to play, so you can tell who it is by ear; naming a speaker saves
    their voice print in the profile, relabels the transcript and summary, and
-   updates the gbrain page. The files are in
+   updates the gbrain page. The *Review* tab is the meeting's review chat
+   (see [The review chat](#the-review-chat)). The files are in
    `~/Library/Application Support/Observer/profiles/<profile>/sessions/` (see
    Layout below).
 5. **Threads.** Copy a chat thread and press *Save as Thread* in the panel; it
@@ -76,11 +78,23 @@ gbrain), the `observer` CLI and the menu bar app.
 7. **Search and query** happen in gbrain itself (its own CLI, MCP clients or
    agents). Observer only writes pages.
 
+**Questions about a transcript.** When a meeting's review asks something,
+its row says *Needs your answers* with the time it will be summarised and sent
+to gbrain anyway, the menu bar icon turns into a question mark bubble and the
+panel's header names the meeting; there is no sound and no notification.
+*Answer in the review chat* (or a double-click on the row) opens the session
+window on its *Review* tab. A meeting that no longer waits but still has open
+questions says *Questions open*. The app sends a waiting meeting on by itself
+when its time is up: at launch, at the deadline (looked at again at least
+every ten minutes) and after the Mac wakes.
+
 Settings › Health runs the doctor checks (speech-to-text server, LLM gateway,
 every profile's gbrain server, diarization models, microphone permission,
 system audio). Settings › General has *Launch at login* and *Notify when processing
 finishes*; both are off, and macOS registers or asks only when you switch them
-on.
+on. It also has *Transcript review*: the review on or off (`review.enabled`)
+and *Wait for answers* (`review.autoIngestHours`: do not wait, or 1 to 48
+hours; 8 by default).
 
 To review the UI without clicking, render it off-screen with sample data:
 
@@ -88,8 +102,11 @@ To review the UI without clicking, render it off-screen with sample data:
 build/Observer.app/Contents/MacOS/Observer --render-snapshots /tmp/observer-snapshots
 ```
 
-This writes PNGs of the panel (idle, recording, processing, failed, microphone
-denied), each Settings section and a session window's tabs, in light and dark.
+This writes PNGs of the panel (idle, recording, processing, failed, a meeting
+that needs answers, microphone denied), each Settings section and a session
+window's tabs, including the review chat (an answer typed, a reply streaming, a
+reply that failed), in light and dark. From a source checkout,
+`swift build && .build/debug/ObserverApp --render-snapshots DIR` does the same.
 It draws an off-screen `NSHostingView`; `--renderer image` uses SwiftUI's
 `ImageRenderer` instead, which shows text fields, menus and toggles as
 placeholders on macOS.
@@ -365,7 +382,17 @@ correction to the glossary unless you say it was a one-off, records answers,
 dismisses questions, releases the meeting, and can look terms up in the
 transcript, the glossary and gbrain (read-only). When an answer lets the
 meeting go on, or a summarised meeting's page must be updated, the app queues
-the session; from the CLI, run `observer process <session>`. The chat is kept
+the session; from the CLI, run `observer process <session>`.
+
+In the app the chat is the session window's *Review* tab (the label counts the
+open questions). At the top, while the meeting waits, a line says when it will
+be summarised and sent to gbrain, with *Send as It Is*; below are the
+corrections (wrong → right, where each came from and in how many places) and
+the questions with their state, then the thread, with the reply appearing as
+it is written and the agent's changes listed under it. If a reply fails (the
+chat model is unreachable, for example), the message is kept with the error
+and *Send Again* or *Edit*; a change the agent made before the failure is
+kept and shown. The chat is kept
 in `review-chat.json` and goes when the review is started over.
 
 ```sh
