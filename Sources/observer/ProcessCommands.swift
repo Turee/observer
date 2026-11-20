@@ -1,6 +1,7 @@
 import AppKit
 import ArgumentParser
 import Foundation
+import ObserverAgent
 import ObserverCore
 import ObserverDiarization
 
@@ -31,7 +32,9 @@ struct ProcessCommand: AsyncParsableCommand {
         let profile = try resolveProfile(profile, in: config)
         let paths = paths()
         let meta = try resolveSession(session, profile: profile.id, store: SessionStore(paths: paths))
-        let pipeline = Pipeline(paths: paths, config: config, services: .liveWithDiarization(config: config, paths: paths))
+        let pipeline = Pipeline(
+            paths: paths, config: config,
+            services: .liveWithDiarization(config: config, paths: paths).withReviewer(config: config))
         let started = Date()
         do {
             let result = try await pipeline.process(profile: profile.id, session: meta.id, from: from) { event in

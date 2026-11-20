@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ObserverAgent
 import ObserverCapture
 import ObserverCore
 import ObserverDiarization
@@ -98,7 +99,7 @@ final class LiveMicrophone: MicrophoneAccess {
     func request() async -> Bool { await MicrophonePermission.request() }
 }
 
-/// Runs ``Pipeline`` with diarization. The services (and so the loaded
+/// Runs ``Pipeline`` with diarization and the transcript reviewer. The services (and so the loaded
 /// diarization models) are reused while the configuration stays the same.
 final class LiveSessionProcessor: SessionProcessing {
     private let paths: ObserverPaths
@@ -112,7 +113,7 @@ final class LiveSessionProcessor: SessionProcessing {
     ) async throws -> SessionMeta {
         let services = cache.withLock { cached -> PipelineServices in
             if let cached, cached.config == config { return cached.services }
-            let services = PipelineServices.liveWithDiarization(config: config, paths: paths)
+            let services = PipelineServices.liveWithDiarization(config: config, paths: paths).withReviewer(config: config)
             cached = (config, services)
             return services
         }

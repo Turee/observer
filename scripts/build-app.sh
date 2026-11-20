@@ -28,14 +28,18 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/Observer"
 
-# SwiftPM resource bundle (LLM prompts and schema). It goes in Contents/Resources,
-# where ObserverCore's PromptLibrary looks for it (SwiftPM's Bundle.module would
-# look in the bundle root, which codesign rejects as unsealed content). It is
-# signed with the same identity first, inside-out.
-resources="$(dirname "$bin")/Observer_ObserverCore.bundle"
-[ -d "$resources" ] || { echo "error: $resources was not built" >&2; exit 1; }
-cp -R "$resources" "$app/Contents/Resources/"
-codesign --force --sign "$identity" --timestamp=none "$app/Contents/Resources/Observer_ObserverCore.bundle"
+# SwiftPM resource bundles: ObserverCore's (LLM prompts and schema) and
+# ObserverAgent's (the reviewer's and the review chat's prompts). They go in
+# Contents/Resources, where PromptLibrary and ReviewPrompts look for them
+# (SwiftPM's Bundle.module would look in the bundle root, which codesign
+# rejects as unsealed content). Each is signed with the same identity first,
+# inside-out.
+for name in Observer_ObserverCore Observer_ObserverAgent; do
+    resources="$(dirname "$bin")/$name.bundle"
+    [ -d "$resources" ] || { echo "error: $resources was not built" >&2; exit 1; }
+    cp -R "$resources" "$app/Contents/Resources/"
+    codesign --force --sign "$identity" --timestamp=none "$app/Contents/Resources/$name.bundle"
+done
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

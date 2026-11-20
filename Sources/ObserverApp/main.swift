@@ -1,12 +1,13 @@
 import AppKit
 import Foundation
+import ObserverAgent
 import ObserverCapture
 import ObserverCore
 import ObserverUI
 import SwiftUI
 
 // Entry point. `--self-test` runs a headless capture check and exits;
-// `--resource-check --out FILE` writes where the bundled LLM prompts were found
+// `--resource-check --out FILE` writes where the bundled LLM and review prompts were found
 // (to verify the resource bundle inside the signed .app) and exits;
 // `--diarization-check --audio FILE --out FILE` diarizes a file with the local
 // models (to verify Core ML diarization inside the bundle) and exits;
@@ -72,6 +73,9 @@ enum ResourceCheck {
             report["promptsDirectory"] = prompts.directory.path
             report["meetingSystemPromptCharacters"] = String(prompts.system(.meeting).count)
             report["schemaBytes"] = String(prompts.schema.count)
+            let review = try ReviewPrompts.load()
+            report["reviewPromptsDirectory"] = review.directory.path
+            report["settleSystemPromptCharacters"] = String(review.text(.settleSystem).count)
         } catch {
             report["error"] = "\(error)"
             code = 1

@@ -51,6 +51,7 @@ let package = Package(
             dependencies: [
                 "ObserverCore",
                 "ObserverDiarization",
+                "ObserverAgent",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
@@ -58,11 +59,11 @@ let package = Package(
         // A library so the logic can be unit-tested; ObserverApp is only the entry point.
         .target(
             name: "ObserverUI",
-            dependencies: ["ObserverCore", "ObserverCapture", "ObserverDiarization"]
+            dependencies: ["ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverAgent"]
         ),
         .executableTarget(
             name: "ObserverApp",
-            dependencies: ["ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverUI"]
+            dependencies: ["ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverUI", "ObserverAgent"]
         ),
         .testTarget(
             name: "ObserverCoreTests",
