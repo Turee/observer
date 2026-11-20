@@ -78,6 +78,7 @@ struct StatusHeader: View {
         }
         if let progress = app.queue.current { return StageText.running(progress.stage) }
         if app.needsAttention { return "Needs attention" }
+        if !app.inputRequests.isEmpty { return "Questions about a transcript" }
         return "Ready to record"
     }
 
@@ -94,6 +95,14 @@ struct StatusHeader: View {
         if app.needsAttention {
             let failures = app.queue.failures.count
             if failures > 0 { return "\(failures) session\(failures == 1 ? "" : "s") could not be processed" }
+        }
+        if let first = app.inputRequests.first {
+            let count = app.inputRequests.count
+            guard count == 1 else { return "\(count) meetings need your answers in their review chat" }
+            if let deadline = first.deadline {
+                return "\(first.title) waits for your answers until \(Formatting.moment(deadline, now: app.services.now()))"
+            }
+            return "\(first.title) has open questions in its review chat"
         }
         return "Records your microphone and the meeting's system audio"
     }
@@ -117,6 +126,7 @@ struct StateBadge: View {
         case .recording: .red
         case .processing: .accentColor
         case .attention: .orange
+        case .input: .orange
         }
     }
 }

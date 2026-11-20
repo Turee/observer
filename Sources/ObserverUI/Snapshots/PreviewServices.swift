@@ -1,14 +1,19 @@
 import Foundation
+import ObserverAgent
 import ObserverCore
 
 /// Stand-in services for the snapshot renderer: nothing touches audio, the
 /// network, the clipboard, notifications or login items.
 @MainActor
 enum PreviewServices {
-    static func make(paths: ObserverPaths, now: Date, levels: RecordingLevels = RecordingLevels()) -> AppServices {
+    static func make(
+        paths: ObserverPaths, now: Date, levels: RecordingLevels = RecordingLevels(),
+        chat: PreviewReviewChat.Mode = .streams
+    ) -> AppServices {
         AppServices(
             recorder: PreviewRecorder(paths: paths, now: now, levels: levels), microphone: PreviewMicrophone(),
-            processor: PreviewProcessor(), speakerNaming: PreviewSpeakerNaming(), clipPlayer: PreviewClipPlayer(),
+            processor: PreviewProcessor(), speakerNaming: PreviewSpeakerNaming(),
+            reviewChat: PreviewReviewChat(paths: paths, mode: chat), clipPlayer: PreviewClipPlayer(),
             clipboard: PreviewClipboard(),
             system: PreviewSystem(), activity: PreviewActivity(), loginItem: PreviewLoginItem(),
             notifications: PreviewNotifications(),
@@ -90,6 +95,49 @@ struct PreviewSpeakerNaming: SpeakerNamingService {
     func name(profile: ProfileID, session: SessionID, index: Int, as name: String, config: ObserverConfig) async throws
         -> SpeakerNamingResult
     {
+        throw ObserverError.invalidValue("not available in snapshots")
+    }
+}
+
+/// The sample review chat: the review on disk with a sample conversation. A
+/// message either starts a reply that never finishes (the snapshot is taken
+/// while it streams) or fails as if the chat model were unreachable.
+struct PreviewReviewChat: ReviewChatService {
+    enum Mode: Sendable { case streams, fails }
+
+    let paths: ObserverPaths
+    let mode: Mode
+
+    func thread(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
+        guard let review = try ReviewActions(paths: paths, config: config).review(profile: profile, session: session) else {
+            throw ObserverError.notFound("session \(session) has not been reviewed yet")
+        }
+        return ReviewChatThread(sessionID: session, messages: SampleData.chat(review: review), review: review)
+    }
+
+    func send(_ text: String, profile: ProfileID, session: SessionID, config: ObserverConfig)
+        -> AsyncThrowingStream<ReviewChatEvent, any Error>
+    {
+        let mode = mode
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                switch mode {
+                case .streams:
+                    continuation.yield(.action("Corrected \"pilfoorge\" to \"Billforge\": 4 place(s) in the transcript; added to the glossary"))
+                    continuation.yield(.text("Thanks. I corrected “pilfoorge” to “Billforge” in 4 places and added it to your glossary, so"))
+                    try? await Task.sleep(for: .seconds(3600))
+                    continuation.finish(throwing: CancellationError())
+                case .fails:
+                    continuation.finish(
+                        throwing: ObserverError.io(
+                            "http://agentgateway.dokploy.internal/v1/chat/completions: The request timed out."))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange {
         throw ObserverError.invalidValue("not available in snapshots")
     }
 }

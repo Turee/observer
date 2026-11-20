@@ -80,6 +80,11 @@ public enum SnapshotRenderer {
         failed.launch()
         shots.append(panel("panel-failed", failed))
 
+        // Panel, a meeting waiting for answers to its review's questions.
+        let input = try model(data.appending(path: "input"), contents: [.done, .review])
+        input.launch()
+        shots.append(panel("panel-review", input))
+
         // Panel, microphone denied.
         let deniedRoot = data.appending(path: "denied")
         try SampleData.write(root: deniedRoot, contents: [.done])
@@ -113,7 +118,7 @@ public enum SnapshotRenderer {
             paths: ObserverPaths(root: meetingRoot),
             services: PreviewServices.make(paths: ObserverPaths(root: meetingRoot), now: now), autoTick: false)
         meetingApp.launch()
-        for tab in SessionDetailModel.Tab.allCases {
+        for tab in SessionDetailModel.Tab.allCases where tab != .review {
             let detail = SessionDetailModel(app: meetingApp, profile: meeting.profileID, session: meeting.id, tab: tab)
             detail.load()
             if tab == .speakers { detail.nameDrafts[1] = "Mikko Korhonen" }
@@ -122,6 +127,35 @@ public enum SnapshotRenderer {
                     name: "session-\(tab.rawValue.lowercased())",
                     view: AnyView(SessionWindow(model: detail, app: meetingApp)),
                     size: CGSize(width: 720, height: 680)))
+        }
+
+        // The review chat of a waiting meeting: an answer typed, a reply
+        // streaming, and a reply that failed because the model was unreachable.
+        for (name, mode) in [("review", PreviewReviewChat.Mode.streams), ("review-streaming", .streams), ("review-failed", .fails)] {
+            let root = data.appending(path: "session-\(name)")
+            try SampleData.write(root: root, contents: [.review])
+            let paths = ObserverPaths(root: root)
+            let app = AppModel(paths: paths, services: PreviewServices.make(paths: paths, now: now, chat: mode), autoTick: false)
+            app.launch()
+            guard let reviewed = app.sessions.first(where: { $0.hasReview }) else {
+                throw ObserverError.notFound("the sample reviewed meeting")
+            }
+            let detail = SessionDetailModel(app: app, profile: reviewed.profile, session: reviewed.id, tab: reviewed.defaultTab)
+            detail.load()
+            await detail.chat.load()
+            if name == "review" {
+                detail.chat.draft = "pilfoorge on Billforge, posgre on PostgreSQL"
+            } else {
+                detail.chat.draft = "pilfoorge on Billforge"
+                let sending = Task { await detail.chat.send() }
+                try await Task.sleep(for: .milliseconds(200))
+                if mode == .fails { await sending.value }
+            }
+            shots.append(
+                Shot(
+                    name: "session-\(name)", view: AnyView(SessionWindow(model: detail, app: app)),
+                    // The first is tall enough to show the whole thread, corrections and questions included.
+                    size: CGSize(width: 720, height: name == "review" ? 1180 : 760)))
         }
         return shots
     }

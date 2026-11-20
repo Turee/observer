@@ -154,6 +154,36 @@ public final class SettingsModel {
         commit(enabled ? "Speaker diarization is on" : "Speaker diarization is off") { $0.diarization.enabled = enabled }
     }
 
+    /// Switches the transcript review on or off (for meetings processed from now on).
+    public func setReview(_ enabled: Bool) {
+        commit(enabled ? "The transcript review is on" : "The transcript review is off") { $0.review.enabled = enabled }
+    }
+
+    /// The choices offered for ``ReviewConfig/autoIngestHours``, with the current value when it is another.
+    public var autoIngestChoices: [Double] {
+        let choices: [Double] = [0, 1, 2, 4, 8, 12, 24, 48]
+        let current = app.config.review.autoIngestHours
+        return choices.contains(current) ? choices : (choices + [current]).sorted()
+    }
+
+    /// "Do not wait", "1 hour", "8 hours", "1.5 hours".
+    public static func waitText(_ hours: Double) -> String {
+        if hours <= 0 { return "Do not wait" }
+        let number = hours == hours.rounded() ? String(Int(hours)) : String(format: "%g", hours)
+        return "\(number) hour\(hours == 1 ? "" : "s")"
+    }
+
+    /// How long a meeting with open questions waits for the answers (0 = it does not wait).
+    /// Meetings already waiting go on at once when it is set to 0.
+    public func setAutoIngestHours(_ hours: Double) {
+        guard hours != app.config.review.autoIngestHours else { return }
+        commit(
+            hours <= 0
+                ? "Meetings no longer wait for answers; questions stay answerable"
+                : "Meetings with open questions wait \(Self.waitText(hours).lowercased()) for your answers"
+        ) { try $0.review.set(key: "autoIngestHours", value: String(hours)) }
+    }
+
     public func addProfile() {
         let name = newProfile.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return fail("Give the profile a name") }

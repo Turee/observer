@@ -4,7 +4,7 @@ import Observation
 
 /// What the menu bar icon shows, most important first.
 public enum MenuBarState: String, Sendable {
-    case recording, processing, attention, idle
+    case recording, processing, attention, input, idle
 
     /// The SF Symbol for the state.
     public var symbolName: String {
@@ -13,6 +13,7 @@ public enum MenuBarState: String, Sendable {
         case .recording: "record.circle.fill"
         case .processing: "arrow.triangle.2.circlepath"
         case .attention: "exclamationmark.triangle.fill"
+        case .input: "questionmark.bubble"
         }
     }
 }
@@ -40,12 +41,32 @@ public struct Notice: Equatable, Sendable {
 /// every profile, queues sessions whose processing was interrupted or never
 /// ran, and shows earlier failures with a retry. It writes `config.json` only
 /// when the user changes something.
+///
+/// The review clock (``refreshReviewClock()``) queues meetings whose review
+/// stopped waiting for answers (the deadline passed, or the wait was set to 0
+/// hours) and keeps the list of meetings that need the user's answers. It runs
+/// at launch, after every processing run and chat change, when the settings
+/// change, at the next deadline (checked at least every
+/// ``reviewClockInterval``) and after the Mac wakes.
 @MainActor
 @Observable
 public final class AppModel {
     /// Failures older than this are not raised as "needs attention" at launch.
     public static let recentFailureWindow: TimeInterval = 7 * 24 * 3600
     public static let recentSessionLimit = 8
+    /// The review clock looks again at least this often, so a deadline is not
+    /// missed after sleep or a clock change.
+    public static let reviewClockInterval: TimeInterval = 10 * 60
+
+    /// A meeting whose review asks the user something (``ReviewSummary/needsInput``).
+    public struct InputRequest: Equatable, Sendable {
+        public var profile: ProfileID
+        public var session: SessionID
+        public var title: String
+        public var questions: Int
+        /// While the meeting waits: when it is sent anyway.
+        public var deadline: Date?
+    }
 
     public let paths: ObserverPaths
     public private(set) var config: ObserverConfig
@@ -54,15 +75,25 @@ public final class AppModel {
     public private(set) var preferences: AppPreferences
     public private(set) var sessions: [SessionRow] = []
     public private(set) var notice: Notice?
+    /// Recent meetings, in every profile, whose review asks the user something.
+    public private(set) var inputRequests: [InputRequest] = []
 
     public let recording: RecordingModel
     public let queue: ProcessingQueue
     public let clipboard: ClipboardModel
     @ObservationIgnored public let services: AppServices
+    @ObservationIgnored private let autoTick: Bool
+    @ObservationIgnored private var reviewClock: Task<Void, Never>?
+    /// When the clock last queued each session, so a run that waits again is
+    /// not queued over and over.
+    @ObservationIgnored private var clockQueued: [SessionID: Date] = [:]
 
+    /// - Parameter autoTick: run timers (the recording's level meter and the
+    ///   review clock); off in tests, which call ``refreshReviewClock()``.
     public init(paths: ObserverPaths, services: AppServices, autoTick: Bool = true) {
         self.paths = paths
         self.services = services
+        self.autoTick = autoTick
         var problem: String?
         var config = ObserverConfig.defaults(paths: paths)
         do {
@@ -89,6 +120,7 @@ public final class AppModel {
         if recording.isBusy { return .recording }
         if queue.isBusy { return .processing }
         if needsAttention { return .attention }
+        if !inputRequests.isEmpty { return .input }
         return .idle
     }
 
@@ -127,6 +159,9 @@ public final class AppModel {
                 {
                     // Waiting for a gbrain server: nothing to do until the profile is connected.
                     continue
+                } else if meta.status.reviewed.state == .blocked, !reviewIsDue(meta) {
+                    // Waiting for answers: the review clock queues it when the wait is over.
+                    continue
                 } else if states.contains(where: { $0 != .done }) {
                     queue.enqueue(ProcessingJob(profile: profile.id, session: meta.id))
                 }
@@ -140,6 +175,76 @@ public final class AppModel {
                 text: "Recovered \(recovered) interrupted recording\(recovered == 1 ? "" : "s"); processing continues")
         }
         reloadSessions()
+        refreshReviewClock()
+    }
+
+    // MARK: Review clock
+
+    /// Queues every meeting (in every profile) whose review was waiting for
+    /// answers and no longer waits, updates ``inputRequests``, and schedules the
+    /// next look at the earliest deadline. Queuing goes through the processing
+    /// queue, which never holds a session twice.
+    public func refreshReviewClock() {
+        let store = SessionStore(paths: paths)
+        let now = services.now()
+        let waits = config.review.waitSeconds != nil
+        var requests: [InputRequest] = []
+        var next: Date?
+        for profile in config.profiles {
+            for meta in (try? store.list(profile: profile.id)) ?? [] where meta.kind == .meeting {
+                guard let review = meta.review else { continue }
+                if meta.status.reviewed.state == .blocked {
+                    if reviewIsDue(meta) {
+                        let last = clockQueued[meta.id]
+                        if last.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
+                            clockQueued[meta.id] = now
+                            queue.enqueue(ProcessingJob(profile: profile.id, session: meta.id))
+                        }
+                    } else if let deadline = review.deadline {
+                        next = min(next ?? deadline, deadline)
+                    }
+                }
+                guard review.needsInput, now.timeIntervalSince(meta.startedAt) < Self.recentFailureWindow,
+                    Pipeline.stages.allSatisfy({ meta.status[$0].state == .done }) || meta.status.reviewed.state == .blocked
+                else { continue }
+                requests.append(
+                    InputRequest(
+                        profile: profile.id, session: meta.id,
+                        title: SessionRow.title(meta: meta, notesTitle: nil), questions: review.openQuestions,
+                        deadline: review.isWaiting(at: now, waits: waits) ? review.deadline : nil))
+            }
+        }
+        // Waiting ones first, soonest deadline first; then the newest.
+        requests.sort { a, b in
+            switch (a.deadline, b.deadline) {
+            case (let x?, let y?): x < y
+            case (.some, nil): true
+            case (nil, .some): false
+            case (nil, nil): a.session.rawValue > b.session.rawValue
+            }
+        }
+        if requests != inputRequests { inputRequests = requests }
+        scheduleReviewClock(next: next, now: now)
+    }
+
+    /// Whether a meeting held back by its review (`reviewed` blocked) may go on now.
+    func reviewIsDue(_ meta: SessionMeta) -> Bool {
+        guard config.review.enabled else { return true }
+        // A blocked review without its digest is left alone: a run would review it again.
+        guard let review = meta.review else { return false }
+        return !review.isWaiting(at: services.now(), waits: config.review.waitSeconds != nil)
+    }
+
+    private func scheduleReviewClock(next: Date?, now: Date) {
+        guard autoTick else { return }
+        reviewClock?.cancel()
+        var delay = Self.reviewClockInterval
+        if let next { delay = min(delay, max(1, next.timeIntervalSince(now) + 1)) }
+        reviewClock = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.refreshReviewClock()
+        }
     }
 
     // MARK: Sessions
@@ -148,13 +253,15 @@ public final class AppModel {
     public func reloadSessions() {
         let store = SessionStore(paths: paths)
         let profile = config.activeProfileID
+        let now = services.now()
+        let waits = config.review.waitSeconds != nil
         let metas = ((try? store.list(profile: profile)) ?? []).suffix(Self.recentSessionLimit).reversed()
         sessions = metas.map { meta in
             let directory = store.directory(for: meta)
             return SessionRow.make(
                 meta: meta, directory: directory, recordingID: recording.sessionID,
                 position: queue.position(of: meta.id), failure: queue.failures[meta.id],
-                notesTitle: (try? NotesFile.load(from: directory))?.notes.title,
+                notesTitle: (try? NotesFile.load(from: directory))?.notes.title, now: now, reviewWaits: waits,
                 fileExists: { FileManager.default.fileExists(atPath: directory.appending(path: $0).path) })
         }
     }
@@ -202,6 +309,7 @@ public final class AppModel {
         config = updated
         configProblem = nil
         reloadSessions()
+        refreshReviewClock()
     }
 
     /// Switches "notify when processing finishes"; asks for notification permission when switched on.
@@ -247,11 +355,14 @@ public final class AppModel {
         }
         queue.onChange = { [unowned self] _ in reloadSessions() }
         queue.onFinished = { [unowned self] meta in
-            guard preferences.notifyWhenProcessed else { return }
+            refreshReviewClock()
+            // A meeting waiting for answers is not processed yet; the panel shows that it needs input.
+            guard preferences.notifyWhenProcessed, meta.status.reviewed.state != .blocked else { return }
             let title = meta.title.isEmpty ? ((try? NotesFile.load(from: SessionStore(paths: paths).directory(for: meta)))?.notes.title ?? "") : meta.title
             services.notifications.post(title: "Processed", body: title.isEmpty ? "A session is ready" : title)
         }
         queue.onFailed = { [unowned self] _, failure in
+            refreshReviewClock()
             if let hint = FailureHint.notice(for: failure.message) { notice = hint }
             guard preferences.notifyWhenProcessed else { return }
             services.notifications.post(title: StageText.failed(failure.stage), body: failure.message)

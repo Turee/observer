@@ -24,6 +24,20 @@ public enum Formatting {
         return "\(date.formatted(style)) \(time)"
     }
 
+    /// When something happens, to follow "at"-less phrases: "today at 18:15",
+    /// "tomorrow at 02:15" or "on Sat 21 Nov at 10:00".
+    public static func moment(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let time = time(date, timeZone: calendar.timeZone)
+        if calendar.isDate(date, inSameDayAs: now) { return "today at \(time)" }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
+            return "tomorrow at \(time)"
+        }
+        var style = Date.FormatStyle(locale: locale).weekday(.abbreviated).day().month(.abbreviated)
+        style.timeZone = calendar.timeZone
+        if !calendar.isDate(date, equalTo: now, toGranularity: .year) { style = style.year() }
+        return "on \(date.formatted(style)) at \(time)"
+    }
+
     /// "45 s", "32 min" or "1 h 05 min".
     public static func duration(_ seconds: TimeInterval) -> String {
         let total = Int(seconds.rounded())

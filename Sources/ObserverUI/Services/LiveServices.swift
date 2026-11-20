@@ -15,7 +15,7 @@ extension AppServices {
         AppServices(
             recorder: LiveRecorder(paths: paths), microphone: LiveMicrophone(),
             processor: LiveSessionProcessor(paths: paths), speakerNaming: LiveSpeakerNaming(paths: paths),
-            clipPlayer: LiveClipPlayer(),
+            reviewChat: LiveReviewChat(paths: paths), clipPlayer: LiveClipPlayer(),
             clipboard: LiveClipboard(), system: LiveSystemActions(), activity: LiveActivity(),
             loginItem: LiveLoginItem(), notifications: LiveNotifications(), health: .live)
     }
@@ -133,6 +133,39 @@ struct LiveSpeakerNaming: SpeakerNamingService {
         -> SpeakerNamingResult
     {
         try await SpeakerNaming(paths: paths, config: config).name(profile: profile, session: session, index: index, as: name)
+    }
+}
+
+/// The review chat on the configured chat model. The chat (and so its
+/// one-turn-at-a-time gate) is reused while the configuration stays the same;
+/// "send it as it is" goes straight to ``ReviewActions`` under the pipeline lock.
+final class LiveReviewChat: ReviewChatService {
+    private let paths: ObserverPaths
+    private let cache = Mutex<(config: ObserverConfig, chat: ReviewChat<GatewayLanguageModel>)?>(nil)
+
+    init(paths: ObserverPaths) { self.paths = paths }
+
+    private func chat(_ config: ObserverConfig) -> ReviewChat<GatewayLanguageModel> {
+        cache.withLock { cached in
+            if let cached, cached.config == config { return cached.chat }
+            let chat = ReviewChat.live(paths: paths, config: config)
+            cached = (config, chat)
+            return chat
+        }
+    }
+
+    func thread(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
+        try await chat(config).thread(profile: profile, session: session)
+    }
+
+    func send(_ text: String, profile: ProfileID, session: SessionID, config: ObserverConfig)
+        -> AsyncThrowingStream<ReviewChatEvent, any Error>
+    {
+        chat(config).send(text, profile: profile, session: session)
+    }
+
+    func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange {
+        try await ReviewActions(paths: paths, config: config).release(profile: profile, session: session)
     }
 }
 

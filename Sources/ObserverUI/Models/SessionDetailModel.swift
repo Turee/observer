@@ -25,9 +25,10 @@ public struct TranscriptLine: Identifiable, Equatable, Sendable {
     public var isUser: Bool
 }
 
-/// A session window: the notes, the transcript and the meeting's speakers,
-/// with naming. Naming a speaker enrols the voice print in the session's profile,
-/// relabels the transcript and notes, and queues the session so its gbrain page is updated.
+/// A session window: the notes, the transcript, the meeting's speakers, with
+/// naming, and the review chat (``ReviewChatModel``). Naming a speaker enrols
+/// the voice print in the session's profile, relabels the transcript and notes,
+/// and queues the session so its gbrain page is updated.
 @MainActor
 @Observable
 public final class SessionDetailModel {
@@ -35,6 +36,7 @@ public final class SessionDetailModel {
         case summary = "Summary"
         case transcript = "Transcript"
         case speakers = "Speakers"
+        case review = "Review"
         public var id: String { rawValue }
     }
 
@@ -66,6 +68,8 @@ public final class SessionDetailModel {
 
     public let profile: ProfileID
     public let session: SessionID
+    /// The review chat (meetings only; it explains itself otherwise).
+    public let chat: ReviewChatModel
     @ObservationIgnored private let app: AppModel
 
     public init(app: AppModel, profile: ProfileID, session: SessionID, tab: Tab = .summary) {
@@ -73,6 +77,7 @@ public final class SessionDetailModel {
         self.profile = profile
         self.session = session
         self.tab = tab
+        chat = ReviewChatModel(app: app, profile: profile, session: session)
     }
 
     /// Builds the model for a window reference; nil when the ids are invalid.
@@ -81,6 +86,13 @@ public final class SessionDetailModel {
             return nil
         }
         self.init(app: app, profile: profile, session: session, tab: ref.tab)
+    }
+
+    /// The tab picker's label: the review tab counts its open questions.
+    public func label(_ tab: Tab) -> String {
+        guard tab == .review else { return tab.rawValue }
+        let open = chat.review?.openQuestions.count ?? meta?.review?.openQuestions ?? 0
+        return open > 0 ? "Review (\(open))" : tab.rawValue
     }
 
     public var title: String {

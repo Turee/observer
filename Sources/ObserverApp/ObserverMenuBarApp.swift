@@ -44,15 +44,22 @@ final class AppRuntime {
     }
 }
 
-/// Launch-time recovery, and a clean stop on Quit, logout and SIGTERM/SIGINT.
-/// Nothing here requests a permission.
+/// Launch-time recovery, the review clock after wake, and a clean stop on
+/// Quit, logout and SIGTERM/SIGINT. Nothing here requests a permission.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [any DispatchSourceSignal] = []
+    private var wakeObserver: (any NSObjectProtocol)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             installSignalHandlers()
             AppRuntime.shared.model.launch()
+            // A deadline may have passed while the Mac slept.
+            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { AppRuntime.shared.model.refreshReviewClock() }
+            }
         }
     }
 

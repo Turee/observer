@@ -1,4 +1,5 @@
 import Foundation
+import ObserverAgent
 import ObserverCore
 
 /// Finnish sample sessions for the snapshot renderer, written as real session
@@ -18,7 +19,9 @@ enum SampleData {
         static let done = Contents(rawValue: 1)
         static let failed = Contents(rawValue: 2)
         static let pending = Contents(rawValue: 4)
-        static let all: Contents = [.done, .failed, .pending]
+        /// A meeting whose review waits for answers.
+        static let review = Contents(rawValue: 8)
+        static let all: Contents = [.done, .failed, .pending, .review]
     }
 
     /// Writes `config.json` and sample sessions under `root`; returns the meeting with notes.
@@ -65,6 +68,7 @@ enum SampleData {
                 .ingested, .blocked, error: GbrainServerError.notConnected(profile: work).description)
             try store.update(blocked)
         }
+        if contents.contains(.review) { try writeReviewedMeeting(store: store) }
         if contents.contains(.pending) {
             for (title, minutes, ago) in [("Sprintin suunnittelu", 58, 1.5), ("", 12, 0.6)] {
                 var pending = try store.create(
@@ -119,6 +123,81 @@ enum SampleData {
         meta.setTrack(track(.mic, minutes: 14))
         for stage in PipelineStage.allCases { meta.mark(stage, .done) }
         try store.update(meta)
+    }
+
+    /// A meeting reviewed at 09:50 that waits for two answers until 17:50; one
+    /// question was answered in the chat.
+    @discardableResult
+    static func writeReviewedMeeting(store: SessionStore) throws -> SessionMeta {
+        let started = now.addingTimeInterval(-75 * 60)
+        var meta = try store.create(profile: work, kind: .meeting, title: "Laskutuksen arkkitehtuurikatselmointi", startedAt: started)
+        meta.endedAt = started.addingTimeInterval(38 * 60)
+        meta.setTrack(track(.mic, minutes: 38))
+        meta.setTrack(track(.system, minutes: 38))
+        meta.mark(.recorded, .done)
+        meta.mark(.transcribed, .done)
+        let reviewedAt = started.addingTimeInterval(50 * 60)
+        let review = SessionReview(
+            sessionID: meta.id, model: "qwen3.8-flash-next", reviewedAt: reviewedAt,
+            message: """
+                I reviewed the transcript: 6 term(s) looked possibly misheard.
+
+                From your glossary:
+                - "graafana" → "Grafana" (2 place(s))
+
+                I corrected:
+                - "kuperneetes" → "Kubernetes" (5 place(s); found in gbrain)
+
+                Please check:
+                - q1: Is "pilfoorge" the Billforge billing service?
+                - q2: Who is "Aino Virta"? Is it Aino Virtanen?
+                - q3: Is "posgre" PostgreSQL, or something else?
+
+                Answer here, or say "send it as it is".
+                """,
+            questions: [
+                ReviewQuestion(
+                    id: "q1", term: "pilfoorge", context: "[00:04:12] Puhuja 2: pilfoorgen kanta oli jumissa koko aamun",
+                    text: "Is “pilfoorge” the Billforge billing service?", askedAt: reviewedAt),
+                ReviewQuestion(
+                    id: "q2", term: "Aino Virta", context: "[00:11:40] Ture: Aino Virta hoitaa migraation",
+                    text: "Who is “Aino Virta”? Is it Aino Virtanen?", state: .answered, answer: "Aino Virtanen",
+                    askedAt: reviewedAt, answeredAt: reviewedAt.addingTimeInterval(240)),
+                ReviewQuestion(
+                    id: "q3", term: "posgre", context: "[00:23:05] Puhuja 2: posgren replikaatio jää jälkeen",
+                    text: "Is “posgre” PostgreSQL, or something else?", askedAt: reviewedAt),
+            ],
+            corrections: [
+                ReviewCorrection(wrong: "graafana", right: "Grafana", source: .glossary, count: 2, at: reviewedAt),
+                ReviewCorrection(wrong: "kuperneetes", right: "Kubernetes", source: .gbrain, count: 5, at: reviewedAt),
+                ReviewCorrection(
+                    wrong: "Aino Virta", right: "Aino Virtanen", source: .user, count: 3, questionID: "q2",
+                    at: reviewedAt.addingTimeInterval(240)),
+            ],
+            deadline: reviewedAt.addingTimeInterval(8 * 3600))
+        meta.mark(.reviewed, .blocked, error: "waiting for 2 answer(s)")
+        meta.review = review.summary
+        try store.update(meta)
+        let directory = store.directory(for: meta)
+        try review.write(to: directory)
+        try Transcript(sessionID: meta.id, segments: segments).write(to: directory)
+        return meta
+    }
+
+    /// The sample review chat: the reviewer's message, an answer and the reply.
+    static func chat(review: SessionReview) -> [ReviewChatMessage] {
+        let at = review.reviewedAt
+        return [
+            ReviewChatMessage(id: "m1", role: .assistant, text: review.message, at: at),
+            ReviewChatMessage(id: "m2", role: .user, text: "Aino Virta on Aino Virtanen.", at: at.addingTimeInterval(230)),
+            ReviewChatMessage(
+                id: "m3", role: .assistant,
+                text: "Corrected: “Aino Virta” is now **Aino Virtanen** in 3 places, and I added it to your glossary so later meetings get it right too.",
+                actions: [
+                    "Corrected \"Aino Virta\" to \"Aino Virtanen\": 3 place(s) in the transcript; added to the glossary",
+                    "Answered q2: Aino Virtanen",
+                ], at: at.addingTimeInterval(240)),
+        ]
     }
 
     static let notes = Notes(

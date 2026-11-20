@@ -30,12 +30,22 @@ struct SessionRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
-                if case .notConnected = row.status {
-                    Text("Connect this profile to a gbrain server in Settings › Profiles, then retry.")
+                if let detail = row.statusDetail(now: app.services.now()) {
+                    Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if row.needsInput, row.hasReview {
+                    Button {
+                        open(.review)
+                    } label: {
+                        Label("Answer in the review chat", systemImage: "bubble.left.and.text.bubble.right")
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .padding(.top, 1)
                 }
                 if case .processing(_, let fraction) = row.status {
                     ProgressBar(fraction: fraction).padding(.top, 2)
@@ -45,7 +55,7 @@ struct SessionRowView: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { open(.summary) }
+        .onTapGesture(count: 2) { open(row.defaultTab) }
     }
 
     private var actions: some View {
@@ -65,6 +75,7 @@ struct SessionRowView: View {
                     .disabled(!row.hasTranscript)
                 if row.kind == .meeting {
                     Button("Name Speakers…") { open(.speakers) }.disabled(!row.hasTranscript)
+                    Button("Open Review Chat") { open(.review) }.disabled(!row.hasReview)
                 }
                 Divider()
                 Button("Show in Finder") { app.showInFinder(row) }
@@ -122,6 +133,7 @@ struct StatusPill: View {
         case .processing: .accentColor
         case .failed: .red
         case .notConnected: .orange
+        case .needsInput(_, let deadline): deadline == nil ? .secondary : .orange
         }
     }
 }

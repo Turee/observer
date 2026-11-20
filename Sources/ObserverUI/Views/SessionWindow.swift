@@ -1,7 +1,7 @@
 import ObserverCore
 import SwiftUI
 
-/// A session window: notes, transcript and speakers.
+/// A session window: notes, transcript, speakers and the review chat.
 public struct SessionWindow: View {
     @Bindable var model: SessionDetailModel
     let app: AppModel
@@ -15,30 +15,40 @@ public struct SessionWindow: View {
         VStack(spacing: 0) {
             header.padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 12)
             Picker("View", selection: $model.tab) {
-                ForEach(SessionDetailModel.Tab.allCases) { tab in Text(tab.rawValue).tag(tab) }
+                ForEach(SessionDetailModel.Tab.allCases) { tab in Text(model.label(tab)).tag(tab) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 360)
+            .frame(maxWidth: 460)
             .padding(.bottom, 12)
             Divider()
-            ScrollView {
-                Group {
-                    switch model.tab {
-                    case .summary: SummaryTab(model: model)
-                    case .transcript: TranscriptTab(model: model)
-                    case .speakers: SpeakersTab(model: model)
+            if model.tab == .review {
+                // The chat scrolls by itself and keeps its answer field at the bottom.
+                ReviewTab(chat: model.chat, app: app)
+            } else {
+                ScrollView {
+                    Group {
+                        switch model.tab {
+                        case .summary: SummaryTab(model: model)
+                        case .transcript: TranscriptTab(model: model)
+                        case .speakers: SpeakersTab(model: model)
+                        case .review: EmptyView()
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(24)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(24)
             }
         }
         .frame(minWidth: 560, minHeight: 480)
         .background(Color(nsColor: .textBackgroundColor))
         .onAppear { model.load() }
+        .task { await model.chat.load() }
         .onDisappear { model.stopClip() }
-        .onChange(of: app.sessions) { model.load() }
+        .onChange(of: app.sessions) {
+            model.load()
+            Task { await model.chat.load() }
+        }
     }
 
     private var header: some View {

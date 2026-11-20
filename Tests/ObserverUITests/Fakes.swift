@@ -1,4 +1,5 @@
 import Foundation
+import ObserverAgent
 import ObserverCore
 import Synchronization
 
@@ -91,6 +92,8 @@ final class FakeProcessor: SessionProcessing {
         var inFlight = 0
         var maxInFlight = 0
         var failing: Set<SessionID> = []
+        /// Sessions whose review waits again: the run ends with `reviewed` blocked.
+        var waiting: Set<SessionID> = []
     }
 
     let state = Mutex(State())
@@ -101,16 +104,17 @@ final class FakeProcessor: SessionProcessing {
     var calls: [ProcessingJob] { state.withLock { $0.calls } }
     var maxInFlight: Int { state.withLock { $0.maxInFlight } }
     func fail(_ session: SessionID) { _ = state.withLock { $0.failing.insert(session) } }
+    func keepWaiting(_ session: SessionID) { _ = state.withLock { $0.waiting.insert(session) } }
 
     func process(
         profile: ProfileID, session: SessionID, from: PipelineStage?, config: ObserverConfig,
         onEvent: @escaping @Sendable (PipelineEvent) -> Void
     ) async throws -> SessionMeta {
-        let failing = state.withLock { state -> Bool in
+        let (failing, waiting) = state.withLock { state -> (Bool, Bool) in
             state.calls.append(ProcessingJob(profile: profile, session: session, from: from))
             state.inFlight += 1
             state.maxInFlight = max(state.maxInFlight, state.inFlight)
-            return state.failing.contains(session)
+            return (state.failing.contains(session), state.waiting.contains(session))
         }
         defer { state.withLock { $0.inFlight -= 1 } }
         onEvent(PipelineEvent(sessionID: session, stage: .transcribed, kind: .started, message: "started"))
@@ -121,6 +125,11 @@ final class FakeProcessor: SessionProcessing {
             throw PipelineError(stage: .summarized, sessionID: session, message: "HTTP 500: boom")
         }
         return try SessionStore(paths: paths).update(profile: profile, id: session) { meta in
+            if waiting {
+                meta.mark(.transcribed, .done)
+                meta.mark(.reviewed, .blocked, error: "waiting for answers")
+                return
+            }
             for stage in Pipeline.stages { meta.mark(stage, .done) }
         }
     }
@@ -149,6 +158,102 @@ final class FakeSpeakerNaming: SpeakerNamingService {
             speaker: speaker, previousLabel: "Puhuja 1",
             voicePrint: .skipped("fake"),
             relabelledSegments: 3, updatedFiles: [], ingestionPending: true)
+    }
+}
+
+/// The review chat on the real review files, without a model. A turn records
+/// the user's text as the answer to every open question (through
+/// ``ReviewActions``, under the pipeline lock), streams a reply, and finishes;
+/// it can be made to fail before or after that change.
+final class FakeReviewChat: ReviewChatService {
+    enum Failure: Sendable { case none, beforeChange, afterChange }
+
+    struct State {
+        var config: ObserverConfig?
+        var messages: [SessionID: [ReviewChatMessage]] = [:]
+        var sent: [String] = []
+        var failure = Failure.none
+        var releases = 0
+    }
+
+    let paths: ObserverPaths
+    let state = Mutex(State())
+    let now: @Sendable () -> Date
+
+    init(paths: ObserverPaths, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.paths = paths
+        self.now = now
+    }
+
+    var sent: [String] { state.withLock { $0.sent } }
+    var releases: Int { state.withLock { $0.releases } }
+    func failNext(_ failure: Failure) { state.withLock { $0.failure = failure } }
+
+    private func actions(_ config: ObserverConfig) -> ReviewActions { ReviewActions(paths: paths, config: config, now: now) }
+
+    func thread(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
+        guard let review = try actions(config).review(profile: profile, session: session) else {
+            throw ObserverError.notFound("session \(session) has not been reviewed yet")
+        }
+        let messages = state.withLock { state in
+            state.messages[session] ?? [ReviewChatMessage(id: "first", role: .assistant, text: review.message, at: review.reviewedAt)]
+        }
+        return ReviewChatThread(sessionID: session, messages: messages, review: review)
+    }
+
+    func send(_ text: String, profile: ProfileID, session: SessionID, config: ObserverConfig)
+        -> AsyncThrowingStream<ReviewChatEvent, any Error>
+    {
+        let failure = state.withLock { state -> Failure in
+            state.sent.append(text)
+            defer { state.failure = .none }
+            return state.failure
+        }
+        return AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    if failure == .beforeChange { throw ObserverError.io("the chat model is not reachable") }
+                    let base = try await self.thread(profile: profile, session: session, config: config)
+                    var needsProcessing = false
+                    var done: [String] = []
+                    for question in base.review.openQuestions {
+                        let change = try await self.actions(config).answer(
+                            profile: profile, session: session, question: question.id, answer: text)
+                        needsProcessing = needsProcessing || change.needsProcessing
+                        done.append("Answered \(question.id): \(text)")
+                        continuation.yield(.action(done.last ?? ""))
+                    }
+                    if failure == .afterChange { throw ObserverError.io("the chat model stopped answering") }
+                    continuation.yield(.text("Thanks"))
+                    continuation.yield(.text("Thanks, noted."))
+                    let message = ReviewChatMessage(role: .user, text: text, at: self.now())
+                    let reply = ReviewChatMessage(role: .assistant, text: "Thanks, noted.", actions: done, at: self.now())
+                    self.state.withLock { $0.messages[session] = base.messages + [message, reply] }
+                    let review = try self.actions(config).review(profile: profile, session: session) ?? base.review
+                    continuation.yield(
+                        .finished(ReviewChatTurn(message: message, reply: reply, review: review, needsProcessing: needsProcessing)))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange {
+        state.withLock { $0.releases += 1 }
+        return try await actions(config).release(profile: profile, session: session)
+    }
+}
+
+/// A clock the test moves by hand, shared by the app model and the fake chat.
+final class FakeClock: Sendable {
+    private let time: Mutex<Date>
+    init(_ now: Date = Date()) { time = Mutex(now) }
+
+    var now: Date {
+        get { time.withLock { $0 } }
+        set { time.withLock { $0 = newValue } }
     }
 }
 
@@ -266,6 +371,8 @@ struct Harness {
     let microphone: FakeMicrophone
     let processor: FakeProcessor
     let naming: FakeSpeakerNaming
+    let reviewChat: FakeReviewChat
+    let clock: FakeClock
     let clipPlayer: FakeClipPlayer
     let clipboard: FakeClipboard
     let system: FakeSystem
@@ -280,6 +387,9 @@ struct Harness {
         self.microphone = microphone
         processor = FakeProcessor(paths: paths)
         naming = FakeSpeakerNaming()
+        let clock = FakeClock()
+        self.clock = clock
+        reviewChat = FakeReviewChat(paths: paths, now: { clock.now })
         clipPlayer = FakeClipPlayer()
         clipboard = FakeClipboard()
         system = FakeSystem()
@@ -287,12 +397,13 @@ struct Harness {
         loginItem = FakeLoginItem()
         notifications = FakeNotifications()
         services = AppServices(
-            recorder: recorder, microphone: microphone, processor: processor, speakerNaming: naming,
+            recorder: recorder, microphone: microphone, processor: processor, speakerNaming: naming, reviewChat: reviewChat,
             clipPlayer: clipPlayer, clipboard: clipboard, system: system, activity: activity, loginItem: loginItem,
             notifications: notifications,
             health: HealthChecker(
                 transport: transport, gbrainConnection: Harness.fakeConnection, diarizationModels: { _, _ in (true, "/models") },
-                prompts: { "/prompts" }))
+                prompts: { "/prompts" }),
+            now: { clock.now })
     }
 
     func app() -> AppModel { AppModel(paths: paths, services: services, autoTick: false) }

@@ -27,6 +27,7 @@ public struct SessionWindowHost: View {
 }
 
 /// The menu bar item: the state symbol, plus the elapsed time while recording.
+/// A question mark bubble means a meeting's review asks something.
 public struct MenuBarLabel: View {
     let app: AppModel
 
@@ -40,6 +41,6 @@ public struct MenuBarLabel: View {
                 Text(Formatting.clock(app.recording.elapsed)).monospacedDigit()
             }
         }
-        .accessibilityLabel("Observer: \(state.rawValue)")
+        .accessibilityLabel(state == .input ? "Observer: needs your answers" : "Observer: \(state.rawValue)")
     }
 }

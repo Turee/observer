@@ -148,6 +148,29 @@ struct GeneralSettings: View {
                     isOn: Binding(get: { model.app.config.diarization.enabled }, set: { model.setDiarization($0) }))
             }
             SettingsGroup(
+                title: "Transcript review",
+                footnote: "After transcription the chat model fixes misheard terms and asks about the ones it cannot settle. A meeting with open questions waits this long for your answers in its review chat, then is summarised and sent to gbrain anyway; answers given later still update the page."
+            ) {
+                Toggle(
+                    "Review meeting transcripts before summarising",
+                    isOn: Binding(get: { model.app.config.review.enabled }, set: { model.setReview($0) }))
+                HStack(spacing: 8) {
+                    Text("Wait for answers")
+                    Picker(
+                        "Wait for answers",
+                        selection: Binding(
+                            get: { model.app.config.review.autoIngestHours }, set: { model.setAutoIngestHours($0) })
+                    ) {
+                        ForEach(model.autoIngestChoices, id: \.self) { hours in
+                            Text(SettingsModel.waitText(hours)).tag(hours)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(!model.app.config.review.enabled)
+                }
+            }
+            SettingsGroup(
                 title: "System",
                 footnote: "Both are off until you switch them on; macOS asks for notification permission at that moment."
             ) {

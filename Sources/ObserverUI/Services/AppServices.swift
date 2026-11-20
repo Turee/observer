@@ -1,4 +1,5 @@
 import Foundation
+import ObserverAgent
 import ObserverCore
 
 /// Live audio levels and the system-track silence measure of a running recording.
@@ -64,6 +65,19 @@ public protocol SpeakerNamingService: Sendable {
     func speakers(profile: ProfileID, session: SessionID, config: ObserverConfig) throws -> [SessionSpeaker]
     func name(profile: ProfileID, session: SessionID, index: Int, as name: String, config: ObserverConfig) async throws
         -> SpeakerNamingResult
+}
+
+/// The review chat of a reviewed meeting (``LiveReviewChat`` wraps ObserverAgent's
+/// `ReviewChat` and ObserverCore's `ReviewActions`). See `ReviewChatting` for
+/// what a caller must do with the events and the turn.
+public protocol ReviewChatService: Sendable {
+    /// The thread so far; throws `ObserverError.notFound` when the meeting has no `review.json` yet.
+    func thread(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread
+    /// Runs one chat turn: the reply as it streams, the changes as they happen, then `.finished`.
+    func send(_ text: String, profile: ProfileID, session: SessionID, config: ObserverConfig)
+        -> AsyncThrowingStream<ReviewChatEvent, any Error>
+    /// "Send it as it is": the meeting stops waiting for answers (the questions stay answerable).
+    func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange
 }
 
 /// Plays a stretch of an audio file (a speaker's sample) on the default output.
@@ -141,6 +155,7 @@ public struct AppServices {
     public var microphone: any MicrophoneAccess
     public var processor: any SessionProcessing
     public var speakerNaming: any SpeakerNamingService
+    public var reviewChat: any ReviewChatService
     public var clipPlayer: any ClipPlayerService
     public var clipboard: any ClipboardService
     public var system: any SystemActions
@@ -152,7 +167,7 @@ public struct AppServices {
 
     public init(
         recorder: any RecorderService, microphone: any MicrophoneAccess, processor: any SessionProcessing,
-        speakerNaming: any SpeakerNamingService, clipPlayer: any ClipPlayerService,
+        speakerNaming: any SpeakerNamingService, reviewChat: any ReviewChatService, clipPlayer: any ClipPlayerService,
         clipboard: any ClipboardService, system: any SystemActions,
         activity: any ActivityService, loginItem: any LoginItemService, notifications: any NotificationService,
         health: HealthChecker, now: @escaping @MainActor () -> Date = { Date() }
@@ -161,6 +176,7 @@ public struct AppServices {
         self.microphone = microphone
         self.processor = processor
         self.speakerNaming = speakerNaming
+        self.reviewChat = reviewChat
         self.clipPlayer = clipPlayer
         self.clipboard = clipboard
         self.system = system
