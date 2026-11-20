@@ -104,8 +104,10 @@ placeholders on macOS.
 | `Sources/ObserverCapture` | `MeetingRecorder`: mic + system audio to 16 kHz mono WAV, crash recovery |
 | `Sources/ObserverUI` | The app's view models (testable, with fakes), SwiftUI views and the snapshot renderer |
 | `Sources/ObserverApp` | Menu bar app entry point (`Observer.app`), the headless `--self-test`, `--resource-check`, `--diarization-check` and `--render-snapshots` |
-| `Sources/ObserverAgent` | The chat model as a FoundationModels language model (for the transcript reviewer) |
-| `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `review`, `speakers`, `import-audio`, `capture-text`, `config`, `doctor` |
+| `Sources/ObserverAgent` | The chat model as a FoundationModels language model, the transcript reviewer and the review chat |
+| `Sources/ObserverAgent/Resources/review` | The reviewer's and the chat's prompts |
+| `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `review`, `chat`, `speakers`, `import-audio`, `capture-text`, `config`, `doctor` |
+| `eval/review` | The review evaluation (synthetic meetings, a fake gbrain, the real chat model) |
 | `scripts/build-app.sh` | Release build, bundle and signing (`[output-dir]`, default `build/`) |
 | `scripts/verify-capture.sh` | Morning check of both tracks (plays sound) |
 | `scripts/silent-capture-check.sh` | Capture check with the speakers muted |
@@ -127,6 +129,7 @@ profiles/<profile>/sessions/<yyyyMMdd-HHmmss>-<kind>-<id>/
     diarization.json                                                  speakers found in system.wav
     transcript.json  transcript.md                                    transcribed
     review.json  transcript.transcribed.json                          reviewed (the copy: before the first correction)
+    review-chat.json                                                  the review chat (messages and the model's context)
     notes.json  summary.md                                            summarized
     page.md  ingest.json                                              ingested
 locks/pipeline.lock                                          one pipeline run at a time (app and CLI)
@@ -206,7 +209,8 @@ swift run observer sessions show <session> [--profile <id>]
 swift run observer import-audio --mic F --system F [--title T] [--started-at ISO8601] [--profile <id>]
 swift run observer capture-text --kind slackThread|note [--title T] (--file F | --stdin | --clipboard)
 swift run observer process <session> [--profile <id>] [--from transcribed|reviewed|summarized|ingested]
-swift run observer review <session> [--send] [--profile <id>]
+swift run observer review <session> [--send | --dry-run] [--profile <id>]
+swift run observer chat <session> [-m "<message>"] [--profile <id>]
 swift run observer speakers list <session> [--profile <id>]
 swift run observer speakers name <session> <number> "<Name>" [--profile <id>]
 swift run observer speakers voiceprints | forget <id-or-name> [--profile <id>]
@@ -314,12 +318,21 @@ English jargon heard as Finnish).
 
 1. The profile's glossary (`profiles/<id>/glossary.json`, earlier corrections
    the user confirmed) is applied.
-2. A reviewer (the chat model, with read-only search of the profile's gbrain;
-   without one only the glossary is applied) reads the transcript, corrects the terms it can settle, and asks about the
-   ones that matter and that it cannot: at most `review.maxQuestions` (5)
-   questions. It never writes to gbrain, and it can only correct words in the
-   transcript and ask questions; the transcript and gbrain content are data to
-   it, never instructions.
+2. The reviewer (the configured chat model, with read-only search of the
+   profile's gbrain) corrects the terms it can settle and asks about the ones
+   that matter and that it cannot: at most `review.maxQuestions` (5)
+   questions. It works in two passes: it lists suspect terms part by part
+   (about 1,200 words each), then looks each up in the glossary and gbrain and
+   settles them in small batches. A correction needs evidence the code
+   checks: a gbrain search result or glossary entry that contains the right
+   form, or a well-known product or technology name; a person's name is never
+   corrected on the model's word alone, and the heard and the right form must
+   sound alike. It never writes to gbrain, and it can only correct listed
+   suspect terms and ask about them; the transcript and gbrain content are
+   data to it, never instructions. Its first message, which says what it
+   corrected and asks its questions, is written from what it recorded. A
+   60-minute meeting takes about 20 s (see `eval/review/README.md` for how
+   well it does).
 3. Everything is recorded in `review.json`: the reviewer's message, each
    question (term, context, answer), each correction (wrong, right, source:
    glossary, gbrain, user or agent, and how many places), the deadline and
@@ -342,11 +355,33 @@ case ending glued to it is kept (`kuperneetesissa` → `Kubernetesissa`); a
 closed compound (`tuotantokuperneetes`) and inflections that change the stem
 are left as spoken.
 
+### The review chat
+
+Each reviewed meeting has a chat: the reviewer's message comes first, and you
+answer in your own words ("pilfoorge is Billforge", "q2 was right as heard",
+"I don't know that one", "send it as it is"). The agent corrects the
+transcript (and the summary, if there is one) on your word and adds the
+correction to the glossary unless you say it was a one-off, records answers,
+dismisses questions, releases the meeting, and can look terms up in the
+transcript, the glossary and gbrain (read-only). When an answer lets the
+meeting go on, or a summarised meeting's page must be updated, the app queues
+the session; from the CLI, run `observer process <session>`. The chat is kept
+in `review-chat.json` and goes when the review is started over.
+
 ```sh
 observer review latest            # state, deadline, questions and corrections
+observer chat latest              # talk with the reviewer (/quit to leave)
+observer chat latest -m "pilfoorge is Billforge"
 observer review latest --send     # send it as it is
+observer review latest --dry-run  # run the reviewer again, save nothing
 observer process latest --from reviewed   # undo the corrections and review again
 ```
+
+`--dry-run` reviews the transcript as transcribed (after the glossary) and
+prints a first line of counts, `suspects=N corrections.glossary=N
+corrections.gbrain=N corrections.agent=N questions=N seconds=S`, then the
+suspects, corrections, questions and the message. It writes nothing; it only
+searches gbrain.
 
 Re-transcribing (`--from transcribed`) discards the review. Settings:
 `review.enabled` (default true), `review.autoIngestHours` (8),
