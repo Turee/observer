@@ -380,7 +380,12 @@ answer in your own words ("pilfoorge is Billforge", "q2 was right as heard",
 transcript (and the summary, if there is one) on your word and adds the
 correction to the glossary unless you say it was a one-off, records answers,
 dismisses questions, releases the meeting, and can look terms up in the
-transcript, the glossary and gbrain (read-only). When an answer lets the
+transcript, the glossary and gbrain (read-only). It corrects only terms that
+occur in the transcript, at most five per message, and only a pair that sounds
+alike goes into the glossary; any other correction is for this meeting only.
+To undo a correction, say so ("that was wrong, it was kuupernetti"): the heard
+form comes back and the correction leaves the glossary (an undo is never
+remembered the other way round), so `--from reviewed` no longer applies it. When an answer lets the
 meeting go on, or a summarised meeting's page must be updated, the app queues
 the session; from the CLI, run `observer process <session>`.
 

@@ -162,8 +162,10 @@ struct ReviewChatFile: Codable {
 /// with tools that work through ``ReviewActions`` (each change under the
 /// pipeline lock) and read-only gbrain search.
 ///
-/// The agent's tools: correct a term (user-confirmed, added to the glossary
-/// unless the user says otherwise), answer or dismiss a question, send the
+/// The agent's tools: correct a term (user-confirmed; at most
+/// ``correctionsPerTurn`` per turn, only a term that occurs in the transcript,
+/// and only a sound-alike pair is added to the glossary, unless the user says
+/// otherwise; undoing a correction takes it out), answer or dismiss a question, send the
 /// meeting as it is, find a term in the transcript, look in the glossary,
 /// search gbrain (at most ``searchesPerTurn`` per turn). It cannot write to
 /// gbrain; the pipeline sends the page when the session is processed.
@@ -176,6 +178,8 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
     public let config: ObserverConfig
     public let model: Model
     public var searchesPerTurn = 5
+    /// Corrections the agent may make in one turn.
+    public var correctionsPerTurn = 5
     private let prompts: @Sendable () throws -> ReviewPrompts
     private let search: @Sendable (Profile) throws -> any BrainSearching
     private let now: @Sendable () -> Date
@@ -310,7 +314,9 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
         let paths = paths
         let profileID = profile.id
         var tools: [any Tool] = [
-            ChatCorrectTool(target: target),
+            ChatCorrectTool(
+                target: target, transcript: { try ObserverCore.Transcript.load(from: directory) },
+                budget: TurnBudget(limit: correctionsPerTurn, what: "corrections")),
             AnswerQuestionTool(target: target),
             DismissQuestionTool(target: target),
             SendAsItIsTool(target: target),
@@ -318,7 +324,7 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
             LookupGlossaryTool(glossary: { try TermGlossary(paths: paths, profile: profileID).entries() }),
         ]
         if let searcher = try? search(profile) {
-            let budget = SearchBudget(limit: searchesPerTurn)
+            let budget = TurnBudget(limit: searchesPerTurn, what: "searches")
             tools.append(
                 SearchKnowledgeBaseTool(
                     search: { query in
@@ -359,7 +365,7 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
             lines.append("Open questions: none.")
         } else {
             lines.append("Open questions:")
-            lines += open.map { "- \($0.id) about \"\($0.term)\": \($0.text) (said in: \($0.context))" }
+            lines += open.map { "- \($0.id) about \"\($0.term)\": \($0.text) (said in, transcript data: \($0.context))" }
         }
         let closed = review.questions.filter { !$0.isOpen }
         if !closed.isEmpty {
@@ -389,17 +395,22 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
     }
 }
 
-/// A per-turn search budget.
-final class SearchBudget: Sendable {
+/// A per-turn budget of tool calls (searches, corrections).
+final class TurnBudget: Sendable {
     private let used = Mutex(0)
     let limit: Int
+    /// What is spent, plural: "searches".
+    let what: String
 
-    init(limit: Int) { self.limit = limit }
+    init(limit: Int, what: String) {
+        self.limit = limit
+        self.what = what
+    }
 
     func spend() throws {
         try used.withLock { used in
             guard used < limit else {
-                throw ReviewWorkspace.Refusal("no more searches in this turn (limit \(limit))")
+                throw ReviewWorkspace.Refusal("no more \(what) in this turn (limit \(limit))")
             }
             used += 1
         }

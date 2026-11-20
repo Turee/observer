@@ -392,14 +392,23 @@ struct ChatTarget: Sendable {
 }
 
 /// Corrects a term on the user's word, in the transcript and the notes.
+///
+/// Bounded like the reviewer's tool, because transcript text reaches the chat
+/// model too: the term must occur in the transcript, at most
+/// ``ReviewChat/correctionsPerTurn`` corrections per turn, and only a pair
+/// that sounds alike (a misrecognition) goes into the glossary that later
+/// meetings get; any other pair corrects this meeting only.
 struct ChatCorrectTool: Tool {
     let name = "correct_term"
     let description = """
         Corrects a term in the transcript (and in the summary, if there is one) as the user said. Give the term as \
         written in the transcript and the right form. Give question_id when this answers a question, else "". \
-        remember: true to add it to the glossary so later meetings are corrected too (the usual case).
+        remember: true to add it to the glossary so later meetings are corrected too (the usual case). To undo a \
+        correction, correct the right form back to the heard one: that also takes it out of the glossary.
         """
     let target: ChatTarget
+    let transcript: @Sendable () throws -> ObserverCore.Transcript
+    let budget: TurnBudget
 
     @Generable struct Arguments {
         @Guide(description: "The term as written in the transcript")
@@ -419,12 +428,26 @@ struct ChatCorrectTool: Tool {
             let pair = TermEnding.correction(heard: arguments.wrong, right: arguments.right)
                 ?? (arguments.wrong, arguments.right)
             let wrong = pair.wrong
+            let matcher = try TermCorrector(finding: wrong)
+            guard try transcript().segments.contains(where: { matcher.occurrences(in: $0.text) > 0 }) else {
+                return "Refused: \"\(matcher.wrong)\" does not occur in the transcript; nothing to correct."
+            }
+            let soundsAlike =
+                matcher.wrong.count >= TermCorrector.minimumInflectedLength
+                && TermSimilarity.soundRatio(wrong, pair.right) >= ReviewerCorrectTool.minimumSoundRatio
+            try budget.spend()
             let change = try await target.actions.correct(
                 profile: target.profile, session: target.session, wrong: wrong, right: pair.right,
-                source: .user, question: question.isEmpty ? nil : question, addToGlossary: arguments.remember)
+                source: .user, question: question.isEmpty ? nil : question,
+                addToGlossary: arguments.remember && soundsAlike)
             var text = "Corrected \"\(wrong)\" to \"\(pair.right)\": \(change.replacements) place(s) in the transcript"
             if change.notesReplacements > 0 { text += ", \(change.notesReplacements) in the notes" }
             if change.glossaryEntry != nil { text += "; added to the glossary" }
+            if let removed = change.glossaryRemoved {
+                text += "; removed \"\(removed.wrong)\" → \"\(removed.right)\" from the glossary"
+            } else if arguments.remember, !soundsAlike {
+                text += "; this meeting only (only pairs that sound alike go into the glossary)"
+            }
             target.record(text, change)
             return text + "."
         } catch {
