@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "ObserverCore", targets: ["ObserverCore"]),
         .library(name: "ObserverCapture", targets: ["ObserverCapture"]),
+        .library(name: "ObserverAgent", targets: ["ObserverAgent"]),
         .executable(name: "observer", targets: ["observer"]),
         .executable(name: "ObserverApp", targets: ["ObserverApp"]),
     ],
@@ -36,6 +37,12 @@ let package = Package(
             name: "ObserverDiarization",
             dependencies: ["ObserverCore", .product(name: "FluidAudio", package: "FluidAudio")]
         ),
+        // The chat agent: the configured chat model as a FoundationModels language
+        // model (a system framework, so no package dependency), and the agent's tools.
+        .target(
+            name: "ObserverAgent",
+            dependencies: ["ObserverCore"]
+        ),
         .executableTarget(
             name: "observer",
             dependencies: [
@@ -57,6 +64,10 @@ let package = Package(
         .testTarget(
             name: "ObserverCoreTests",
             dependencies: ["ObserverCore"]
+        ),
+        .testTarget(
+            name: "ObserverAgentTests",
+            dependencies: ["ObserverAgent", "ObserverCore"]
         ),
         .testTarget(
             name: "ObserverDiarizationTests",
