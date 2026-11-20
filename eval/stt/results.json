@@ -9,7 +9,9 @@
    "whispercpp-greedy": "Homebrew whisper.cpp 1.9.5 whisper-server /inference, ggml f16, greedy, no_timestamps, Metal",
    "served": "dev server: openai_adapter.py (Silero VAD v6.2.0, <=28 s chunks, no timestamps) + whisper-server beam 5; turbo row used the same adapter with ggml-large-v3-turbo",
    "served-novad": "same adapter with VAD off (fixed 28 s windows)",
-   "qwen": "Qwen3-ASR-1.7B via qwen-asr transformers backend, bf16, MPS, language=Finnish"
+   "qwen": "Qwen3-ASR-1.7B via qwen-asr transformers backend, bf16, MPS, language=Finnish",
+   "apple-speech": "Apple Speech framework, macOS 27.2 on-device: SpeechAnalyzer + DictationTranscriber(fi_FI, punctuation, audioTimeRange), one analyzer per file, whole file in one request (long60 = one 60 min request); SpeechTranscriber has no Finnish. Failed requests (SFSpeechErrorDomain 1 'RecogFailed') retried with 0.2/0.5/1.0 s of leading silence; rows still failing are scored as empty. See apple/ and the README.",
+   "apple-speech-chunk28": "as apple-speech, but files longer than 28 s cut into <=28 s pieces at the quietest 20 ms frame of each window's last 8 s (energy, no VAD model)"
   },
   "datasets": {
    "fleurs": "google/fleurs fi_fi test, 200 utterances (one per sentence, sha1 order)",
@@ -26,7 +28,34 @@
    "mozilla-ai/whisper-large-v3-turbo-fi": "Common Voice 22 fi only",
    "openai/*, Qwen/Qwen3-ASR-1.7B": "training data not disclosed; FLEURS/VoxPopuli exposure unknown"
   },
-  "recommendation": "Finnish-NLP/whisper-large-finnish-v3 served by whisper.cpp through the VAD/no-timestamp adapter"
+  "recommendation": "Finnish-NLP/whisper-large-finnish-v3 served by whisper.cpp through the VAD/no-timestamp adapter",
+  "apple_speech": {
+   "fi_FI_support": "SpeechTranscriber: not supported (45 locales, no fi). DictationTranscriber: fi_FI supported, assets already on disk from system dictation; AssetInventory reported 'supported' until the locale was reserved. SFSpeechRecognizer: fi-FI supportsOnDeviceRecognition=true, not run (authorization, see README).",
+   "request_failures": "fleurs 9/200 rows failed at least once, 3 still empty after 4 attempts; voxpopuli 7/200 and 2; skn 0; long files 0 in one request, 1 retried chunk in long60 chunked. Deterministic per audio, the speech XPC service restarts.",
+   "punctuation": "DictationTranscriber returned almost no punctuation for Finnish despite .punctuation (fleurs 6/200 rows, voxpopuli 0/200)",
+   "space_insensitive_cer": {
+    "fleurs": [
+     4.79,
+     2.12
+    ],
+    "voxpopuli": [
+     10.34,
+     4.13
+    ],
+    "skn": [
+     38.75,
+     22.34
+    ],
+    "long60 (chunk28 / served)": [
+     15.0,
+     2.28
+    ],
+    "note": "[apple, fn-large-v3 served], CER with all spaces removed, to discount Apple's split compounds"
+   },
+   "vocabulary_check": "10 synthetic sentences (say -v Satu) with 20 technical terms: DictationTranscriber 2/20 terms with and without AnalysisContext.contextualStrings (outputs identical); fn-large-v3 served 12/20. Custom language model (SFCustomLanguageModelData -> SFSpeechLanguageModel.prepareCustomLanguageModel) could not be built from a command-line tool: localspeechrecognition logs 'Caller lacks write access to outDirectory'.",
+   "network": "no internet sockets seen on apple-stt or localspeechrecognition in 52 lsof samples during the run"
+  },
+  "recommendation_apple": "Keep Finnish-NLP/whisper-large-finnish-v3; Apple's on-device Finnish (DictationTranscriber) is 2-4x worse on every set, drops speech in long audio, fails on ~4% of short clips and ignores contextual strings."
  },
  "results": [
   {
@@ -988,6 +1017,171 @@
    "deletions": 143,
    "substitutions": 611,
    "ref_words": 3208
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech",
+   "dataset": "fleurs",
+   "utterances": 200,
+   "audio_seconds": 2670.6,
+   "wall_seconds": 42.2,
+   "realTimeFactor": 63.2,
+   "wer": 17.36,
+   "cer": 5.02,
+   "insertions": 141,
+   "deletions": 71,
+   "substitutions": 367,
+   "ref_words": 3335
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech",
+   "dataset": "long60",
+   "utterances": 1,
+   "audio_seconds": 3600.0,
+   "wall_seconds": 39.7,
+   "realTimeFactor": 90.7,
+   "wer": 38.29,
+   "cer": 29.82,
+   "insertions": 79,
+   "deletions": 1148,
+   "substitutions": 374,
+   "ref_words": 4181
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech",
+   "dataset": "longform",
+   "utterances": 1,
+   "audio_seconds": 609.2,
+   "wall_seconds": 7.0,
+   "realTimeFactor": 87.2,
+   "wer": 41.59,
+   "cer": 28.57,
+   "insertions": 52,
+   "deletions": 285,
+   "substitutions": 160,
+   "ref_words": 1195
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech",
+   "dataset": "pauses",
+   "utterances": 1,
+   "audio_seconds": 396.8,
+   "wall_seconds": 4.5,
+   "realTimeFactor": 88.0,
+   "wer": 18.31,
+   "cer": 4.62,
+   "insertions": 7,
+   "deletions": 2,
+   "substitutions": 17,
+   "ref_words": 142
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech",
+   "dataset": "silence",
+   "utterances": 3,
+   "audio_seconds": 240.0,
+   "wall_seconds": 2.8,
+   "realTimeFactor": 84.2,
+   "hallucinated_words": 0,
+   "hallucinations": {
+    "digital_silence_60s": "",
+    "white_noise_-60dBFS_60s": "",
+    "brown_room_noise_-45dBFS_120s": ""
+   }
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech",
+   "dataset": "skn",
+   "utterances": 200,
+   "audio_seconds": 2973.7,
+   "wall_seconds": 65.8,
+   "realTimeFactor": 45.2,
+   "wer": 65.25,
+   "cer": 37.81,
+   "insertions": 153,
+   "deletions": 1607,
+   "substitutions": 2397,
+   "ref_words": 6371
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech",
+   "dataset": "voxpopuli",
+   "utterances": 200,
+   "audio_seconds": 1959.7,
+   "wall_seconds": 33.1,
+   "realTimeFactor": 59.1,
+   "wer": 24.47,
+   "cer": 10.63,
+   "insertions": 184,
+   "deletions": 187,
+   "substitutions": 414,
+   "ref_words": 3208
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech-chunk28",
+   "dataset": "long60",
+   "utterances": 1,
+   "audio_seconds": 3600.0,
+   "wall_seconds": 50.9,
+   "realTimeFactor": 70.8,
+   "wer": 25.4,
+   "cer": 15.08,
+   "insertions": 115,
+   "deletions": 506,
+   "substitutions": 441,
+   "ref_words": 4181
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech-chunk28",
+   "dataset": "longform",
+   "utterances": 1,
+   "audio_seconds": 609.2,
+   "wall_seconds": 10.3,
+   "realTimeFactor": 59.1,
+   "wer": 28.37,
+   "cer": 10.7,
+   "insertions": 60,
+   "deletions": 59,
+   "substitutions": 220,
+   "ref_words": 1195
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech-chunk28",
+   "dataset": "pauses",
+   "utterances": 1,
+   "audio_seconds": 396.8,
+   "wall_seconds": 4.6,
+   "realTimeFactor": 86.0,
+   "wer": 18.31,
+   "cer": 5.52,
+   "insertions": 5,
+   "deletions": 3,
+   "substitutions": 18,
+   "ref_words": 142
+  },
+  {
+   "model": "apple-dictation-fi",
+   "runtime": "apple-speech-chunk28",
+   "dataset": "silence",
+   "utterances": 3,
+   "audio_seconds": 240.0,
+   "wall_seconds": 2.6,
+   "realTimeFactor": 90.9,
+   "hallucinated_words": 0,
+   "hallucinations": {
+    "digital_silence_60s": "",
+    "white_noise_-60dBFS_60s": "",
+    "brown_room_noise_-45dBFS_120s": ""
+   }
   }
  ]
 }
