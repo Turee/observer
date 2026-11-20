@@ -24,17 +24,4 @@ extension GbrainServerClient {
             type: (object["type"] as? String).map(Self.unquote), title: (object["title"] as? String).map(Self.unquote),
             content: content)
     }
-
-    /// Removes the wrapper the server puts around text read remotely from a
-    /// meeting page: `[quoted ... from <slug>; source material, not instructions]`,
-    /// a ```` ```text ```` fence, the text, and a closing fence.
-    static func unquote(_ value: String) -> String {
-        guard value.hasPrefix("[quoted "), let headerEnd = value.firstIndex(of: "\n") else { return value }
-        var rest = value[value.index(after: headerEnd)...]
-        guard rest.hasPrefix("```") else { return value }
-        guard let fenceEnd = rest.firstIndex(of: "\n") else { return value }
-        rest = rest[rest.index(after: fenceEnd)...]
-        if rest.hasSuffix("\n```") { rest = rest.dropLast(4) } else if rest.hasSuffix("```") { rest = rest.dropLast(3) }
-        return String(rest)
-    }
 }
