@@ -47,6 +47,15 @@ import Testing
         #expect(try fix("observer", "Observer", "Observer ja observer") == ("Observer ja Observer", 1))
     }
 
+    @Test func leavesTheRightFormAloneWhenItExtendsTheWrongOne() throws {
+        // "Kafka" reads as "Kafk" plus the partitive "a"; it is right already.
+        #expect(try fix("Kafk", "Kafka", "Kafka ja kafk") == ("Kafka ja Kafka", 1))
+        #expect(try fix("Grafan", "Grafana", "Grafana toimii, grafanan kanta") == ("Grafana toimii, grafanan kanta", 0))
+        #expect(try fix("Azur", "Azure", "Azuren hinta ja azur") == ("Azuren hinta ja Azure", 1))
+        #expect(try fix("Team", "Teams", "Teamsta ja team") == ("Teamsta ja Teams", 1))
+        #expect(try fix("Kafk", "Kafka", "Kafkaa ja kafk") == ("Kafkaa ja Kafka", 1))
+    }
+
     @Test func rejectsInvalidPairs() {
         for (wrong, right) in [("", "x"), ("x", " "), ("!!", "x"), ("same", "same"), (String(repeating: "a", count: 81), "b")] {
             #expect(throws: ObserverError.self, "\(wrong) → \(right)") { try TermCorrector(wrong: wrong, right: right) }

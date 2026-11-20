@@ -19,6 +19,9 @@ import Foundation
 ///   colon); anything else glued to the term is a different word and is left
 ///   alone. Stem changes (consonant gradation, `-nen` → `-sen`) and vowel
 ///   harmony are not handled: such forms stay as they were.
+/// - When the right form is the wrong one with letters added (`Kafk` →
+///   `Kafka`), a word that already starts with the right form (`Kafka`,
+///   `Kafkaa`) is right and is left alone.
 /// - Several words in the term match any run of whitespace between them.
 /// - The replacement is used as written, except that a lowercase replacement
 ///   gets an initial capital when the matched text started with one (a
@@ -27,6 +30,8 @@ public struct TermCorrector: Sendable {
     public let wrong: String
     public let right: String
     private let pattern: NSRegularExpression
+    /// Whether the right form is the wrong one with letters added (Kafk → Kafka).
+    private let extendsWrong: Bool
 
     /// Shorter terms match only as whole words, never with an attached ending,
     /// so a short word is not mistaken for the stem of another.
@@ -66,6 +71,7 @@ public struct TermCorrector: Sendable {
         guard finding || wrong != right else { throw ObserverError.invalidValue("\"\(wrong)\" is already right") }
         self.wrong = wrong
         self.right = right
+        extendsWrong = right.count > wrong.count && right.lowercased().hasPrefix(wrong.lowercased())
         let words = wrong.split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }
         var tail = ""
         if wrong.count >= Self.minimumInflectedLength, let last = wrong.last, last.isLetter {
@@ -96,7 +102,10 @@ public struct TermCorrector: Sendable {
             let term = whole.substring(with: match.range(at: 1))
             let tailRange = match.range(at: 2)
             let tail = tailRange.location == NSNotFound ? "" : whole.substring(with: tailRange)
-            let replaced = replacement(for: term)
+            // When the right form is the wrong one plus letters that read as a
+            // case ending (Kafk → Kafka), the right form itself matches: leave it.
+            let alreadyRight = extendsWrong && (term + tail).lowercased().hasPrefix(right.lowercased())
+            let replaced = alreadyRight ? term : replacement(for: term)
             // A case-only correction also matches text that is already right.
             if replaced != term { count += 1 }
             result += whole.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
