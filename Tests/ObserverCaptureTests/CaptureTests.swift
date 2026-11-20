@@ -156,6 +156,84 @@ final class TempDir {
         #expect(text.contains("44100.0 Hz"))
     }
 
+    /// Real meeting on 2026-11-20: with Bluetooth headphones in call mode the tap
+    /// reported 48 kHz and delivered 24 kHz, and the track was stored at double
+    /// speed with 0.21 s of silence after every 0.21 s of audio.
+    @Test func convertsFromTheRateTheAudioArrivesAt() throws {
+        let dir = TempDir()
+        let log = CaptureLog(directory: dir.url)
+        let pipeline = TrackPipeline(role: .system, directory: dir.url, sessionStart: 0, log: log) { _, _ in }
+        pipeline.start()
+        // 3 s of a 440 Hz tone sampled at 24 kHz, in 20 ms buffers that claim 48 kHz.
+        var buffer = [Float](repeating: 0, count: 480)
+        var phase = 0.0
+        for cycle in 0..<150 {
+            for index in 0..<480 {
+                buffer[index] = Float(0.5 * sin(phase))
+                phase += 2 * .pi * 440 / 24_000
+            }
+            buffer.withUnsafeBufferPointer { b in
+                [b.baseAddress!].withUnsafeBufferPointer {
+                    pipeline.ring.push(
+                        channelPointers: $0, interleavedChannels: 1, frameCount: 480, sampleRate: 48_000,
+                        time: Double(cycle) * 0.02, generation: 0)
+                }
+            }
+            if cycle % 25 == 24 { pipeline.queue.sync {}; Thread.sleep(forTimeInterval: 0.12) }
+        }
+        let result = pipeline.finish()
+        log.close()
+
+        #expect(result.error == nil)
+        #expect(result.stats.paddedFrames == 0)
+        #expect(abs(Double(result.stats.frames) - 48_000) < 400)
+        let text = try String(contentsOf: log.url, encoding: .utf8)
+        #expect(text.contains("delivers 24000 Hz audio although it reports 48000 Hz"))
+        #expect(!text.contains("padded"))
+        // The tone is still 440 Hz: about 880 zero crossings per second.
+        let data = try Data(contentsOf: dir.url.appending(path: "system.wav")).dropFirst(44)
+        let pcm = data.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+        let second = pcm[16_000..<32_000]
+        let crossings = zip(second, second.dropFirst()).filter { ($0 < 0) != ($1 < 0) }.count
+        #expect(abs(crossings - 880) < 20)
+    }
+
+    @Test func rateEstimator() {
+        var estimator = SourceRateEstimator(slotCapacity: 4096)
+        #expect(estimator.measured() == nil)
+        // 20 ms buffers of 480 frames: 24 kHz, whatever the source reports.
+        for cycle in 0..<12 { estimator.add(frames: 480, time: 5 + Double(cycle) * 0.02, reported: 48_000) }
+        let measured = estimator.measured()
+        #expect(abs((measured ?? 0) - 24_000) < 1)
+        #expect(SourceRateEstimator.verdict(reported: 48_000, measured: measured) == .corrected(24_000))
+        #expect(SourceRateEstimator.verdict(reported: 24_000, measured: measured) == .reported)
+        #expect(SourceRateEstimator.verdict(reported: 48_000, measured: nil) == .reported)
+        #expect(SourceRateEstimator.verdict(reported: 48_000, measured: 47_000) == .reported)
+        #expect(SourceRateEstimator.verdict(reported: 48_000, measured: 44_000) == .corrected(44_100))
+        #expect(SourceRateEstimator.verdict(reported: 48_000, measured: 30_000) == .unexplained(30_000))
+        #expect(estimator.change(from: 48_000) == nil)  // not enough evidence to change a running source
+
+        // A 100 ms buffer of 4800 frames arrives as two chunks; the second has a computed time.
+        var split = SourceRateEstimator(slotCapacity: 4096)
+        for buffer in 0..<6 {
+            let time = Double(buffer) * 0.1
+            split.add(frames: 4096, time: time, reported: 48_000)
+            split.add(frames: 704, time: time + 4096.0 / 48_000, reported: 48_000)
+        }
+        #expect(abs((split.measured() ?? 0) - 48_000) < 1)
+
+        // One stalled cycle does not move the median.
+        var stalled = SourceRateEstimator(slotCapacity: 4096)
+        var time = 0.0
+        for cycle in 0..<120 {
+            stalled.add(frames: 480, time: time, reported: 48_000)
+            time += cycle == 60 ? 0.5 : 0.01
+        }
+        #expect(abs((stalled.measured() ?? 0) - 48_000) < 1)
+        #expect(stalled.change(from: 48_000) == nil)
+        #expect(stalled.change(from: 24_000) == 48_000)
+    }
+
     /// Review finding: stop padded up to the stop time before draining what was
     /// still in the ring, so the last audio landed after the silence.
     @Test func paddingAtStopDrainsTheRingFirst() throws {

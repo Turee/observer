@@ -11,7 +11,7 @@ struct Speakers: AsyncParsableCommand {
             Speakers are numbered from 1 as in "Puhuja N". Naming a speaker enrols a voice print in the session's \
             profile (never in another profile), so the voice is recognised in later meetings of that profile.
             """,
-        subcommands: [List.self, Name.self, VoicePrints.self, Forget.self, Models.self], defaultSubcommand: List.self)
+        subcommands: [List.self, Name.self, VoicePrints.self, Forget.self, Models.self, Probe.self], defaultSubcommand: List.self)
 
     struct List: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -138,6 +138,82 @@ struct Speakers: AsyncParsableCommand {
                 try await LocalSpeakerDiarizer(store: store, autoDownload: false).prepare()
             } catch { throw CLIError("\(error)") }
             print(String(format: "ready (%.1f s)", Date().timeIntervalSince(started)))
+        }
+    }
+
+    struct Probe: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Diarize an audio file with the given settings and print the speakers found (changes nothing).",
+            discussion: """
+                For tuning: runs every combination of the comma-separated --threshold and --fa values on one file, \
+                for example the system.wav of a recorded session, and prints the speakers with their seconds of \
+                speech and how similar their voices are (cosine similarity, 1 = identical).
+                """)
+        @Argument(help: "Audio file, for example a session's system.wav.") var file: String
+        @Option(help: "Clustering cut distance(s), comma-separated; larger merges more.") var threshold: String = "0.6"
+        @Option(help: "VBx Fa value(s), comma-separated.") var fa: String = "0.2"
+        @Option(help: "VBx Fb.") var fb: Double = 0.8
+        @Option(help: "Speakers with less speech than this many seconds are merged into the closest one.")
+        var minSpeakerSeconds: Double = 5
+        @Option(help: "Exact speaker count.") var speakers: Int?
+        @Option(help: "Lower bound on the speaker count.") var minSpeakers: Int?
+        @Option(help: "Upper bound on the speaker count.") var maxSpeakers: Int?
+        @Option(help: "A second audio file (for example mic.wav): also print how similar its speakers are to this file's.")
+        var compare: String?
+
+        func run() async throws {
+            let (_, config) = try loadConfig()
+            let store = DiarizationModelStore(directory: config.diarization.resolvedModelDirectory(paths: paths()))
+            let url = URL(fileURLWithPath: (file as NSString).expandingTildeInPath)
+            guard FileManager.default.fileExists(atPath: url.path) else { throw CLIError("no such file: \(url.path)") }
+            func numbers(_ text: String, _ name: String) throws -> [Double] {
+                let values = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                guard !values.isEmpty else { throw CLIError("--\(name) needs numbers, got \(text)") }
+                return values
+            }
+            for cut in try numbers(threshold, "threshold") {
+                for precision in try numbers(fa, "fa") {
+                    var options = DiarizationOptions()
+                    options.clusteringThreshold = cut
+                    options.vbxFa = precision
+                    options.vbxFb = fb
+                    options.minSpeakerSeconds = minSpeakerSeconds
+                    options.speakerCount = speakers
+                    options.minSpeakers = minSpeakers
+                    options.maxSpeakers = maxSpeakers
+                    let output: DiarizationOutput
+                    do {
+                        output = try await SpeakerDiarizer(store: store, options: options).diarize(wavURL: url)
+                    } catch { throw CLIError("\(error)") }
+                    let seconds = output.speakers.map { String(format: "%.0f", $0.speechSeconds) }.joined(separator: " ")
+                    print(
+                        String(
+                            format: "threshold %.2f fa %.2f: %d speaker(s), %d turn(s), seconds: %@ (%.1f s)", cut, precision,
+                            output.speakers.count, output.turns.count, seconds, output.processingSeconds))
+                    if output.speakers.count > 1, output.speakers.count <= 10 {
+                        for speaker in output.speakers {
+                            let row = output.speakers.map {
+                                String(format: "%5.2f", VoicePrintMath.cosineSimilarity(speaker.embedding, $0.embedding))
+                            }
+                            print("  \(speaker.index + 1): \(row.joined(separator: " "))")
+                        }
+                    }
+                    guard let compare else { continue }
+                    let other = URL(fileURLWithPath: (compare as NSString).expandingTildeInPath)
+                    let reference: DiarizationOutput
+                    do {
+                        reference = try await SpeakerDiarizer(store: store, options: DiarizationOptions()).diarize(wavURL: other)
+                    } catch { throw CLIError("\(error)") }
+                    let seconds2 = reference.speakers.map { String(format: "%.0f", $0.speechSeconds) }.joined(separator: " ")
+                    print("  \(other.lastPathComponent): \(reference.speakers.count) speaker(s), seconds: \(seconds2); rows = its speakers, columns = this file's")
+                    for speaker in reference.speakers {
+                        let row = output.speakers.map {
+                            String(format: "%5.2f", VoicePrintMath.cosineSimilarity(speaker.embedding, $0.embedding))
+                        }
+                        print("  \(speaker.index + 1): \(row.joined(separator: " "))")
+                    }
+                }
+            }
         }
     }
 }

@@ -105,6 +105,15 @@ final class SystemAudioSource: @unchecked Sendable {
         log.write(
             "system: tap on output \"\(CoreAudioHelpers.deviceName(outputDeviceID))\", \(formatDescription), excluding \(excluded.count) process(es)"
         )
+        // The tap's format is not always the rate the buffers arrive at (Bluetooth
+        // headphones in call mode: the tap says 48 kHz, the device runs at 24 kHz).
+        // The track measures the real rate itself; these values are for diagnosis.
+        let deviceRate = CoreAudioHelpers.nominalSampleRate(outputDeviceID)
+        let aggregateRate = CoreAudioHelpers.nominalSampleRate(aggregateID)
+        if deviceRate != sampleRate || aggregateRate != sampleRate {
+            func text(_ rate: Double?) -> String { rate.map { "\($0) Hz" } ?? "unknown" }
+            log.write("system: output device runs at \(text(deviceRate)), the capture device at \(text(aggregateRate))")
+        }
 
         let diagnostics = IODiagnostics()
         self.diagnostics = diagnostics

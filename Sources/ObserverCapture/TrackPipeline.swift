@@ -30,6 +30,10 @@ public struct TrackStats: Sendable, Equatable, Codable {
 
 /// Consumer half of a track: drains the ring on its own queue, resamples to
 /// 16 kHz mono, pads timeline gaps with silence, writes the WAV and keeps levels.
+///
+/// The rate a source reports is checked against the rate its buffers arrive at
+/// (``SourceRateEstimator``): the first buffers of every source are held for a
+/// fraction of a second until that is known, then converted with the real rate.
 final class TrackPipeline: @unchecked Sendable {
     // @unchecked Sendable: all mutable state below is confined to `queue`, except
     // `published`, which is guarded by a Mutex.
@@ -52,6 +56,21 @@ final class TrackPipeline: @unchecked Sendable {
     private var converter: AVAudioConverter?
     private var converterInput: AVAudioFormat?
     private var generation = -1
+    /// Chunks of a source whose real rate is still being measured.
+    private struct HeldChunk {
+        var samples: [Float]
+        var time: Double
+    }
+    private var held: [HeldChunk] = []
+    /// When the oldest held chunk arrived (``HostClock/now()``).
+    private var heldSince: Double?
+    /// How long chunks may wait for a verdict before the reported rate is used.
+    static let holdLimit = 0.6
+    private lazy var estimator = SourceRateEstimator(slotCapacity: ring.slotCapacity)
+    private var sourceGeneration: Int?
+    private var reportedRate = 0.0
+    /// The rate the current source is converted from; nil while it is measured.
+    private var sourceRate: Double?
     private var reportedDrops = 0
     private var sumSquares = 0.0
     private var stats = TrackStats()
@@ -94,6 +113,7 @@ final class TrackPipeline: @unchecked Sendable {
             timer?.cancel()
             timer = nil
             drain()
+            settleRate(force: true)
             writer?.close()
             writer = nil
             return (stats, firstTime.map { $0 - sessionStart }, writeError)
@@ -111,6 +131,7 @@ final class TrackPipeline: @unchecked Sendable {
     func padUpTo(time: Double) {
         queue.async {
             self.drain()
+            self.settleRate(force: true)
             self.pad(to: time, reason: "source unavailable")
         }
     }
@@ -130,6 +151,7 @@ final class TrackPipeline: @unchecked Sendable {
             chunkCount += chunk.samples.count
             process(chunk)
         }
+        if let heldSince, HostClock.now() - heldSince > Self.holdLimit { settleRate(force: true) }
         let dropped = ring.droppedFrames.load(ordering: .relaxed)
         if dropped > reportedDrops {
             log.write("\(role.rawValue): writer fell behind, dropped \(dropped - reportedDrops) source frames (gap will be padded)")
@@ -156,17 +178,74 @@ final class TrackPipeline: @unchecked Sendable {
             published.withLock { $0.startOffset = offset }
             log.write("\(role.rawValue): first audio at +\(String(format: "%.3f", offset)) s, \(chunk.sampleRate) Hz source")
             onFirstFrame(role, offset)
-        } else {
-            pad(to: chunk.time, reason: chunk.generation != generation ? "source rebuilt" : "gap in source audio")
         }
-        if chunk.generation != generation || converterInput?.sampleRate != chunk.sampleRate {
-            if generation >= 0, converterInput?.sampleRate != chunk.sampleRate {
-                log.write("\(role.rawValue): source sample rate is now \(chunk.sampleRate) Hz")
+        if chunk.generation != sourceGeneration || chunk.sampleRate != reportedRate {
+            // A new source: finish the previous one, then measure this one.
+            settleRate(force: true)
+            sourceGeneration = chunk.generation
+            reportedRate = chunk.sampleRate
+            sourceRate = nil
+            estimator.reset()
+        }
+        estimator.add(frames: chunk.samples.count, time: chunk.time, reported: chunk.sampleRate)
+        guard let rate = sourceRate else {
+            held.append(HeldChunk(samples: Array(chunk.samples), time: chunk.time))
+            if heldSince == nil { heldSince = HostClock.now() }
+            settleRate(force: false)
+            return
+        }
+        if let changed = estimator.change(from: rate) {
+            log.write(
+                "\(role.rawValue): the source now delivers \(Int(changed)) Hz audio although it reports \(Int(reportedRate)) Hz; converting from \(Int(changed)) Hz"
+            )
+            sourceRate = changed
+            estimator.reset()
+        }
+        emit(chunk.samples, time: chunk.time, rate: sourceRate ?? rate)
+    }
+
+    /// Decides the rate of the source being measured and writes the chunks held
+    /// for it. Without `force` it waits until there is enough evidence.
+    private func settleRate(force: Bool) {
+        guard sourceRate == nil, sourceGeneration != nil else { return }
+        let measured = estimator.measured()
+        guard measured != nil || force else { return }
+        let rate: Double
+        switch SourceRateEstimator.verdict(reported: reportedRate, measured: measured) {
+        case .reported:
+            rate = reportedRate
+        case .corrected(let real):
+            rate = real
+            log.write(
+                "\(role.rawValue): the source delivers \(Int(real)) Hz audio although it reports \(Int(reportedRate)) Hz; converting from \(Int(real)) Hz"
+            )
+        case .unexplained(let value):
+            rate = reportedRate
+            log.write(
+                "\(role.rawValue): the source delivers about \(Int(value)) Hz but reports \(Int(reportedRate)) Hz; keeping \(Int(reportedRate)) Hz (the track may have gaps)"
+            )
+        }
+        sourceRate = rate
+        let chunks = held
+        held = []
+        heldSince = nil
+        for chunk in chunks {
+            chunk.samples.withUnsafeBufferPointer { emit($0, time: chunk.time, rate: rate) }
+        }
+    }
+
+    /// Pads up to `time`, converts `samples` from `rate` and writes them.
+    private func emit(_ samples: UnsafeBufferPointer<Float>, time: Double, rate: Double) {
+        guard let sourceGeneration else { return }
+        pad(to: time, reason: sourceGeneration != generation ? "source rebuilt" : "gap in source audio")
+        if sourceGeneration != generation || converterInput?.sampleRate != rate {
+            if generation >= 0, converterInput?.sampleRate != rate {
+                log.write("\(role.rawValue): source sample rate is now \(rate) Hz")
             }
-            generation = chunk.generation
-            makeConverter(sampleRate: chunk.sampleRate)
+            generation = sourceGeneration
+            makeConverter(sampleRate: rate)
         }
-        write(convert(chunk.samples))
+        write(convert(samples))
     }
 
     private func pad(to time: Double, reason: String) {
