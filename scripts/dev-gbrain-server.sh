@@ -5,15 +5,16 @@
 #   scripts/dev-gbrain-server.sh gbrain ARGS...   (gbrain CLI against this brain only)
 #
 # Mirrors the user's Docker server (`gbrain serve --http --bind 0.0.0.0 --port 7433
-# --surface verbs` on Postgres) as closely as a local PGLite brain allows:
-#   gbrain serve --http --bind 127.0.0.1 --port 7533 --surface starter
+# --surface starter --advertise verbs` on Postgres) as closely as a local PGLite
+# brain allows:
+#   gbrain serve --http --bind 127.0.0.1 --port 7533 --surface starter --advertise verbs
+# `starter` is the narrowest surface on which put_page is callable: under `verbs`
+# only the seven memory verbs exist and a client cannot write a page.
+# `--advertise verbs` keeps tools/list down to the verbs and request_tools.
+# Override with GBRAIN_DEV_SURFACE and GBRAIN_DEV_ADVERTISE (verbs|starter|full).
 # Differences, on purpose:
 #   - PGLite instead of Postgres (no container, no database server).
 #   - Loopback bind instead of 0.0.0.0 (nothing else needs to reach it).
-#   - --surface starter instead of verbs: the `verbs` ceiling exposes only the seven
-#     memory verbs, so put_page/get_page/search are not callable at all and a client
-#     cannot write a page. `starter` is the narrowest surface that has them.
-#     Override with GBRAIN_DEV_SURFACE=verbs|starter|full.
 #   - GBRAIN_ADMIN_BOOTSTRAP_TOKEN comes from a private file, so `grant` can provision
 #     clients through the running server (PGLite is single-writer: while serve runs,
 #     no other process may open the brain).
@@ -45,6 +46,8 @@ COORD="$DIR/coordination"
 HOST=127.0.0.1
 PORT="${GBRAIN_DEV_PORT:-7533}"
 SURFACE="${GBRAIN_DEV_SURFACE:-starter}"
+# What tools/list shows, narrower than the surface (verbs|starter|full).
+ADVERTISE="${GBRAIN_DEV_ADVERTISE:-verbs}"
 GATEWAY="http://agentgateway.dokploy.internal/v1"
 KEY_FILE="${GBRAIN_DEV_KEY_FILE:-$HOME/.secrets/agentgateway.dokploy.internal.api-key}"
 EMBED_MODEL="ollama:qwen3-embedding-4b"
@@ -180,6 +183,6 @@ case "${1:-}" in
   # Internal: the server process. --fail-fast mirrors GBRAIN_SERVE_FAIL_FAST in the
   # Docker server (exit instead of serving status-only when the brain cannot open).
   _serve) genv_exec GBRAIN_ADMIN_BOOTSTRAP_TOKEN="$(cat "$ADMIN_TOKEN")" GBRAIN_SERVE_FAIL_FAST=1 -- \
-            serve --http --bind "$HOST" --port "$PORT" --surface "$SURFACE" --suppress-bootstrap-token ;;
+            serve --http --bind "$HOST" --port "$PORT" --surface "$SURFACE" ${ADVERTISE:+--advertise "$ADVERTISE"} --suppress-bootstrap-token ;;
   *) echo "usage: $0 start|stop|restart|status|grant|grant-fenced|gbrain ARGS..." >&2; exit 2 ;;
 esac
