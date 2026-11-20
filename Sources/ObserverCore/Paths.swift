@@ -43,6 +43,12 @@ public struct ObserverPaths: Sendable, Equatable {
         profileDirectory(id).appending(path: "voiceprints", directoryHint: .isDirectory)
     }
 
+    /// A profile's term glossary (corrections of misrecognised words):
+    /// `<root>/profiles/<id>/glossary.json`. Never read for another profile.
+    public func glossaryFile(_ id: ProfileID) -> URL {
+        profileDirectory(id).appending(path: TermGlossary.fileName, directoryHint: .notDirectory)
+    }
+
     public func sessionsDirectory(_ id: ProfileID) -> URL {
         profileDirectory(id).appending(path: "sessions", directoryHint: .isDirectory)
     }
