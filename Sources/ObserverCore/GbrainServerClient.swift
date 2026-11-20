@@ -657,6 +657,9 @@ public struct GbrainConnectionCheck: Sendable, Equatable {
         } else {
             lines.append("slug restriction: none")
         }
+        if !identity.availableOperations.isEmpty {
+            lines.append("operations: \(identity.availableOperations.sorted().joined(separator: ", "))")
+        }
         return lines
     }
 
