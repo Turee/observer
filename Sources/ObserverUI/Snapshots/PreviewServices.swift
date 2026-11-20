@@ -8,7 +8,8 @@ enum PreviewServices {
     static func make(paths: ObserverPaths, now: Date, levels: RecordingLevels = RecordingLevels()) -> AppServices {
         AppServices(
             recorder: PreviewRecorder(paths: paths, now: now, levels: levels), microphone: PreviewMicrophone(),
-            processor: PreviewProcessor(), speakerNaming: PreviewSpeakerNaming(), clipboard: PreviewClipboard(),
+            processor: PreviewProcessor(), speakerNaming: PreviewSpeakerNaming(), clipPlayer: PreviewClipPlayer(),
+            clipboard: PreviewClipboard(),
             system: PreviewSystem(), activity: PreviewActivity(), loginItem: PreviewLoginItem(),
             notifications: PreviewNotifications(),
             health: HealthChecker(
@@ -91,6 +92,12 @@ struct PreviewSpeakerNaming: SpeakerNamingService {
     {
         throw ObserverError.invalidValue("not available in snapshots")
     }
+}
+
+@MainActor
+final class PreviewClipPlayer: ClipPlayerService {
+    func play(url: URL, start: Double, end: Double, onFinish: @escaping @MainActor () -> Void) throws {}
+    func stop() {}
 }
 
 @MainActor

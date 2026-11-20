@@ -1,5 +1,53 @@
 import Foundation
 
+/// A stretch of a session's audio in which one speaker talks alone, for
+/// listening to the voice before naming it.
+public struct SpeakerClip: Sendable, Equatable {
+    /// The track whose audio file holds the clip.
+    public var track: TrackRole
+    /// Seconds from the beginning of the track's audio file.
+    public var start: Double
+    public var end: Double
+
+    public var duration: Double { end - start }
+
+    public init(track: TrackRole, start: Double, end: Double) {
+        self.track = track
+        self.start = start
+        self.end = end
+    }
+
+    /// At most this many clips are offered per speaker.
+    public static let limit = 3
+    /// A clip is cut to this many seconds.
+    public static let maximumSeconds = 12.0
+    /// Stretches shorter than this are used only when the speaker has nothing longer.
+    public static let preferredMinimumSeconds = 2.5
+    /// Turns of one speaker with a pause up to this long between them are one stretch.
+    public static let joinPauseSeconds = 1.0
+
+    /// The speaker's longest uninterrupted stretches of speech, in the order they occur.
+    public static func pick(speaker: Int, turns: [SpeakerTurn], track: TrackRole) -> [SpeakerClip] {
+        var stretches: [SpeakerClip] = []
+        var previousSpeaker: Int?
+        for turn in turns.sorted(by: { $0.start < $1.start }) where turn.end > turn.start {
+            defer { previousSpeaker = turn.speaker }
+            guard turn.speaker == speaker else { continue }
+            if previousSpeaker == speaker, let last = stretches.last, turn.start - last.end <= joinPauseSeconds {
+                stretches[stretches.count - 1].end = turn.end
+            } else {
+                stretches.append(SpeakerClip(track: track, start: turn.start, end: turn.end))
+            }
+        }
+        let long = stretches.filter { $0.duration >= preferredMinimumSeconds }
+        return (long.isEmpty ? stretches : long)
+            .sorted { $0.duration > $1.duration }
+            .prefix(limit)
+            .map { SpeakerClip(track: track, start: $0.start, end: min($0.end, $0.start + maximumSeconds)) }
+            .sorted { $0.start < $1.start }
+    }
+}
+
 /// One diarized speaker of a session, as the speaker list shows it.
 public struct SessionSpeaker: Sendable, Equatable {
     /// Zero-based index; `observer speakers name` takes it one-based ("Puhuja N" = index N-1).
@@ -16,10 +64,13 @@ public struct SessionSpeaker: Sendable, Equatable {
     /// The best voice-print similarity, matched or not.
     public var bestScore: DiarizationRecord.Score?
     public var enrolledPrintID: UUID?
+    /// Stretches of the recording to listen to, at most ``SpeakerClip/limit``.
+    public var clips: [SpeakerClip]
 
     public init(
         index: Int, label: String, labelSource: DiarizationRecord.LabelSource, speechSeconds: Double, segmentCount: Int,
-        sampleQuote: String?, match: DiarizationRecord.Score?, bestScore: DiarizationRecord.Score?, enrolledPrintID: UUID?
+        sampleQuote: String?, match: DiarizationRecord.Score?, bestScore: DiarizationRecord.Score?, enrolledPrintID: UUID?,
+        clips: [SpeakerClip] = []
     ) {
         self.index = index
         self.label = label
@@ -30,6 +81,7 @@ public struct SessionSpeaker: Sendable, Equatable {
         self.match = match
         self.bestScore = bestScore
         self.enrolledPrintID = enrolledPrintID
+        self.clips = clips
     }
 }
 
@@ -238,6 +290,7 @@ public struct SpeakerNaming: Sendable {
         return SessionSpeaker(
             index: speaker.index, label: speaker.label, labelSource: speaker.labelSource,
             speechSeconds: speaker.speechSeconds, segmentCount: segments.count, sampleQuote: quote,
-            match: speaker.match, bestScore: speaker.scores.first, enrolledPrintID: speaker.enrolledPrintID)
+            match: speaker.match, bestScore: speaker.scores.first, enrolledPrintID: speaker.enrolledPrintID,
+            clips: SpeakerClip.pick(speaker: speaker.index, turns: record.turns, track: record.track))
     }
 }

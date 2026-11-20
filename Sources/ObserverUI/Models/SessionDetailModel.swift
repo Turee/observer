@@ -51,6 +51,16 @@ public final class SessionDetailModel {
     /// Names being typed, by speaker index.
     public var nameDrafts: [Int: String] = [:]
     public private(set) var namingIndex: Int?
+    /// The speaker sample that is playing: speaker index and position in ``SessionSpeaker/clips``.
+    public struct PlayingClip: Equatable, Sendable {
+        public var speaker: Int
+        public var clip: Int
+        public init(speaker: Int, clip: Int) {
+            self.speaker = speaker
+            self.clip = clip
+        }
+    }
+    public private(set) var playing: PlayingClip?
     public private(set) var message: String?
     public private(set) var error: String?
 
@@ -132,11 +142,50 @@ public final class SessionDetailModel {
         }
     }
 
+    /// Plays sample `clip` of speaker `speaker`, or stops it when it is the one playing.
+    ///
+    /// Nothing is played while a recording runs: the system track records
+    /// everything the Mac plays, so the sample would end up in the meeting.
+    public func toggleClip(speaker index: Int, clip position: Int) {
+        let target = PlayingClip(speaker: index, clip: position)
+        if playing == target {
+            stopClip()
+            return
+        }
+        guard let speaker = speakers.first(where: { $0.index == index }), speaker.clips.indices.contains(position) else {
+            return
+        }
+        guard !app.recording.isBusy else {
+            error = "Stop the recording before playing a sample: it would be recorded as meeting audio."
+            return
+        }
+        let clip = speaker.clips[position]
+        let file = meta?.track(clip.track)?.file ?? clip.track.fileName
+        do {
+            try app.services.clipPlayer.play(url: directory.appending(path: file), start: clip.start, end: clip.end) {
+                [weak self] in
+                if self?.playing == target { self?.playing = nil }
+            }
+            playing = target
+            error = nil
+        } catch {
+            playing = nil
+            self.error = "The sample could not be played: \(ProcessingQueue.describe(error))"
+        }
+    }
+
+    /// Stops the sample that is playing, if any.
+    public func stopClip() {
+        app.services.clipPlayer.stop()
+        playing = nil
+    }
+
     /// Names speaker `index` with the drafted name, then queues the gbrain update.
     public func nameSpeaker(_ index: Int) async {
         guard namingIndex == nil, let raw = nameDrafts[index] else { return }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
+        stopClip()
         namingIndex = index
         error = nil
         message = nil

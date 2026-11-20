@@ -153,14 +153,20 @@ enum SampleData {
         SessionSpeaker(
             index: 0, label: "Aino Virtanen", labelSource: .voicePrint, speechSeconds: 611, segmentCount: 48,
             sampleQuote: "Arvioisin noin viikon. Ehdotan, että siirretään julkaisu joulukuun puoliväliin.",
-            match: .init(printID: UUID(), name: "Aino Virtanen", similarity: 0.86), bestScore: nil, enrolledPrintID: nil),
+            match: .init(printID: UUID(), name: "Aino Virtanen", similarity: 0.86), bestScore: nil, enrolledPrintID: nil,
+            clips: [
+                SpeakerClip(track: .system, start: 64, end: 76), SpeakerClip(track: .system, start: 512, end: 521),
+                SpeakerClip(track: .system, start: 1310, end: 1322),
+            ]),
         SessionSpeaker(
             index: 1, label: "Puhuja 2", labelSource: .generic, speechSeconds: 402, segmentCount: 31,
             sampleQuote: "Pyydän pankilta uuden aikataulun ympäristön palautukselle ja ilmoitan heti, kun kuulen jotain.",
-            match: nil, bestScore: .init(printID: UUID(), name: "Mikko Korhonen", similarity: 0.61), enrolledPrintID: nil),
+            match: nil, bestScore: .init(printID: UUID(), name: "Mikko Korhonen", similarity: 0.61), enrolledPrintID: nil,
+            clips: [SpeakerClip(track: .system, start: 140, end: 152), SpeakerClip(track: .system, start: 905, end: 913)]),
         SessionSpeaker(
             index: 2, label: "Puhuja 3", labelSource: .generic, speechSeconds: 14, segmentCount: 2,
-            sampleQuote: "Kuuluuko minut nyt?", match: nil, bestScore: nil, enrolledPrintID: nil),
+            sampleQuote: "Kuuluuko minut nyt?", match: nil, bestScore: nil, enrolledPrintID: nil,
+            clips: [SpeakerClip(track: .system, start: 30, end: 33)]),
     ]
 
     /// A connection check result for the snapshot's profiles (nothing is contacted).

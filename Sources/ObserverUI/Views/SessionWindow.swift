@@ -37,6 +37,7 @@ public struct SessionWindow: View {
         .frame(minWidth: 560, minHeight: 480)
         .background(Color(nsColor: .textBackgroundColor))
         .onAppear { model.load() }
+        .onDisappear { model.stopClip() }
         .onChange(of: app.sessions) { model.load() }
     }
 
@@ -154,7 +155,7 @@ struct SpeakersTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Naming a speaker saves their voice print in this profile, so later meetings recognise them, and updates the transcript, the summary and the gbrain page.")
+            Text("Play a sample to hear who a speaker is. Naming a speaker saves their voice print in this profile, so later meetings recognise them, and updates the transcript, the summary and the gbrain page.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -193,6 +194,24 @@ struct SpeakerCard: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+            }
+            if !speaker.clips.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(Array(speaker.clips.enumerated()), id: \.offset) { position, clip in
+                        let isPlaying = model.playing == .init(speaker: speaker.index, clip: position)
+                        Button {
+                            model.toggleClip(speaker: speaker.index, clip: position)
+                        } label: {
+                            Label(
+                                "Sample \(position + 1) · \(Formatting.duration(clip.duration))",
+                                systemImage: isPlaying ? "stop.fill" : "play.fill")
+                        }
+                        .help(
+                            isPlaying
+                                ? "Stop" : "Play \(Formatting.duration(clip.duration)) of this voice, from \(Formatting.clock(clip.start)) in the recording")
+                    }
+                }
+                .controlSize(.small)
             }
             HStack(spacing: 8) {
                 TextField(speaker.labelSource == .user ? "Rename" : "Name this speaker", text: draft)

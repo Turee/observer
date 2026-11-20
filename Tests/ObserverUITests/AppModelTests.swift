@@ -199,6 +199,50 @@ import Testing
         #expect(harness.processor.calls.map(\.session) == [meta.id])
     }
 
+    /// The user names speakers by ear: each speaker card plays stretches of the recording.
+    @Test func playsAndStopsSpeakerSamples() async throws {
+        let harness = Harness(paths: try makeHome())
+        let app = harness.app()
+        let store = SessionStore(paths: harness.paths)
+        let meta = try store.create(profile: app.config.activeProfileID, kind: .meeting)
+        let detail = SessionDetailModel(app: app, profile: meta.profileID, session: meta.id, tab: .speakers)
+        detail.load()
+        #expect(detail.speakers.first?.clips.count == 2)
+
+        detail.toggleClip(speaker: 0, clip: 1)
+        #expect(harness.clipPlayer.played == [.init(file: "system.wav", start: 20, end: 32)])
+        #expect(detail.playing == .init(speaker: 0, clip: 1))
+        // Another sample replaces the one playing.
+        detail.toggleClip(speaker: 0, clip: 0)
+        #expect(harness.clipPlayer.played.last == .init(file: "system.wav", start: 3, end: 9))
+        #expect(detail.playing == .init(speaker: 0, clip: 0))
+        // The same button stops it.
+        detail.toggleClip(speaker: 0, clip: 0)
+        #expect(detail.playing == nil)
+        #expect(harness.clipPlayer.played.count == 2)
+        // A sample that plays to its end clears the state.
+        detail.toggleClip(speaker: 0, clip: 0)
+        harness.clipPlayer.finish()
+        #expect(detail.playing == nil)
+        // Unknown samples are ignored; a player failure is reported.
+        detail.toggleClip(speaker: 0, clip: 7)
+        detail.toggleClip(speaker: 4, clip: 0)
+        #expect(harness.clipPlayer.played.count == 3)
+        harness.clipPlayer.failing = true
+        detail.toggleClip(speaker: 0, clip: 0)
+        #expect(detail.playing == nil)
+        #expect(detail.error?.contains("could not be played") == true)
+
+        // While a recording runs nothing is played: it would be recorded as meeting audio.
+        harness.clipPlayer.failing = false
+        await app.recording.start()
+        #expect(app.recording.isBusy)
+        detail.toggleClip(speaker: 0, clip: 0)
+        #expect(harness.clipPlayer.played.count == 3)
+        #expect(detail.playing == nil)
+        #expect(detail.error?.contains("Stop the recording") == true)
+    }
+
     @Test func textSessionsShowTheirSourceAndNoSpeakers() throws {
         let harness = Harness(paths: try makeHome())
         let app = harness.app()

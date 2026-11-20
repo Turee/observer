@@ -74,3 +74,30 @@ import Testing
         #expect(abs(VoicePrintMath.cosineSimilarity([2, 0], [-3, 0]) + 1) < 1e-9)
     }
 }
+
+@Suite struct SpeakerClipTests {
+    @Test func picksTheLongestStretchesInOrder() {
+        let turns = [
+            SpeakerTurn(start: 0, end: 4, speaker: 0),
+            SpeakerTurn(start: 4.5, end: 9, speaker: 0),  // joins the first: a 0.5 s pause
+            SpeakerTurn(start: 10, end: 11, speaker: 1),
+            SpeakerTurn(start: 12, end: 40, speaker: 0),  // cut to 12 s
+            SpeakerTurn(start: 50, end: 51, speaker: 0),  // too short while longer ones exist
+            SpeakerTurn(start: 60, end: 63, speaker: 0),
+            SpeakerTurn(start: 63.5, end: 64, speaker: 1),
+            SpeakerTurn(start: 64.2, end: 70, speaker: 0),  // another speaker in between: not joined
+            SpeakerTurn(start: 80, end: 83.5, speaker: 0),
+        ]
+        let clips = SpeakerClip.pick(speaker: 0, turns: turns, track: .system)
+        #expect(
+            clips == [
+                SpeakerClip(track: .system, start: 0, end: 9), SpeakerClip(track: .system, start: 12, end: 24),
+                SpeakerClip(track: .system, start: 64.2, end: 70),
+            ])
+        // A speaker with only short turns still gets a sample.
+        #expect(SpeakerClip.pick(speaker: 1, turns: turns, track: .system) == [
+            SpeakerClip(track: .system, start: 10, end: 11), SpeakerClip(track: .system, start: 63.5, end: 64),
+        ])
+        #expect(SpeakerClip.pick(speaker: 5, turns: turns, track: .system).isEmpty)
+    }
+}

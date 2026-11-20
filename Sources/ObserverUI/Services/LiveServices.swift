@@ -5,6 +5,7 @@ import ObserverCore
 import ObserverDiarization
 import ServiceManagement
 import Synchronization
+import AVFAudio
 import UserNotifications
 
 extension AppServices {
@@ -13,6 +14,7 @@ extension AppServices {
         AppServices(
             recorder: LiveRecorder(paths: paths), microphone: LiveMicrophone(),
             processor: LiveSessionProcessor(paths: paths), speakerNaming: LiveSpeakerNaming(paths: paths),
+            clipPlayer: LiveClipPlayer(),
             clipboard: LiveClipboard(), system: LiveSystemActions(), activity: LiveActivity(),
             loginItem: LiveLoginItem(), notifications: LiveNotifications(), health: .live)
     }
@@ -130,6 +132,41 @@ struct LiveSpeakerNaming: SpeakerNamingService {
         -> SpeakerNamingResult
     {
         try await SpeakerNaming(paths: paths, config: config).name(profile: profile, session: session, index: index, as: name)
+    }
+}
+
+/// Plays clips with AVAudioPlayer on the default output device.
+@MainActor
+final class LiveClipPlayer: ClipPlayerService {
+    private var player: AVAudioPlayer?
+    private var timer: Task<Void, Never>?
+    private var onFinish: (@MainActor () -> Void)?
+
+    func play(url: URL, start: Double, end: Double, onFinish: @escaping @MainActor () -> Void) throws {
+        stop()
+        let player = try AVAudioPlayer(contentsOf: url)
+        let from = max(0, min(start, player.duration))
+        let length = max(0, min(end, player.duration) - from)
+        guard length > 0 else { throw ObserverError.invalidValue("the recording has no audio at that position") }
+        player.currentTime = from
+        guard player.play() else { throw ObserverError.invalidValue("the audio could not be played") }
+        self.player = player
+        self.onFinish = onFinish
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(length))
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+        player?.stop()
+        player = nil
+        let finished = onFinish
+        onFinish = nil
+        finished?()
     }
 }
 

@@ -133,7 +133,8 @@ final class FakeSpeakerNaming: SpeakerNamingService {
         [
             SessionSpeaker(
                 index: 0, label: "Puhuja 1", labelSource: .generic, speechSeconds: 40, segmentCount: 3,
-                sampleQuote: "Hei kaikki", match: nil, bestScore: nil, enrolledPrintID: nil)
+                sampleQuote: "Hei kaikki", match: nil, bestScore: nil, enrolledPrintID: nil,
+                clips: [SpeakerClip(track: .system, start: 3, end: 9), SpeakerClip(track: .system, start: 20, end: 32)])
         ]
     }
 
@@ -149,6 +150,36 @@ final class FakeSpeakerNaming: SpeakerNamingService {
             voicePrint: .skipped("fake"),
             relabelledSegments: 3, updatedFiles: [], ingestionPending: true)
     }
+}
+
+@MainActor
+final class FakeClipPlayer: ClipPlayerService {
+    struct Played: Equatable {
+        var file: String
+        var start: Double
+        var end: Double
+    }
+    var played: [Played] = []
+    var stops = 0
+    var failing = false
+    private var onFinish: (@MainActor () -> Void)?
+
+    func play(url: URL, start: Double, end: Double, onFinish: @escaping @MainActor () -> Void) throws {
+        stop()
+        if failing { throw ObserverError.invalidValue("no audio device") }
+        played.append(Played(file: url.lastPathComponent, start: start, end: end))
+        self.onFinish = onFinish
+    }
+
+    func stop() {
+        stops += 1
+        let finished = onFinish
+        onFinish = nil
+        finished?()
+    }
+
+    /// The clip reached its end.
+    func finish() { stop() }
 }
 
 @MainActor
@@ -235,6 +266,7 @@ struct Harness {
     let microphone: FakeMicrophone
     let processor: FakeProcessor
     let naming: FakeSpeakerNaming
+    let clipPlayer: FakeClipPlayer
     let clipboard: FakeClipboard
     let system: FakeSystem
     let activity: FakeActivity
@@ -248,6 +280,7 @@ struct Harness {
         self.microphone = microphone
         processor = FakeProcessor(paths: paths)
         naming = FakeSpeakerNaming()
+        clipPlayer = FakeClipPlayer()
         clipboard = FakeClipboard()
         system = FakeSystem()
         activity = FakeActivity()
@@ -255,7 +288,7 @@ struct Harness {
         notifications = FakeNotifications()
         services = AppServices(
             recorder: recorder, microphone: microphone, processor: processor, speakerNaming: naming,
-            clipboard: clipboard, system: system, activity: activity, loginItem: loginItem,
+            clipPlayer: clipPlayer, clipboard: clipboard, system: system, activity: activity, loginItem: loginItem,
             notifications: notifications,
             health: HealthChecker(
                 transport: transport, gbrainConnection: Harness.fakeConnection, diarizationModels: { _, _ in (true, "/models") },

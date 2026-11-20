@@ -66,6 +66,16 @@ public protocol SpeakerNamingService: Sendable {
         -> SpeakerNamingResult
 }
 
+/// Plays a stretch of an audio file (a speaker's sample) on the default output.
+@MainActor
+public protocol ClipPlayerService: AnyObject {
+    /// Plays `url` from `start` to `end` seconds, after stopping whatever was
+    /// playing. `onFinish` is called once, when the clip ends or is stopped.
+    func play(url: URL, start: Double, end: Double, onFinish: @escaping @MainActor () -> Void) throws
+    /// Stops the clip that is playing, if any.
+    func stop()
+}
+
 /// What the clipboard holds, without necessarily reading its contents.
 public enum ClipboardContents: Sendable, Equatable {
     case empty
@@ -131,6 +141,7 @@ public struct AppServices {
     public var microphone: any MicrophoneAccess
     public var processor: any SessionProcessing
     public var speakerNaming: any SpeakerNamingService
+    public var clipPlayer: any ClipPlayerService
     public var clipboard: any ClipboardService
     public var system: any SystemActions
     public var activity: any ActivityService
@@ -141,7 +152,8 @@ public struct AppServices {
 
     public init(
         recorder: any RecorderService, microphone: any MicrophoneAccess, processor: any SessionProcessing,
-        speakerNaming: any SpeakerNamingService, clipboard: any ClipboardService, system: any SystemActions,
+        speakerNaming: any SpeakerNamingService, clipPlayer: any ClipPlayerService,
+        clipboard: any ClipboardService, system: any SystemActions,
         activity: any ActivityService, loginItem: any LoginItemService, notifications: any NotificationService,
         health: HealthChecker, now: @escaping @MainActor () -> Date = { Date() }
     ) {
@@ -149,6 +161,7 @@ public struct AppServices {
         self.microphone = microphone
         self.processor = processor
         self.speakerNaming = speakerNaming
+        self.clipPlayer = clipPlayer
         self.clipboard = clipboard
         self.system = system
         self.activity = activity

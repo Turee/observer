@@ -42,6 +42,10 @@ struct Speakers: AsyncParsableCommand {
                 }
                 print(line)
                 if let quote = speaker.sampleQuote { print("    \"\(quote)\"") }
+                if !speaker.clips.isEmpty {
+                    let clips = speaker.clips.map { String(format: "%@ (%.0f s)", Transcript.clock($0.start), $0.duration) }
+                    print("    samples in \(speaker.clips[0].track.fileName): \(clips.joined(separator: ", "))")
+                }
             }
         }
     }
