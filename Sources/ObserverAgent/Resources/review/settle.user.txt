@@ -1,0 +1,5 @@
+Suspect terms:
+
+{{SUSPECTS}}
+
+Questions you may still ask: {{QUESTIONS_LEFT}}. Settle each suspect.

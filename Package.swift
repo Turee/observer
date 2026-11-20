@@ -38,10 +38,13 @@ let package = Package(
             dependencies: ["ObserverCore", .product(name: "FluidAudio", package: "FluidAudio")]
         ),
         // The chat agent: the configured chat model as a FoundationModels language
-        // model (a system framework, so no package dependency), and the agent's tools.
+        // model (a system framework, so no package dependency), the transcript
+        // reviewer and the review chat. Their prompts are in Resources/review;
+        // scripts/build-app.sh puts the resource bundle in Observer.app/Contents/Resources.
         .target(
             name: "ObserverAgent",
-            dependencies: ["ObserverCore"]
+            dependencies: ["ObserverCore"],
+            resources: [.copy("Resources/review")]
         ),
         .executableTarget(
             name: "observer",

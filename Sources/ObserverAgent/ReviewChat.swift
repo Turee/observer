@@ -1,0 +1,425 @@
+import Foundation
+import FoundationModels
+import ObserverCore
+import Synchronization
+
+/// One message of a session's review chat.
+public struct ReviewChatMessage: Codable, Sendable, Equatable, Identifiable {
+    public enum Role: String, Codable, Sendable {
+        /// The reviewer (the first message) or the chat agent.
+        case assistant
+        case user
+    }
+
+    public var id: String
+    public var role: Role
+    public var text: String
+    /// What the agent changed while writing this message ("Corrected …",
+    /// "Answered q1: …", "Released the meeting …"), to show under it.
+    public var actions: [String]
+    public var at: Date
+
+    public init(id: String = UUID().uuidString, role: Role, text: String, actions: [String] = [], at: Date) {
+        self.id = id
+        self.role = role
+        self.text = text
+        self.actions = actions
+        self.at = at
+    }
+}
+
+/// A session's review chat as the UI shows it.
+public struct ReviewChatThread: Sendable, Equatable {
+    public var sessionID: SessionID
+    /// Oldest first. The first message is the reviewer's (``SessionReview/message``).
+    public var messages: [ReviewChatMessage]
+    /// The review as it is now (questions, corrections, deadline).
+    public var review: SessionReview
+
+    public init(sessionID: SessionID, messages: [ReviewChatMessage], review: SessionReview) {
+        self.sessionID = sessionID
+        self.messages = messages
+        self.review = review
+    }
+}
+
+/// What a chat turn reports while it runs.
+public enum ReviewChatEvent: Sendable, Equatable {
+    /// The reply so far (the whole text, not a delta). Replace what is shown.
+    case text(String)
+    /// The agent changed something (a correction, an answer, a release).
+    case action(String)
+    /// The turn is over and saved; always the last event of a turn that did not fail.
+    case finished(ReviewChatTurn)
+}
+
+/// The result of one chat turn.
+public struct ReviewChatTurn: Sendable, Equatable {
+    /// The user's message as saved.
+    public var message: ReviewChatMessage
+    /// The agent's reply as saved, with its actions.
+    public var reply: ReviewChatMessage
+    /// The review after the turn.
+    public var review: SessionReview
+    /// True when a change set a pipeline stage back to pending: the review
+    /// stopped waiting, or the gbrain page must be sent again. The caller must
+    /// then queue the session (``Pipeline/process(profile:session:from:onEvent:)``,
+    /// in the app the processing queue); the chat does not run the pipeline.
+    public var needsProcessing: Bool
+
+    public init(message: ReviewChatMessage, reply: ReviewChatMessage, review: SessionReview, needsProcessing: Bool) {
+        self.message = message
+        self.reply = reply
+        self.review = review
+        self.needsProcessing = needsProcessing
+    }
+}
+
+/// The review chat of a meeting, as the UI and the CLI use it. ``ReviewChat``
+/// is the live implementation; the UI can fake it.
+///
+/// What a caller must do:
+/// - Show ``thread(profile:session:)``. A session that has no `review.json`
+///   yet has no chat (the call throws ``ObserverError/notFound(_:)``).
+/// - Send a message with ``send(_:profile:session:)`` and read its events:
+///   show `.text` as the reply so far (it replaces the previous text), show
+///   `.action` lines as they come, and take `.finished` as the end of the turn.
+///   If the stream fails, nothing of the turn was saved to the thread, but a
+///   correction or answer made before the failure stays in `review.json`;
+///   reload the thread.
+/// - After `.finished`, refresh the session (its ``SessionMeta/review`` digest
+///   changed) and, when ``ReviewChatTurn/needsProcessing`` is true, queue the
+///   session for processing.
+/// - One turn at a time per session; turns are serialised inside the chat.
+public protocol ReviewChatting: Sendable {
+    /// The thread so far; seeded with the reviewer's message when nobody has written yet.
+    func thread(profile: ProfileID, session: SessionID) async throws -> ReviewChatThread
+
+    /// Runs one turn: the user's `text`, the agent's tools, the streamed reply.
+    func send(_ text: String, profile: ProfileID, session: SessionID) -> AsyncThrowingStream<ReviewChatEvent, any Error>
+}
+
+/// `review-chat.json` in the session directory (``ReviewFiles/chatFileName``):
+/// the messages to show and the model's transcript, so a conversation goes on
+/// with its context.
+struct ReviewChatFile: Codable {
+    static let currentVersion = 1
+
+    var version = Self.currentVersion
+    var sessionID: SessionID
+    /// The review this chat belongs to; a new review starts a new chat.
+    var reviewedAt: Date
+    var messages: [ReviewChatMessage]
+    /// The conversation as the model saw it (tool calls and outputs included);
+    /// nil before the first turn, or when it could not be read (then it is
+    /// rebuilt from ``messages``).
+    var model: FoundationModels.Transcript?
+
+    init(sessionID: SessionID, reviewedAt: Date, messages: [ReviewChatMessage], model: FoundationModels.Transcript? = nil) {
+        self.sessionID = sessionID
+        self.reviewedAt = reviewedAt
+        self.messages = messages
+        self.model = model
+    }
+
+    enum CodingKeys: String, CodingKey { case version, sessionID, reviewedAt, messages, model }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        sessionID = try container.decode(SessionID.self, forKey: .sessionID)
+        reviewedAt = try container.decode(Date.self, forKey: .reviewedAt)
+        messages = try container.decode([ReviewChatMessage].self, forKey: .messages)
+        // A transcript an older or newer framework wrote may not decode; the messages are enough to go on.
+        model = try? container.decodeIfPresent(FoundationModels.Transcript.self, forKey: .model)
+    }
+
+    static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        return encoder
+    }()
+
+    static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        return decoder
+    }()
+
+    static func load(from directory: URL) throws -> ReviewChatFile? {
+        let url = directory.appending(path: ReviewFiles.chatFileName)
+        guard let data = FileManager.default.contents(atPath: url.path) else { return nil }
+        return try decoder.decode(ReviewChatFile.self, from: data)
+    }
+
+    func write(to directory: URL) throws {
+        try writeAtomically(try Self.encoder.encode(self), to: directory.appending(path: ReviewFiles.chatFileName))
+    }
+}
+
+/// The live review chat: the configured chat model in a ``LanguageModelSession``
+/// with tools that work through ``ReviewActions`` (each change under the
+/// pipeline lock) and read-only gbrain search.
+///
+/// The agent's tools: correct a term (user-confirmed, added to the glossary
+/// unless the user says otherwise), answer or dismiss a question, send the
+/// meeting as it is, find a term in the transcript, look in the glossary,
+/// search gbrain (at most ``searchesPerTurn`` per turn). It cannot write to
+/// gbrain; the pipeline sends the page when the session is processed.
+///
+/// Each turn's prompt starts with the review's current state (open questions
+/// with their ids, corrections, whether the meeting waits), so the model works
+/// from what `review.json` says rather than from memory.
+public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
+    public let paths: ObserverPaths
+    public let config: ObserverConfig
+    public let model: Model
+    public var searchesPerTurn = 5
+    private let prompts: @Sendable () throws -> ReviewPrompts
+    private let search: @Sendable (Profile) throws -> any BrainSearching
+    private let now: @Sendable () -> Date
+    private let gate = TurnGate()
+
+    /// - Parameters:
+    ///   - search: the profile's knowledge base (``GbrainServerClient`` live);
+    ///     throwing means the chat has no search.
+    ///   - now: the clock for messages and the review's changes.
+    public init(
+        paths: ObserverPaths, config: ObserverConfig, model: Model,
+        prompts: @escaping @Sendable () throws -> ReviewPrompts = { try ReviewPrompts.load() },
+        search: @escaping @Sendable (Profile) throws -> any BrainSearching = { try GbrainServerClient(profile: $0) },
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.paths = paths
+        self.config = config
+        self.model = model
+        self.prompts = prompts
+        self.search = search
+        self.now = now
+    }
+
+    private var actions: ReviewActions { ReviewActions(paths: paths, config: config, now: now) }
+
+    public func thread(profile: ProfileID, session: SessionID) async throws -> ReviewChatThread {
+        let (meta, review) = try reviewed(profile: profile, session: session)
+        let file = try chatFile(for: meta, review: review)
+        return ReviewChatThread(sessionID: meta.id, messages: file.messages, review: review)
+    }
+
+    public nonisolated func send(_ text: String, profile: ProfileID, session: SessionID)
+        -> AsyncThrowingStream<ReviewChatEvent, any Error>
+    {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let turn = try await self.turn(text, profile: profile, session: session) { continuation.yield($0) }
+                    continuation.yield(.finished(turn))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Runs one turn and saves it (see ``ReviewChatting``).
+    func turn(
+        _ text: String, profile profileID: ProfileID, session sessionID: SessionID,
+        onEvent: @escaping @Sendable (ReviewChatEvent) -> Void
+    ) async throws -> ReviewChatTurn {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw ObserverError.invalidValue("the message is empty") }
+        await gate.enter()
+        do {
+            let result = try await runTurn(text, profile: profileID, session: sessionID, onEvent: onEvent)
+            await gate.leave()
+            return result
+        } catch {
+            await gate.leave()
+            throw error
+        }
+    }
+
+    private func runTurn(
+        _ text: String, profile profileID: ProfileID, session sessionID: SessionID,
+        onEvent: @escaping @Sendable (ReviewChatEvent) -> Void
+    ) async throws -> ReviewChatTurn {
+        guard let profile = config.profile(profileID) else { throw ObserverError.notFound("no profile \(profileID)") }
+        let prompts = try prompts()
+        let (meta, review) = try reviewed(profile: profileID, session: sessionID)
+        var file = try chatFile(for: meta, review: review)
+        let directory = SessionStore(paths: paths).directory(for: meta)
+        let message = ReviewChatMessage(role: .user, text: text, at: now())
+
+        let log = ChatTurnLog()
+        let target = ChatTarget(
+            actions: actions, profile: profileID, session: sessionID, log: log,
+            report: { onEvent(.action($0)) })
+        let tools = chatTools(target: target, profile: profile, directory: directory)
+        let instructions = prompts.text(
+            .chatSystem, ["USER": config.userDisplayName.isEmpty ? "the user" : config.userDisplayName])
+        let session = LanguageModelSession(
+            model: model, tools: tools, transcript: Self.transcript(file, instructions: instructions, tools: tools))
+
+        var reply = ""
+        let stream = session.streamResponse(
+            to: Self.prompt(text, review: review, config: config, now: now()), options: GenerationOptions(temperature: 0.2))
+        for try await snapshot in stream {
+            reply = snapshot.content
+            onEvent(.text(reply))
+        }
+        let actions = log.actions
+        if reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            reply = actions.isEmpty ? "(no answer)" : actions.joined(separator: "\n")
+        }
+        let answer = ReviewChatMessage(role: .assistant, text: reply, actions: actions, at: now())
+        file.messages += [message, answer]
+        file.model = session.transcript
+        try file.write(to: directory)
+        let current = try self.actions.review(profile: profileID, session: sessionID) ?? log.review ?? review
+        return ReviewChatTurn(message: message, reply: answer, review: current, needsProcessing: log.needsProcessing)
+    }
+
+    // MARK: Internals
+
+    /// The session and its review; throws when the session is not a reviewed meeting.
+    private func reviewed(profile: ProfileID, session: SessionID) throws -> (SessionMeta, SessionReview) {
+        let meta = try SessionStore(paths: paths).load(profile: profile, id: session)
+        guard meta.kind == .meeting else { throw ObserverError.invalidValue("session \(session) is not a meeting: no review chat") }
+        guard let review = try actions.review(profile: profile, session: session) else {
+            throw ObserverError.notFound("session \(session) has not been reviewed yet: no review chat")
+        }
+        return (meta, review)
+    }
+
+    /// The saved chat of this review, or a new one seeded with the reviewer's message.
+    private func chatFile(for meta: SessionMeta, review: SessionReview) throws -> ReviewChatFile {
+        let directory = SessionStore(paths: paths).directory(for: meta)
+        if let file = try ReviewChatFile.load(from: directory), file.sessionID == meta.id,
+            abs(file.reviewedAt.timeIntervalSince(review.reviewedAt)) < 0.5
+        {
+            return file
+        }
+        let first = ReviewChatMessage(role: .assistant, text: review.message, at: review.reviewedAt)
+        return ReviewChatFile(sessionID: meta.id, reviewedAt: review.reviewedAt, messages: [first])
+    }
+
+    private func chatTools(target: ChatTarget, profile: Profile, directory: URL) -> [any Tool] {
+        let paths = paths
+        let profileID = profile.id
+        var tools: [any Tool] = [
+            ChatCorrectTool(target: target),
+            AnswerQuestionTool(target: target),
+            DismissQuestionTool(target: target),
+            SendAsItIsTool(target: target),
+            FindInTranscriptTool(transcript: { try ObserverCore.Transcript.load(from: directory) }),
+            LookupGlossaryTool(glossary: { try TermGlossary(paths: paths, profile: profileID).entries() }),
+        ]
+        if let searcher = try? search(profile) {
+            let budget = SearchBudget(limit: searchesPerTurn)
+            tools.append(
+                SearchKnowledgeBaseTool(
+                    search: { query in
+                        try budget.spend()
+                        return try await searcher.search(query, limit: 5)
+                    }, evidence: nil))
+        }
+        return tools
+    }
+
+    /// The model's transcript for this turn: the saved one (or one rebuilt from
+    /// the messages), with today's instructions and tools.
+    static func transcript(_ file: ReviewChatFile, instructions: String, tools: [any Tool]) -> FoundationModels.Transcript {
+        let head = FoundationModels.Transcript.Entry.instructions(
+            .init(
+                segments: [.text(.init(content: instructions))],
+                toolDefinitions: tools.map { FoundationModels.Transcript.ToolDefinition(tool: $0) }))
+        var entries: [FoundationModels.Transcript.Entry]
+        if let saved = file.model {
+            entries = Array(saved)
+            if case .instructions = entries.first { entries.removeFirst() }
+        } else {
+            entries = file.messages.map { message in
+                switch message.role {
+                case .user: .prompt(.init(segments: [.text(.init(content: message.text))]))
+                case .assistant: .response(.init(assetIDs: [], segments: [.text(.init(content: message.text))]))
+                }
+            }
+        }
+        return FoundationModels.Transcript(entries: [head] + entries)
+    }
+
+    /// The turn's prompt: the review's current state, then the user's words.
+    static func prompt(_ text: String, review: SessionReview, config: ObserverConfig, now: Date) -> String {
+        var lines = ["[Review state now, from the app]"]
+        let open = review.openQuestions
+        if open.isEmpty {
+            lines.append("Open questions: none.")
+        } else {
+            lines.append("Open questions:")
+            lines += open.map { "- \($0.id) about \"\($0.term)\": \($0.text) (said in: \($0.context))" }
+        }
+        let closed = review.questions.filter { !$0.isOpen }
+        if !closed.isEmpty {
+            lines.append("Settled questions: " + closed.map { question in
+                "\(question.id) \(question.state.rawValue)" + (question.answer.map { " \"\($0)\"" } ?? "")
+            }.joined(separator: "; "))
+        }
+        if review.corrections.isEmpty {
+            lines.append("Corrections: none.")
+        } else {
+            lines.append(
+                "Corrections: " + review.corrections.map {
+                    "\"\($0.wrong)\" → \"\($0.right)\" (\($0.source.rawValue), \($0.count) place(s))"
+                }.joined(separator: "; "))
+        }
+        if review.isWaiting(at: now, waits: config.review.waitSeconds != nil) {
+            lines.append("The meeting waits for these answers before it is summarised and sent to gbrain.")
+        } else if review.release?.reason == .sentAsIs {
+            lines.append("The user chose to send the meeting as it is; answers still update the page.")
+        } else if !open.isEmpty {
+            lines.append("The meeting no longer waits; answers still update its page.")
+        }
+        lines.append("")
+        lines.append("[The user writes]")
+        lines.append(text)
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// A per-turn search budget.
+final class SearchBudget: Sendable {
+    private let used = Mutex(0)
+    let limit: Int
+
+    init(limit: Int) { self.limit = limit }
+
+    func spend() throws {
+        try used.withLock { used in
+            guard used < limit else {
+                throw ReviewWorkspace.Refusal("no more searches in this turn (limit \(limit))")
+            }
+            used += 1
+        }
+    }
+}
+
+/// Lets one chat turn run at a time (an actor alone would interleave turns at their awaits).
+actor TurnGate {
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func enter() async {
+        guard busy else {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func leave() {
+        if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
+    }
+}

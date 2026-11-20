@@ -1,0 +1,218 @@
+import Foundation
+import FoundationModels
+import ObserverCore
+import Testing
+
+@testable import ObserverAgent
+
+@Suite(.serialized) struct ReviewChatTests {
+    let root: TemporaryRoot
+    let config: ObserverConfig
+    let meta: SessionMeta
+    let brain = RecordingBrain(pages: [
+        BrainSearchHit(slug: "products/billforge", title: "Billforge", snippet: "The billing service.")
+    ])
+    static let start = Date(timeIntervalSince1970: 1_795_000_000)
+    static let now = start.addingTimeInterval(3600)
+
+    init() throws {
+        root = try TemporaryRoot()
+        var config = ObserverConfig.defaults(paths: root.paths)
+        config.userDisplayName = "Ture"
+        config.llm = LLMConfig(baseURL: "http://gateway.test/v1", model: "test-model", apiKeyFile: try root.keyFile())
+        self.config = config
+        let store = SessionStore(paths: root.paths)
+        var meta = try store.create(profile: config.activeProfileID, kind: .meeting, startedAt: Self.start)
+        let directory = store.directory(for: meta)
+        try makeTranscript(
+            [("Ture", "Billforge kaatui."), ("Muut", "Joo pilfoorge oli alhaalla ja pilfoorgen kanta jumissa.")],
+            session: meta.id
+        ).write(to: directory)
+        let review = SessionReview(
+            sessionID: meta.id, model: "test-model", reviewedAt: Self.start.addingTimeInterval(600),
+            message: "I reviewed the transcript.\n- q1: Is \"pilfoorge\" the Billforge service?",
+            questions: [
+                ReviewQuestion(
+                    id: "q1", term: "pilfoorge", context: "[00:00:10] Muut: Joo pilfoorge oli alhaalla",
+                    text: "Is \"pilfoorge\" the Billforge service?", askedAt: Self.start.addingTimeInterval(600))
+            ], deadline: Self.start.addingTimeInterval(8 * 3600))
+        try review.write(to: directory)
+        meta.mark(.recorded, .done)
+        meta.mark(.transcribed, .done)
+        meta.mark(.reviewed, .blocked, error: "waiting for 1 answer(s)")
+        meta.review = review.summary
+        try store.update(meta)
+        self.meta = meta
+    }
+
+    func chat(_ transport: ScriptedTransport) throws -> ReviewChat<GatewayLanguageModel> {
+        let prompts = try bundledPrompts()
+        let brain = brain
+        return ReviewChat(
+            paths: root.paths, config: config, model: GatewayLanguageModel(config: config.llm, transport: transport),
+            prompts: { prompts }, search: { _ in brain }, now: { Self.now })
+    }
+
+    func run(_ chat: ReviewChat<GatewayLanguageModel>, _ text: String) async throws -> [ReviewChatEvent] {
+        var events: [ReviewChatEvent] = []
+        for try await event in chat.send(text, profile: meta.profileID, session: meta.id) { events.append(event) }
+        return events
+    }
+
+    var directory: URL { SessionStore(paths: root.paths).directory(for: meta) }
+
+    @Test func aTurnCorrectsOnTheUsersWordAndIsSaved() async throws {
+        let transport = ScriptedTransport([
+            Script.calls([
+                ("correct_term", ["wrong": "pilfoorge", "right": "Billforge", "questionID": "q1", "remember": true])
+            ]),
+            Script.text("Corrected it to Billforge in the transcript."),
+        ])
+        let chat = try chat(transport)
+        let seeded = try await chat.thread(profile: meta.profileID, session: meta.id)
+        #expect(seeded.messages.map(\.role) == [.assistant])
+        #expect(seeded.messages.first?.text.hasPrefix("I reviewed the transcript.") == true)
+
+        let events = try await run(chat, "Yes, it is Billforge.")
+
+        // The first request: instructions, the reviewer's message, then the state and the user's words.
+        let first = try transport.messages(0)
+        #expect(first.map { $0["role"] as? String } == ["system", "assistant", "user"])
+        let prompt = try #require(first.last?["content"] as? String)
+        #expect(prompt.contains("- q1 about \"pilfoorge\": Is \"pilfoorge\" the Billforge service?"))
+        #expect(prompt.contains("The meeting waits for these answers"))
+        #expect(prompt.hasSuffix("[The user writes]\nYes, it is Billforge."))
+        #expect(try transport.toolNames(0) == [
+            "correct_term", "answer_question", "dismiss_question", "send_as_it_is", "find_in_transcript",
+            "lookup_glossary", "search_knowledge_base",
+        ])
+
+        let action = "Corrected \"pilfoorge\" to \"Billforge\": 2 place(s) in the transcript; added to the glossary"
+        #expect(events.contains(.action(action)))
+        #expect(events.contains(.text("Corrected it to Billforge in the transcript.")))
+        guard case .finished(let turn) = events.last else {
+            Issue.record("the last event is not .finished")
+            return
+        }
+        #expect(turn.reply.text == "Corrected it to Billforge in the transcript.")
+        #expect(turn.reply.actions == [action])
+        #expect(turn.message.text == "Yes, it is Billforge.")
+        #expect(turn.review.openQuestions.isEmpty)
+        #expect(turn.review.corrections.first?.questionID == "q1")
+        // The review stopped waiting: the caller must queue the session.
+        #expect(turn.needsProcessing)
+        let stored = try SessionStore(paths: root.paths).load(profile: meta.profileID, id: meta.id)
+        #expect(stored.status.reviewed.state == .pending)
+        #expect(try ObserverCore.Transcript.load(from: directory).segments[1].text
+            == "Joo Billforge oli alhaalla ja Billforgen kanta jumissa.")
+        #expect(try TermGlossary(paths: root.paths, profile: meta.profileID).lookup("pilfoorge")?.right == "Billforge")
+
+        // The thread is saved with the model's transcript.
+        let saved = try #require(try ReviewChatFile.load(from: directory))
+        #expect(saved.messages.map(\.role) == [.assistant, .user, .assistant])
+        #expect(saved.model != nil)
+        #expect(brain.writes == 0)
+    }
+
+    @Test func aLaterTurnGoesOnWithTheSavedContext() async throws {
+        let first = ScriptedTransport([
+            Script.calls([("answer_question", ["questionID": "q1", "answer": "it was right as heard"])]),
+            Script.text("Noted."),
+        ])
+        _ = try await run(try chat(first), "pilfoorge is right, it is our test tool")
+
+        // A new chat object, as after a restart.
+        let second = ScriptedTransport([Script.text("You're welcome.")])
+        let chat = try chat(second)
+        let before = try await chat.thread(profile: meta.profileID, session: meta.id)
+        #expect(before.messages.map(\.text) == [
+            before.messages[0].text, "pilfoorge is right, it is our test tool", "Noted.",
+        ])
+        #expect(before.review.question("q1")?.state == .answered)
+
+        let events = try await run(chat, "Thanks")
+        let messages = try second.messages(0)
+        #expect(messages.map { $0["role"] as? String } == [
+            "system", "assistant", "user", "assistant", "tool", "assistant", "user",
+        ])
+        #expect((messages[4]["content"] as? String)?.hasPrefix("Answered q1") == true)
+        guard case .finished(let turn) = events.last else {
+            Issue.record("the last event is not .finished")
+            return
+        }
+        // Answering without a correction left nothing to process.
+        #expect(!turn.needsProcessing)
+        let after = try await chat.thread(profile: meta.profileID, session: meta.id)
+        #expect(after.messages.count == 5)
+    }
+
+    @Test func sendingAsItIsReleasesTheMeeting() async throws {
+        let transport = ScriptedTransport([
+            Script.calls([("send_as_it_is", ["confirmed": true])]), Script.text("Sent on as it is."),
+        ])
+        let events = try await run(try chat(transport), "just send it")
+        guard case .finished(let turn) = events.last else {
+            Issue.record("the last event is not .finished")
+            return
+        }
+        #expect(turn.review.release?.reason == .sentAsIs)
+        #expect(turn.review.openQuestions.count == 1)
+        #expect(turn.needsProcessing)
+    }
+
+    @Test func aFailedTurnSavesNothing() async throws {
+        let transport = ScriptedTransport([.init(status: 500, lines: ["down"])])
+        let chat = try chat(transport)
+        await #expect(throws: ModelClientError.self) { _ = try await run(chat, "hello") }
+        #expect(try ReviewChatFile.load(from: directory) == nil)
+        let thread = try await chat.thread(profile: meta.profileID, session: meta.id)
+        #expect(thread.messages.count == 1)
+    }
+
+    @Test func aNewReviewStartsANewChat() async throws {
+        let transport = ScriptedTransport([Script.text("Hello.")])
+        let chat = try chat(transport)
+        _ = try await run(chat, "hi")
+        #expect(try await chat.thread(profile: meta.profileID, session: meta.id).messages.count == 3)
+
+        var review = try #require(try SessionReview.load(from: directory))
+        review.reviewedAt = Self.now
+        review.message = "A second review."
+        try review.write(to: directory)
+        let thread = try await chat.thread(profile: meta.profileID, session: meta.id)
+        #expect(thread.messages.map(\.text) == ["A second review."])
+
+        // Starting the review over removes the chat with the review.
+        try ReviewFiles.startOver(in: directory)
+        #expect(!FileManager.default.fileExists(atPath: directory.appending(path: ReviewFiles.chatFileName).path))
+    }
+
+    @Test func aSessionWithoutAReviewHasNoChat() async throws {
+        let store = SessionStore(paths: root.paths)
+        let other = try store.create(profile: config.activeProfileID, kind: .meeting, startedAt: Self.start)
+        let chat = try chat(ScriptedTransport([]))
+        await #expect(throws: ObserverError.self) { _ = try await chat.thread(profile: other.profileID, session: other.id) }
+        await #expect(throws: ObserverError.self) { _ = try await run(chat, "   ") }
+    }
+
+    @Test func noReviewOrChatToolCanWriteToGbrain() async throws {
+        // Every tool either reads (transcript, glossary, gbrain search) or
+        // changes this session through ReviewWorkspace or ReviewActions. The
+        // search tool holds only a search closure; nothing holds a BrainIngesting.
+        let writeFree: Set<String> = [
+            "correct_term", "ask_user", "answer_question", "dismiss_question", "send_as_it_is",
+            "find_in_transcript", "lookup_glossary", "search_knowledge_base",
+        ]
+        let transport = ScriptedTransport([
+            Script.calls([("search_knowledge_base", ["query": "Billforge"]), ("find_in_transcript", ["term": "pilfoorge"])]),
+            Script.text("Billforge is in gbrain."),
+        ])
+        _ = try await run(try chat(transport), "what is pilfoorge?")
+        #expect(try transport.toolNames(0).isSubset(of: writeFree))
+        #expect(brain.queries == ["Billforge"])
+        #expect(brain.writes == 0)
+        let outputs = try transport.toolOutputs(1)
+        #expect(outputs.contains { $0.contains("Billforge (products/billforge)") })
+        #expect(outputs.contains { $0.hasPrefix("\"pilfoorge\" occurs 2 time(s)") })
+    }
+}
