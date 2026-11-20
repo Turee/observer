@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 import ObserverCore
+import Synchronization
 import Testing
 
 @testable import ObserverAgent
@@ -99,6 +100,35 @@ import Testing
         #expect(message.contains("- q1: Is \"pilfoorge\" the Billforge service?"))
         #expect(message.contains("send it as it is"))
         #expect(brain.writes == 0)
+    }
+
+    /// Seen on a real meeting: the model called a tool again and again, and the review never ended.
+    @Test func aModelThatKeepsCallingToolsIsStopped() async throws {
+        let looping = Array(repeating: Script.calls([("find_in_transcript", ["term": "pilfoorge"])]), count: 80)
+        let transport = ScriptedTransport(
+            [Script.json(["terms": [["heard": "pilfoorge", "likely": "", "kind": "product"]]])] + looping)
+        let workspace = ReviewWorkspace(transcript: transcript, limits: .init(maxQuestions: 5), search: nil)
+        var reviewer = try reviewer(transport)
+        reviewer.toolCallsPerSuspect = 3
+        let progress = EventLines()
+        let report = try await reviewer.run(try request(workspace), in: workspace) { progress.add($0) }
+
+        // One suspect: 3 + 6 calls are allowed, the next one ends the batch; the review still finishes.
+        #expect(transport.requests.count == 1 + 10)
+        #expect(progress.lines.contains { $0.hasPrefix("stopped settling terms 1-1") })
+        #expect(report.suspects.map(\.heard) == ["pilfoorge"])
+        #expect(workspace.corrections.isEmpty)
+        #expect(report.outcome.message.contains("1 term(s)"))
+    }
+
+    @Test func aTurnThatRunsOutOfTimeIsStopped() throws {
+        let clock = Mutex(Date(timeIntervalSince1970: 0))
+        let limit = ToolLimit(maxCalls: 100, seconds: 60, now: { clock.withLock { $0 } })
+        try limit.spend()
+        #expect(!limit.exceeded)
+        clock.withLock { $0 = Date(timeIntervalSince1970: 61) }
+        #expect(throws: ToolLimit.Exceeded.self) { try limit.spend() }
+        #expect(limit.exceeded)
     }
 
     @Test func toolsRefuseCorrectionsWithoutEvidence() async throws {
@@ -253,4 +283,11 @@ import Testing
         #expect(prompts.text(.settleSystem, ["MAX_QUESTIONS": "5"]).contains("At most 5 questions"))
         #expect(!prompts.text(.settleSystem, ["MAX_QUESTIONS": "5"]).contains("{{"))
     }
+}
+
+/// Collects progress lines from a review.
+final class EventLines: Sendable {
+    private let stored = Mutex<[String]>([])
+    var lines: [String] { stored.withLock { $0 } }
+    func add(_ line: String) { stored.withLock { $0.append(line) } }
 }

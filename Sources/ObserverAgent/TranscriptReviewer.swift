@@ -82,6 +82,9 @@ public struct TranscriptReviewer<Model: LanguageModel>: TranscriptReviewing {
     /// Searches left for the model in the settling sessions; the rest of the
     /// workspace's budget is spent on looking up the suspects first.
     public var searchReserve = 4
+    /// Tool calls a settling session may make per suspect, and its longest run in seconds.
+    public var toolCallsPerSuspect = 6
+    public var batchSeconds: TimeInterval = 180
 
     public init(model: Model, modelName: String, prompts: @escaping @Sendable () throws -> ReviewPrompts = { try ReviewPrompts.load() }) {
         self.model = model
@@ -312,14 +315,22 @@ public struct TranscriptReviewer<Model: LanguageModel>: TranscriptReviewing {
                 blocks.append(block)
             }
             let questionsLeft = max(0, workspace.limits.maxQuestions - workspace.questions.count)
+            // A model that keeps calling tools would never return: stop the batch
+            // and keep what the tools recorded.
+            let limit = ToolLimit(maxCalls: batch.count * toolCallsPerSuspect + 6, seconds: batchSeconds)
             let session = LanguageModelSession(
-                model: model, tools: tools,
+                model: model, tools: limit.bound(tools),
                 instructions: prompts.text(.settleSystem, ["MAX_QUESTIONS": String(workspace.limits.maxQuestions)]))
-            _ = try await session.respond(
-                to: prompts.text(
-                    .settleUser,
-                    ["SUSPECTS": blocks.joined(separator: "\n\n"), "QUESTIONS_LEFT": String(questionsLeft)]),
-                options: GenerationOptions(temperature: 0))
+            do {
+                _ = try await session.respond(
+                    to: prompts.text(
+                        .settleUser,
+                        ["SUSPECTS": blocks.joined(separator: "\n\n"), "QUESTIONS_LEFT": String(questionsLeft)]),
+                    options: GenerationOptions(temperature: 0, maximumResponseTokens: 2_048))
+            } catch {
+                guard limit.exceeded else { throw error }
+                progress("stopped settling terms \(start + 1)-\(start + batch.count): the model did not finish; going on")
+            }
             start += batchSize
         }
         return lookup.known

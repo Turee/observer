@@ -114,6 +114,32 @@ import Testing
         #expect(brain.writes == 0)
     }
 
+    @Test func aTurnThatKeepsCallingToolsIsStoppedAndKeepsWhatItDid() async throws {
+        let looping = Array(repeating: Script.calls([("find_in_transcript", ["term": "pilfoorge"])]), count: 60)
+        let transport = ScriptedTransport(
+            [Script.calls([("correct_term", ["wrong": "pilfoorge", "right": "Billforge", "questionID": "q1", "remember": true])])]
+                + looping)
+        let chat = try chat(transport)
+        await chat.allow(toolCalls: 4)
+        let events = try await run(chat, "Yes, it is Billforge.")
+
+        // The correction and three lookups ran; the fifth call ended the turn.
+        #expect(transport.requests.count == 5)
+        guard case .finished(let turn) = events.last else {
+            Issue.record("the last event is not .finished")
+            return
+        }
+        #expect(turn.reply.text.hasPrefix("I stopped before finishing"))
+        #expect(turn.reply.actions.count == 1)
+        #expect(turn.needsProcessing)
+        #expect(try ObserverCore.Transcript.load(from: directory).segments[1].text
+            == "Joo Billforge oli alhaalla ja Billforgen kanta jumissa.")
+        // The thread is saved, without the model's half-finished turn.
+        let saved = try #require(try ReviewChatFile.load(from: directory))
+        #expect(saved.messages.map(\.role) == [.assistant, .user, .assistant])
+        #expect(saved.model == nil)
+    }
+
     @Test func aLaterTurnGoesOnWithTheSavedContext() async throws {
         let first = ScriptedTransport([
             Script.calls([("answer_question", ["questionID": "q1", "answer": "it was right as heard"])]),
@@ -275,4 +301,8 @@ import Testing
 
 extension ReviewChat {
     func setCorrectionsPerTurn(_ limit: Int) { correctionsPerTurn = limit }
+}
+
+extension ReviewChat {
+    func allow(toolCalls: Int) { toolCallsPerTurn = toolCalls }
 }

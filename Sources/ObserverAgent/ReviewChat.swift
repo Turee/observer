@@ -181,6 +181,9 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
     public var searchesPerTurn = 5
     /// Corrections the agent may make in one turn.
     public var correctionsPerTurn = 5
+    /// Tool calls of every kind in one turn, and the turn's longest run in seconds.
+    public var toolCallsPerTurn = 30
+    public var turnSeconds: TimeInterval = 240
     private let prompts: @Sendable () throws -> ReviewPrompts
     private let search: @Sendable (Profile) throws -> any BrainSearching
     private let now: @Sendable () -> Date
@@ -268,14 +271,24 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
         let tools = chatTools(target: target, profile: profile, directory: directory)
         let instructions = prompts.text(
             .chatSystem, ["USER": config.userDisplayName.isEmpty ? "the user" : config.userDisplayName])
+        // A model that keeps calling tools would never answer: the turn stops and keeps what was done.
+        let limit = ToolLimit(maxCalls: toolCallsPerTurn, seconds: turnSeconds)
+        let bounded = limit.bound(tools)
         let session = LanguageModelSession(
-            model: model, tools: tools, transcript: Self.transcript(file, instructions: instructions, tools: tools))
+            model: model, tools: bounded, transcript: Self.transcript(file, instructions: instructions, tools: bounded))
 
         var reply = ""
         let stream = session.streamResponse(
-            to: Self.prompt(text, review: review, config: config, now: now()), options: GenerationOptions(temperature: 0.2))
-        for try await snapshot in stream {
-            reply = snapshot.content
+            to: Self.prompt(text, review: review, config: config, now: now()),
+            options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 4_096))
+        do {
+            for try await snapshot in stream {
+                reply = snapshot.content
+                onEvent(.text(reply))
+            }
+        } catch {
+            guard limit.exceeded else { throw error }
+            reply = "I stopped before finishing: this took too many steps. What I changed is listed below; please ask again for the rest."
             onEvent(.text(reply))
         }
         let actions = log.actions
@@ -284,7 +297,8 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
         }
         let answer = ReviewChatMessage(role: .assistant, text: reply, actions: actions, at: now())
         file.messages += [message, answer]
-        file.model = session.transcript
+        // A turn cut short leaves tool calls without results: rebuild the model's view from the messages next time.
+        file.model = limit.exceeded ? nil : session.transcript
         try file.write(to: directory)
         let current = try self.actions.review(profile: profileID, session: sessionID) ?? log.review ?? review
         return ReviewChatTurn(message: message, reply: answer, review: current, needsProcessing: log.needsProcessing)
