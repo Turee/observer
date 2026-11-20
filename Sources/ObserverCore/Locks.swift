@@ -47,3 +47,23 @@ final class FileLock: Sendable {
         close(descriptor)
     }
 }
+
+/// Exclusive access to one session's review chat (`review-chat.json`), across
+/// chat objects and processes (the app and `observer chat`): a turn reads the
+/// thread, waits for the model and writes it back, so two turns must not overlap.
+public enum ReviewChatLock {
+    /// Runs `body` holding `<root>/locks/review-chat-<session>.lock`.
+    public static func exclusively<T: Sendable>(
+        paths: ObserverPaths, session: SessionID, _ body: @Sendable () async throws -> T
+    ) async throws -> T {
+        let lock = try await FileLock.acquire(at: paths.root.appending(path: "locks/review-chat-\(session).lock"))
+        do {
+            let result = try await body()
+            lock.release()
+            return result
+        } catch {
+            lock.release()
+            throw error
+        }
+    }
+}

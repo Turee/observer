@@ -14,9 +14,12 @@ final class ScriptedTransport: ChatStreamTransport {
     }
 
     private let state: Mutex<(replies: [Reply], requests: [URLRequest])>
+    /// How long each reply takes to start.
+    let delay: Duration
 
-    init(_ replies: [Reply]) {
+    init(_ replies: [Reply], delay: Duration = .zero) {
         state = Mutex((replies, []))
+        self.delay = delay
     }
 
     var requests: [URLRequest] { state.withLock { $0.requests } }
@@ -32,6 +35,7 @@ final class ScriptedTransport: ChatStreamTransport {
             state.requests.append(request)
             return state.replies.isEmpty ? Reply(status: 500, lines: ["no reply scripted"]) : state.replies.removeFirst()
         }
+        if delay > .zero { try await Task.sleep(for: delay) }
         let url = try #require(request.url)
         let response = try #require(HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: nil, headerFields: nil))
         return (

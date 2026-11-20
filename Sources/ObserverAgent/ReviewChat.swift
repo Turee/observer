@@ -90,7 +90,8 @@ public struct ReviewChatTurn: Sendable, Equatable {
 /// - After `.finished`, refresh the session (its ``SessionMeta/review`` digest
 ///   changed) and, when ``ReviewChatTurn/needsProcessing`` is true, queue the
 ///   session for processing.
-/// - One turn at a time per session; turns are serialised inside the chat.
+/// - One turn at a time per session; turns are serialised inside the chat,
+///   also across chat objects and processes (``ReviewChatLock``).
 public protocol ReviewChatting: Sendable {
     /// The thread so far; seeded with the reviewer's message when nobody has written yet.
     func thread(profile: ProfileID, session: SessionID) async throws -> ReviewChatThread
@@ -237,7 +238,10 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
         guard !text.isEmpty else { throw ObserverError.invalidValue("the message is empty") }
         await gate.enter()
         do {
-            let result = try await runTurn(text, profile: profileID, session: sessionID, onEvent: onEvent)
+            // The gate orders this object's turns; the file lock those of other chat objects and processes.
+            let result = try await ReviewChatLock.exclusively(paths: paths, session: sessionID) {
+                try await self.runTurn(text, profile: profileID, session: sessionID, onEvent: onEvent)
+            }
             await gate.leave()
             return result
         } catch {

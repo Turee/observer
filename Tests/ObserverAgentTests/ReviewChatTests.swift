@@ -237,6 +237,20 @@ import Testing
         #expect(try TermGlossary(paths: root.paths, profile: meta.profileID).entries().isEmpty)
     }
 
+    @Test func overlappingTurnsOfTwoChatObjectsAreBothKept() async throws {
+        // Two chat objects (a new config in the app, or `observer chat` beside it) on one session.
+        let slow = try chat(ScriptedTransport([Script.text("First.")], delay: .milliseconds(300)))
+        let fast = try chat(ScriptedTransport([Script.text("Second.")]))
+        let (profile, session) = (meta.profileID, meta.id)
+        let first = Task { for try await _ in slow.send("one", profile: profile, session: session) {} }
+        try await Task.sleep(for: .milliseconds(100))
+        _ = try await run(fast, "two")
+        try await first.value
+        let saved = try #require(try ReviewChatFile.load(from: directory))
+        #expect(Set(saved.messages.map(\.text)).isSuperset(of: ["one", "First.", "two", "Second."]))
+        #expect(saved.messages.count == 5)
+    }
+
     @Test func noReviewOrChatToolCanWriteToGbrain() async throws {
         // Every tool either reads (transcript, glossary, gbrain search) or
         // changes this session through ReviewWorkspace or ReviewActions. The
