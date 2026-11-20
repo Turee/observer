@@ -145,10 +145,94 @@ status() {
   return $rc
 }
 
+# --- launchd service -------------------------------------------------------
+# `start` leaves the two processes as children of whatever shell ran it, and
+# they die with that shell's session. Installed as a user LaunchAgent the
+# server belongs to launchd instead: it survives terminal and agent sessions,
+# restarts if either process exits, and starts at login.
+LABEL="dev.ture.observer.stt"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
+
+service_loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
+
+# Runs both processes in the foreground and returns when either one exits, so
+# launchd (KeepAlive) restarts the pair together.
+foreground() {
+  need whisper-server "brew install whisper.cpp"
+  need whisper-vad-speech-segments "brew install whisper.cpp"
+  need ffmpeg "brew install ffmpeg"
+  need uv "brew install uv"
+  mkdir -p "$MODELS" "$DIR/tmp" "$DIR/public"
+  fetch "$MODEL_URL" "$MODEL_FILE" "$MODEL_SHA256"
+  fetch "$VAD_URL" "$VAD_FILE" "$VAD_SHA256"
+  cd "$DIR"
+  whisper-server --host "$HOST" --port "$BPORT" \
+    --model "$MODEL_FILE" --language fi --beam-size "$BEAM" --no-timestamps \
+    --threads 8 --public "$DIR/public" >>"$DIR/whisper-server.log" 2>&1 &
+  local backend=$!
+  echo "$backend" >"$DIR/whisper-server.pid"
+  uv run --script "$ADAPTER" --host "$HOST" --port "$PORT" \
+    --backend "http://$HOST:$BPORT/inference" --vad-model "$VAD_FILE" --tmp-dir "$DIR/tmp" \
+    >>"$DIR/adapter.log" 2>&1 &
+  local adapter=$!
+  echo "$adapter" >"$DIR/adapter.pid"
+  halt() {
+    pkill -TERM -P "$adapter" 2>/dev/null || true   # uv's child python
+    kill "$backend" "$adapter" 2>/dev/null || true
+    rm -f "$DIR/whisper-server.pid" "$DIR/adapter.pid"
+  }
+  trap 'halt; exit 0' TERM INT
+  while kill -0 "$backend" 2>/dev/null && kill -0 "$adapter" 2>/dev/null; do sleep 2; done
+  echo "$(date '+%Y-%m-%d %H:%M:%S') a server process exited; stopping the pair so launchd restarts it"
+  halt
+  exit 1
+}
+
+install_service() {
+  stop >/dev/null 2>&1 || true
+  mkdir -p "$(dirname "$PLIST")" "$DIR"
+  cat >"$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>$LABEL</string>
+	<key>ProgramArguments</key>
+	<array><string>/bin/bash</string><string>$REPO/scripts/dev-stt-server.sh</string><string>foreground</string></array>
+	<key>EnvironmentVariables</key>
+	<dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><true/>
+	<key>ThrottleInterval</key><integer>5</integer>
+	<key>ProcessType</key><string>Interactive</string>
+	<key>StandardOutPath</key><string>$DIR/service.log</string>
+	<key>StandardErrorPath</key><string>$DIR/service.log</string>
+</dict>
+</plist>
+EOF
+  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+  launchctl bootstrap "$DOMAIN" "$PLIST"
+  for _ in $(seq 1 240); do
+    curl -sf -m 2 "http://$HOST:$PORT/health" >/dev/null 2>&1 && { echo "service $LABEL installed and healthy"; return 0; }
+    sleep 0.5
+  done
+  echo "service installed but not healthy yet; see $DIR/service.log" >&2; return 1
+}
+
+uninstall_service() {
+  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+  rm -f "$PLIST" "$DIR/whisper-server.pid" "$DIR/adapter.pid"
+  echo "service $LABEL removed"
+}
+
 case "${1:-}" in
-  start) start ;;
-  stop) stop ;;
-  restart) stop; start ;;
-  status) status ;;
-  *) echo "usage: $0 start|stop|restart|status" >&2; exit 2 ;;
+  start) if [ -f "$PLIST" ]; then service_loaded || launchctl bootstrap "$DOMAIN" "$PLIST"; echo "running as launchd service $LABEL"; else start; fi ;;
+  stop) if service_loaded; then launchctl bootout "$DOMAIN/$LABEL"; echo "stopped service $LABEL (it starts again at login or with 'start')"; else stop; fi ;;
+  restart) "$0" stop; "$0" start ;;
+  status) if [ -f "$PLIST" ]; then echo "service:        $LABEL $(service_loaded && echo loaded || echo 'not loaded')"; fi; status ;;
+  foreground) foreground ;;
+  install-service) install_service ;;
+  uninstall-service) uninstall_service ;;
+  *) echo "usage: $0 start|stop|restart|status|install-service|uninstall-service" >&2; exit 2 ;;
 esac

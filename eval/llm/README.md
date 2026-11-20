@@ -1,4 +1,9 @@
-# Observer: local LLM summarisation (Finnish)
+# Observer: local LLM summarisation (Finnish in, English out)
+
+The prompts ask for English notes from Finnish input. The keyword lists in
+`samples/*.expected.json` were written when the notes were Finnish, so the
+`expected_hit` score now under-counts (names, numbers and dates still match);
+read the output rather than relying on that score until the lists are translated.
 
 Plain-file prompt templates, JSON schema, samples and a re-run script for `qwen3.8-flash-next` behind an OpenAI-compatible gateway.
 

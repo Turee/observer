@@ -60,7 +60,7 @@ import Testing
         for line in [
             "connector: observer", "observer_id: \"20261118-090000-meeting-ab12cd\"", "audio_tracks: [mic, system]",
             "language: fi", "## Summary\nSovittiin julkaisusta.", "## Decisions\n- Julkaistaan tiistaina.",
-            "- [ ] Ture: Testata versio. (määräaika: maanantaina, 2026-11-23)",
+            "- [ ] Ture: Testata versio. (due: maanantaina, 2026-11-23)",
             "**Attendees:** [[people/aino-virtanen|Aino Virtanen]]",
             "## Transcript\n**Ture** (00:00:05): Aloitetaan.\n**Aino Virtanen** (00:00:12): Selvä.\n**Muut** (00:00:15): Joo.\n",
         ] {
@@ -123,6 +123,17 @@ import Testing
         ).sanitized()
         #expect(fromModel.decisions.map(\.decision) == ["Ei julkaista ennen testejä."])
         #expect(fromModel.actionItems.isEmpty)
+        // The notes are written in English now; the English ways of saying "none" are dropped too.
+        let english = Notes(
+            title: "X", summary: "Y.",
+            decisions: [
+                Notes.Decision(decision: "No decisions were made."), Notes.Decision(decision: "None"),
+                Notes.Decision(decision: "No release before the tests pass."),
+            ],
+            actionItems: [Notes.ActionItem(task: "No action items."), Notes.ActionItem(task: "N/A")]
+        ).sanitized()
+        #expect(english.decisions.map(\.decision) == ["No release before the tests pass."])
+        #expect(english.actionItems.isEmpty)
     }
 
     @Test func yamlEscaping() {

@@ -139,7 +139,7 @@ import Testing
         let notes = Notes(
             title: "Palaveri", summary: "Sovittiin.", actionItems: [Notes.ActionItem(task: "Testata.", owner: "Minä", dueText: "tiistaina", dueDate: "2026-11-24")])
         let markdown = NotesRenderer(userDisplayName: "Ture").summaryMarkdown(notes)
-        #expect(markdown.contains("- [ ] Ture: Testata. (määräaika: tiistaina, 2026-11-24)"))
+        #expect(markdown.contains("- [ ] Ture: Testata. (due: tiistaina, 2026-11-24)"))
         #expect(markdown.hasPrefix("# Palaveri\n"))
     }
 }

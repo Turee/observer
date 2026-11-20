@@ -108,18 +108,22 @@ public struct Notes: Codable, Sendable, Equatable {
         return copy
     }
 
-    /// A model's way of saying "none", such as "Ei kirjattuja päätöksiä.", which must not be stored as an item.
+    /// A model's way of saying "none", such as "No decisions were made." or the
+    /// Finnish "Ei kirjattuja päätöksiä.", which must not be stored as an item.
     static func isPlaceholder(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty || trimmed == "-"
             || trimmed.wholeMatch(
                 of: /(?i)(ei|no)\s+(kirjattuja\s+|tehtyjä\s+|erityisiä\s+|uusia\s+|recorded\s+)?(päätöksiä|tehtäviä|toimenpiteitä|decisions|action items)\.?/
             ) != nil
+            || trimmed.wholeMatch(
+                of: /(?i)(none|n\/a|no\s+(explicit\s+|specific\s+|new\s+|clear\s+)?(decisions|action items|tasks)(\s+(were|was)\s+(made|recorded|identified|assigned|mentioned|agreed))?)\.?/
+            ) != nil
     }
 
     /// Notes for a recording in which no speech was recognised (no model call is made).
     public static func empty(title: String) -> Notes {
-        Notes(title: title.isEmpty ? "Tallenne ilman puhetta" : title, summary: "Tallenteesta ei tunnistettu puhetta.")
+        Notes(title: title.isEmpty ? "Recording without speech" : title, summary: "No speech was recognised in the recording.")
     }
 }
 
@@ -242,9 +246,9 @@ public struct NotesRenderer: Sendable {
         if let owner = item.owner { line += "\(displayName(owner)): " }
         line += item.task
         switch (item.dueText, item.dueDate) {
-        case let (text?, date?): line += " (määräaika: \(text), \(date))"
-        case let (text?, nil): line += " (määräaika: \(text))"
-        case let (nil, date?): line += " (määräaika \(date))"
+        case let (text?, date?): line += " (due: \(text), \(date))"
+        case let (text?, nil): line += " (due: \(text))"
+        case let (nil, date?): line += " (due \(date))"
         case (nil, nil): break
         }
         return line

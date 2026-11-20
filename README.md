@@ -277,7 +277,8 @@ the other finished.
    labelled with its speaker.
    `transcript.md` uses gbrain's anchor format, `**Name** (HH:MM:SS): text`.
 2. **summarized**: the LLM (`llm.*`, thinking off, strict JSON schema) writes
-   Finnish notes: summary, decisions, action items, open questions, people and
+   English notes from the Finnish transcript (names and terms kept as spoken):
+   summary, decisions, action items, open questions, people and
    topics, resolving relative dates against the meeting date. Empty sections
    are left out of `summary.md` and the page, and "none" placeholders from the
    model are dropped. Transcripts over

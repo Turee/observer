@@ -25,7 +25,7 @@ public struct TranscriptLine: Identifiable, Equatable, Sendable {
     public var isUser: Bool
 }
 
-/// A session window: the Finnish notes, the transcript and the meeting's speakers,
+/// A session window: the notes, the transcript and the meeting's speakers,
 /// with naming. Naming a speaker enrols the voice print in the session's profile,
 /// relabels the transcript and notes, and queues the session so its gbrain page is updated.
 @MainActor

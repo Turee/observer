@@ -3,8 +3,8 @@
   "additionalProperties": false,
   "required": ["title", "summary", "decisions", "action_items", "open_questions", "people", "projects"],
   "properties": {
-    "title": {"type": "string", "description": "Short Finnish title, max about 70 characters, no date."},
-    "summary": {"type": "string", "description": "Finnish summary, 3-8 sentences, plain text."},
+    "title": {"type": "string", "description": "Short English title, max about 70 characters, no date."},
+    "summary": {"type": "string", "description": "English summary, 3-8 sentences, plain text."},
     "decisions": {
       "type": "array",
       "items": {
