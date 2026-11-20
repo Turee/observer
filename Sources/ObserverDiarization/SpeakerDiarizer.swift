@@ -3,8 +3,8 @@ import Foundation
 import ObserverCore
 
 /// Tuning knobs for ``SpeakerDiarizer``. The defaults are pyannote
-/// community-1's except ``vbxFa``, ``minTurnSeconds`` and
-/// ``minSpeakerSeconds``, which were tuned on Finnish test meetings; output
+/// community-1's except ``vbxFa``, ``minTurnSeconds``, ``minSpeakerSeconds``
+/// and ``mergeSimilarity``, which were tuned on Finnish meetings; output
 /// is always single-speaker (non-overlapping).
 public struct DiarizationOptions: Sendable, Equatable {
     /// AHC cut distance between unit-normalised embeddings, in (0, 2].
@@ -24,7 +24,15 @@ public struct DiarizationOptions: Sendable, Equatable {
     public var vbxFb: Double = 0.8
     /// Speakers with less total speech than this are merged into the speaker
     /// whose embedding is most similar. Set to 0 to keep every cluster.
-    public var minSpeakerSeconds: Double = 5.0
+    /// 5 s left clusters of 8-9 s of noise as speakers of their own in a real
+    /// meeting; someone who says less than 15 s is attributed to another voice.
+    public var minSpeakerSeconds: Double = 15.0
+    /// Clusters whose embeddings have at least this cosine similarity are merged
+    /// into one speaker; nil keeps every cluster. ``vbxFa`` at 0.2 splits one
+    /// voice into several clusters on real meetings: in the meeting this was
+    /// set on (three remote speakers, found as six) the splits of one person
+    /// scored 0.81 to 0.91 and different people 0.75 or less.
+    public var mergeSimilarity: Double? = 0.8
     /// 10 s windows per segmentation model call, 1...32. Output is identical;
     /// peak memory grows by about 13 MB per window. FluidAudio defaults to 32;
     /// 8 cut the peak footprint of a 47 min recording from 1.1 GB to 0.7 GB
@@ -106,7 +114,8 @@ public struct SpeakerDiarizer: SpeakerDiarizing {
                 RawSegment(id: $0.speakerId, start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds))
             },
             embeddings: result.speakerDatabase ?? [:],
-            minSpeakerSeconds: options.minSpeakerSeconds
+            minSpeakerSeconds: options.minSpeakerSeconds,
+            mergeSimilarity: options.mergeSimilarity
         )
         output.processingSeconds = Date().timeIntervalSince(start)
         return output

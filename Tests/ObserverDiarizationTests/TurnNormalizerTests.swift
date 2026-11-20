@@ -62,4 +62,32 @@ import ObserverCore
         )
         #expect(output.speakers.count == 2)
     }
+
+    /// Real meeting on 2026-11-20: three remote speakers came out as six, because
+    /// one voice was split into clusters that were 0.81 to 0.91 similar.
+    @Test func mergesClustersOfTheSameVoice() {
+        let segments = [
+            RawSegment(id: "A1", start: 0, end: 30),
+            RawSegment(id: "B", start: 30, end: 50),
+            RawSegment(id: "A2", start: 50, end: 60),
+            RawSegment(id: "A3", start: 60, end: 62),
+        ]
+        // A1 and A2 are 0.95 similar, B is 0.6 or less from both; A3 is tiny and closest to A2.
+        let embeddings: [String: [Float]] = ["A1": [1, 0, 0], "A2": [0.95, 0.312, 0], "B": [0.6, 0, 0.8], "A3": [0.9, 0.436, 0]]
+        let merged = TurnNormalizer.normalize(
+            segments: segments, embeddings: embeddings, minSpeakerSeconds: 5, mergeSimilarity: 0.8)
+        #expect(merged.speakers.count == 2)
+        #expect(merged.turns.map(\.speaker) == [0, 1, 0, 0])
+        #expect(merged.speakers[0].speechSeconds == 42)
+        #expect(merged.speakers[1].speechSeconds == 20)
+        // The merged voice print is the mean weighted by speech: 30 s of A1 and 12 s of A2.
+        let first = merged.speakers[0].embedding
+        #expect(abs(first[0] - (30 * 1 + 12 * 0.95) / 42) < 1e-5)
+        #expect(abs(first[1] - 12 * 0.312 / 42) < 1e-5)
+        let kept = TurnNormalizer.normalize(segments: segments, embeddings: embeddings, minSpeakerSeconds: 5)
+        #expect(kept.speakers.count == 3)
+        let strict = TurnNormalizer.normalize(
+            segments: segments, embeddings: embeddings, minSpeakerSeconds: 5, mergeSimilarity: 0.99)
+        #expect(strict.speakers.count == 3)
+    }
 }

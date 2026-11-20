@@ -154,7 +154,9 @@ struct Speakers: AsyncParsableCommand {
         @Option(help: "VBx Fa value(s), comma-separated.") var fa: String = "0.2"
         @Option(help: "VBx Fb.") var fb: Double = 0.8
         @Option(help: "Speakers with less speech than this many seconds are merged into the closest one.")
-        var minSpeakerSeconds: Double = 5
+        var minSpeakerSeconds: Double = 15
+        @Option(help: "Speakers at least this similar are merged into one; 0 keeps them all.")
+        var mergeSimilarity: Double = 0.8
         @Option(help: "Exact speaker count.") var speakers: Int?
         @Option(help: "Lower bound on the speaker count.") var minSpeakers: Int?
         @Option(help: "Upper bound on the speaker count.") var maxSpeakers: Int?
@@ -178,6 +180,7 @@ struct Speakers: AsyncParsableCommand {
                     options.vbxFa = precision
                     options.vbxFb = fb
                     options.minSpeakerSeconds = minSpeakerSeconds
+                    options.mergeSimilarity = mergeSimilarity > 0 ? mergeSimilarity : nil
                     options.speakerCount = speakers
                     options.minSpeakers = minSpeakers
                     options.maxSpeakers = maxSpeakers
