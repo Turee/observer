@@ -65,6 +65,13 @@ let package = Package(
             name: "ObserverApp",
             dependencies: ["ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverUI", "ObserverAgent"]
         ),
+        // The review evaluation (eval/review/README.md): synthetic transcripts, a fake
+        // gbrain and the real chat model. Not part of the app or the CLI.
+        .executableTarget(
+            name: "review-eval",
+            dependencies: ["ObserverAgent", "ObserverCore"],
+            path: "eval/review/Sources"
+        ),
         .testTarget(
             name: "ObserverCoreTests",
             dependencies: ["ObserverCore"]

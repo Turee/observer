@@ -1,0 +1,1419 @@
+{
+  "cases" : [
+    {
+      "name" : "clean_10min",
+      "plants" : 0,
+      "runs" : [
+        {
+          "corrections" : [
+
+          ],
+          "message" : "I reviewed the transcript: no term looked misheard.",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+
+          ],
+          "plantsAsked" : 0,
+          "plantsCorrected" : 0,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+
+          ],
+          "questions" : 0,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 0,
+          "rightCorrections" : 0,
+          "run" : 1,
+          "seconds" : 1.1097469329833984,
+          "settleSeconds" : 0.0069779157638549805,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.1027690172195435,
+          "suspects" : 1,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+
+          ],
+          "message" : "I reviewed the transcript: no term looked misheard.",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+
+          ],
+          "plantsAsked" : 0,
+          "plantsCorrected" : 0,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+
+          ],
+          "questions" : 0,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 0,
+          "rightCorrections" : 0,
+          "run" : 2,
+          "seconds" : 1.038923978805542,
+          "settleSeconds" : 0.0077970027923583984,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.0311269760131836,
+          "suspects" : 1,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+
+          ],
+          "message" : "I reviewed the transcript: no term looked misheard.",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+
+          ],
+          "plantsAsked" : 0,
+          "plantsCorrected" : 0,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+
+          ],
+          "questions" : 0,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 0,
+          "rightCorrections" : 0,
+          "run" : 3,
+          "seconds" : 1.0477410554885864,
+          "settleSeconds" : 0.007697939872741699,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.0400431156158447,
+          "suspects" : 1,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+
+          ],
+          "message" : "I reviewed the transcript: no term looked misheard.",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+
+          ],
+          "plantsAsked" : 0,
+          "plantsCorrected" : 0,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+
+          ],
+          "questions" : 0,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 0,
+          "rightCorrections" : 0,
+          "run" : 4,
+          "seconds" : 0.9767090082168579,
+          "settleSeconds" : 0.006008028984069824,
+          "skippedParts" : 0,
+          "suspectSeconds" : 0.9707009792327881,
+          "suspects" : 1,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+
+          ],
+          "message" : "I reviewed the transcript: no term looked misheard.",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+
+          ],
+          "plantsAsked" : 0,
+          "plantsCorrected" : 0,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+
+          ],
+          "questions" : 0,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 0,
+          "rightCorrections" : 0,
+          "run" : 5,
+          "seconds" : 0.9670839309692383,
+          "settleSeconds" : 0.0075539350509643555,
+          "skippedParts" : 0,
+          "suspectSeconds" : 0.9595299959182739,
+          "suspects" : 1,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        }
+      ],
+      "words" : 846
+    },
+    {
+      "name" : "planted_10min",
+      "plants" : 6,
+      "runs" : [
+        {
+          "corrections" : [
+            "krafana → Grafana [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]",
+            "Rast → Rust [agent ×1]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n- \"Rast\" → \"Rust\" (1 place(s); well-known term)\n\nPlease check:\n- q1: The transcript says \"Pilfoorge oli alhaalla\" (a service was down during a migration). Is this a service named \"Forge\", or some other name (e.g. Billforge)?\n- q2: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\" — is this person's surname \"Niukkonen\", or something else?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: The transcript says \"Pilfoorge oli alhaalla\" (a service was down during a migration). Is this a service named \"Forge\", or some other name (e.g. Billforge)?",
+            "Niukvist: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\" — is this person's surname \"Niukkonen\", or something else?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 1,
+          "seconds" : 9.401993989944458,
+          "settleSeconds" : 7.518177032470703,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.8838169574737549,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "krafana → Grafana [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n\nPlease check:\n- q1: A service called \"Pilfoorge\" was said to be down for 20+ minutes during a migration. Is that \"Billforge\" (our billing service), or another service name?\n- q2: A colleague was addressed as \"Laura Niukvist\" and asked to review an instruction document. Is the surname \"Niukkonen\", or something else?\n- q3: Ture mentioned interest in a spring conference: \"Rast konferenssista\". Is that the Rust programming language conference, or a different event?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 3,
+          "plantsCorrected" : 3,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: A service called \"Pilfoorge\" was said to be down for 20+ minutes during a migration. Is that \"Billforge\" (our billing service), or another service name?",
+            "Niukvist: A colleague was addressed as \"Laura Niukvist\" and asked to review an instruction document. Is the surname \"Niukkonen\", or something else?",
+            "Rast: Ture mentioned interest in a spring conference: \"Rast konferenssista\". Is that the Rust programming language conference, or a different event?"
+          ],
+          "questions" : 3,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 3,
+          "rightCorrections" : 3,
+          "run" : 2,
+          "seconds" : 7.716787934303284,
+          "settleSeconds" : 5.688774943351746,
+          "skippedParts" : 0,
+          "suspectSeconds" : 2.028012990951538,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "Niukvist → Nyqvist [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "krafana → Grafana [gbrain ×1]",
+            "kuperneetes → Kubernetes [gbrain ×1]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"Niukvist\" → \"Nyqvist\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n\nPlease check:\n- q1: In \"Pilfoorge oli alhaalla\", is \"Pilfoorge\" a single service name (e.g. \"Pilforge\" / \"Skyforge\"), or did you mean the known billing service \"Billforge\"?\n- q2: In \"Rast konferenssista keväällä\", did you mean the Rust programming language conference, or a different event name?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: In \"Pilfoorge oli alhaalla\", is \"Pilfoorge\" a single service name (e.g. \"Pilforge\" / \"Skyforge\"), or did you mean the known billing service \"Billforge\"?",
+            "Rast: In \"Rast konferenssista keväällä\", did you mean the Rust programming language conference, or a different event name?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 3,
+          "seconds" : 8.406462907791138,
+          "settleSeconds" : 6.511337995529175,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.895124912261963,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "krafana → Grafana [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n\nPlease check:\n- q1: A service called \"Pilfoorge\" was reportedly down for 20+ minutes during an ingestion job. Is the right name \"Forge\", or something else (e.g. a specific internal service name)?\n- q2: A colleague is addressed as \"hyvä Laura Niukvist\" and asked to review an instruction doc. Is the surname \"Niukkonen\", or another spelling?\n- q3: Ture mentions interest in \"Rast konferenssista keväällä\" (a spring conference). Is this the Rust programming language conference, or a different event name?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 3,
+          "plantsCorrected" : 3,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: A service called \"Pilfoorge\" was reportedly down for 20+ minutes during an ingestion job. Is the right name \"Forge\", or something else (e.g. a specific internal service name)?",
+            "Niukvist: A colleague is addressed as \"hyvä Laura Niukvist\" and asked to review an instruction doc. Is the surname \"Niukkonen\", or another spelling?",
+            "Rast: Ture mentions interest in \"Rast konferenssista keväällä\" (a spring conference). Is this the Rust programming language conference, or a different event name?"
+          ],
+          "questions" : 3,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 3,
+          "rightCorrections" : 3,
+          "run" : 4,
+          "seconds" : 9.016427040100098,
+          "settleSeconds" : 7.067255020141602,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.949172019958496,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "krafana → Grafana [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]",
+            "Rast → Rust [agent ×1]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n- \"Rast\" → \"Rust\" (1 place(s); well-known term)\n\nPlease check:\n- q1: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\" — is this a surname for Laura, e.g. \"Niukkonen\", or is \"Laura\" the first name and \"Niukvist\" something else?\n- q2: The transcript says \"Pilfoorge oli alhaalla\" (a service was down during a migration). Is this \"Billforge\" (our billing service), or another service name?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Niukvist: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\" — is this a surname for Laura, e.g. \"Niukkonen\", or is \"Laura\" the first name and \"Niukvist\" something else?",
+            "Pilfoorge: The transcript says \"Pilfoorge oli alhaalla\" (a service was down during a migration). Is this \"Billforge\" (our billing service), or another service name?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 5,
+          "seconds" : 7.163112998008728,
+          "settleSeconds" : 5.256412029266357,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.9067009687423706,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        }
+      ],
+      "words" : 848
+    },
+    {
+      "name" : "planted_10min_no_gbrain",
+      "plants" : 6,
+      "runs" : [
+        {
+          "corrections" : [
+            "Rast → Rust [agent ×1]",
+            "krafana → Grafana [agent ×1]",
+            "kuperneetes → Kubernetes [agent ×1]",
+            "Deita tog → Datadog [agent ×2]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"Rast\" → \"Rust\" (1 place(s); well-known term)\n- \"krafana\" → \"Grafana\" (1 place(s); well-known term)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); well-known term)\n- \"Deita tog\" → \"Datadog\" (2 place(s); well-known term)\n\nPlease check:\n- q1: \"Pilfoorge\" was named as a service that was down for 20+ minutes — is this \"GitLab Forge\", or some other internal tool named \"...Forge\"?\n- q2: \"Niukvist\" appears to be a colleague's surname (\"hyvä Laura Niukvist\") — is it \"Niukkonen\", or another spelling?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: \"Pilfoorge\" was named as a service that was down for 20+ minutes — is this \"GitLab Forge\", or some other internal tool named \"...Forge\"?",
+            "Niukvist: \"Niukvist\" appears to be a colleague's surname (\"hyvä Laura Niukvist\") — is it \"Niukkonen\", or another spelling?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 1,
+          "seconds" : 6.700708031654358,
+          "settleSeconds" : 4.782909035682678,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.9177989959716797,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "Rast → Rust [agent ×1]",
+            "krafana → Grafana [agent ×1]",
+            "kuperneetes → Kubernetes [agent ×1]",
+            "Deita tog → Datadog [agent ×2]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"Rast\" → \"Rust\" (1 place(s); well-known term)\n- \"krafana\" → \"Grafana\" (1 place(s); well-known term)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); well-known term)\n- \"Deita tog\" → \"Datadog\" (2 place(s); well-known term)\n\nPlease check:\n- q1: \"Pilfoorge\" was named as a service that was down for 20+ minutes — is this \"GitLab Forge\", or some other internal tool named \"...Forge\"?\n- q2: \"Niukvist\" appears to be a colleague's surname (\"hyvä Laura Niukvist\") — is it \"Niukkonen\", or another spelling?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: \"Pilfoorge\" was named as a service that was down for 20+ minutes — is this \"GitLab Forge\", or some other internal tool named \"...Forge\"?",
+            "Niukvist: \"Niukvist\" appears to be a colleague's surname (\"hyvä Laura Niukvist\") — is it \"Niukkonen\", or another spelling?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 2,
+          "seconds" : 6.281237006187439,
+          "settleSeconds" : 4.365749955177307,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.9154870510101318,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "krafana → Grafana [agent ×1]",
+            "Deita tog → Datadog [agent ×2]",
+            "Rast → Rust [agent ×1]",
+            "kuperneetes → Kubernetes [agent ×1]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"krafana\" → \"Grafana\" (1 place(s); well-known term)\n- \"Deita tog\" → \"Datadog\" (2 place(s); well-known term)\n- \"Rast\" → \"Rust\" (1 place(s); well-known term)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); well-known term)\n\nPlease check:\n- q1: In \"Pilfoorge oli alhaalla\" (a service that was down for 20 minutes), is the service name \"Forge\", or something else like \"Pylone Forge\" / \"PDF Forge\"?\n- q2: In \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\", is this person's surname \"Niukkonen\", or another surname?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: In \"Pilfoorge oli alhaalla\" (a service that was down for 20 minutes), is the service name \"Forge\", or something else like \"Pylone Forge\" / \"PDF Forge\"?",
+            "Niukvist: In \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\", is this person's surname \"Niukkonen\", or another surname?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 3,
+          "seconds" : 6.6911821365356445,
+          "settleSeconds" : 4.6565951108932495,
+          "skippedParts" : 0,
+          "suspectSeconds" : 2.034587025642395,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "krafana → Grafana [agent ×1]",
+            "Rast → Rust [agent ×1]",
+            "kuperneetes → Kubernetes [agent ×1]",
+            "Deita tog → Datadog [agent ×2]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"krafana\" → \"Grafana\" (1 place(s); well-known term)\n- \"Rast\" → \"Rust\" (1 place(s); well-known term)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); well-known term)\n- \"Deita tog\" → \"Datadog\" (2 place(s); well-known term)\n\nPlease check:\n- q1: \"Pilfoorge\" was mentioned as a service that was down for 20+ minutes. Is this \"Forge\" (e.g. SourceForge / a service named Forge), or something else?\n- q2: \"Niukvist\" appears as a person's surname after \"Laura\". Is it \"Niukkonen\", or another surname?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: \"Pilfoorge\" was mentioned as a service that was down for 20+ minutes. Is this \"Forge\" (e.g. SourceForge / a service named Forge), or something else?",
+            "Niukvist: \"Niukvist\" appears as a person's surname after \"Laura\". Is it \"Niukkonen\", or another surname?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 4,
+          "seconds" : 6.984238982200623,
+          "settleSeconds" : 5.063951015472412,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.9202879667282104,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "Rast → Rust [agent ×1]",
+            "krafana → Grafana [agent ×1]",
+            "kuperneetes → Kubernetes [agent ×1]",
+            "Deita tog → Datadog [agent ×2]"
+          ],
+          "message" : "I reviewed the transcript: 6 term(s) looked possibly misheard.\n\nI corrected:\n- \"Rast\" → \"Rust\" (1 place(s); well-known term)\n- \"krafana\" → \"Grafana\" (1 place(s); well-known term)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); well-known term)\n- \"Deita tog\" → \"Datadog\" (2 place(s); well-known term)\n\nPlease check:\n- q1: \"Pilfoorge\" was named as a service that was down for 20+ minutes — is this \"GitLab Forge\", \"Pivotal Forge\", or some other internal tool name?\n- q2: \"Niukvist\" appears to be a colleague's surname (addressed after \"hyvä Laura\") — is it \"Niukkonen\", or another spelling?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 1,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "rast",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Rust"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 4,
+          "plantsMissed" : 0,
+          "questionTexts" : [
+            "Pilfoorge: \"Pilfoorge\" was named as a service that was down for 20+ minutes — is this \"GitLab Forge\", \"Pivotal Forge\", or some other internal tool name?",
+            "Niukvist: \"Niukvist\" appears to be a colleague's surname (addressed after \"hyvä Laura\") — is it \"Niukkonen\", or another spelling?"
+          ],
+          "questions" : 2,
+          "questionsOnKnown" : 0,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 4,
+          "run" : 5,
+          "seconds" : 6.482616066932678,
+          "settleSeconds" : 4.588499069213867,
+          "skippedParts" : 0,
+          "suspectSeconds" : 1.894116997718811,
+          "suspects" : 6,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        }
+      ],
+      "words" : 848
+    },
+    {
+      "name" : "planted_60min",
+      "plants" : 8,
+      "runs" : [
+        {
+          "corrections" : [
+            "autlook → Outlook [gbrain ×3]",
+            "krafana → Grafana [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]",
+            "dokusaurus → Docusaurus [glossary ×10]"
+          ],
+          "message" : "I reviewed the transcript: 10 term(s) looked possibly misheard.\n\nFrom your glossary:\n- \"dokusaurus\" → \"Docusaurus\" (10 place(s))\n\nI corrected:\n- \"autlook\" → \"Outlook\" (3 place(s); found in gbrain)\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n\nPlease check:\n- q1: The transcript says \"Pilfoorge oli alhaalla\" during a stuck migration. Our knowledge base only lists a billing service called \"Billforge\" — is \"Pilfoorge\" meant to be Billforge, or a different service?\n- q2: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\". Our knowledge base has a backend developer \"Laura Nyqvist\" who reviews migration guides — should this be corrected to Nyqvist?\n- q3: In \"mulla oli just toi jooman kanssa... verkko oli vähän takkuisa\", which tool was meant — Zoom, or something else (e.g. Jira)?\n- q4: In \"sä oot tehnyt tota pipelineniä\", is \"pipelineja\" (Finnish partitive plural of pipeline) the right form, or was something else meant (e.g. \"pipelinejä\")?\n- q5: Should \"anttin vastuualue on end-to-end testien vakauttaminen\" be \"Antin vastuualue\" (genitive of Antti)? The knowledge base lists a person named Antti Lehtinen, but I could not confirm the genitive form.\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 9,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "dokusaurus",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 10,
+              "right" : "docusaurus"
+            },
+            {
+              "heard" : "autlook",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 3,
+              "right" : "outlook"
+            },
+            {
+              "heard" : "släk",
+              "kind" : "product",
+              "outcome" : "missed",
+              "places" : 1,
+              "right" : "slack"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 5,
+          "plantsMissed" : 1,
+          "questionTexts" : [
+            "Pilfoorge: The transcript says \"Pilfoorge oli alhaalla\" during a stuck migration. Our knowledge base only lists a billing service called \"Billforge\" — is \"Pilfoorge\" meant to be Billforge, or a different service?",
+            "Niukvist: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\". Our knowledge base has a backend developer \"Laura Nyqvist\" who reviews migration guides — should this be corrected to Nyqvist?",
+            "jooman: In \"mulla oli just toi jooman kanssa... verkko oli vähän takkuisa\", which tool was meant — Zoom, or something else (e.g. Jira)?",
+            "pipelineniä: In \"sä oot tehnyt tota pipelineniä\", is \"pipelineja\" (Finnish partitive plural of pipeline) the right form, or was something else meant (e.g. \"pipelinejä\")?",
+            "anttin: Should \"anttin vastuualue on end-to-end testien vakauttaminen\" be \"Antin vastuualue\" (genitive of Antti)? The knowledge base lists a person named Antti Lehtinen, but I could not confirm the genitive form."
+          ],
+          "questions" : 5,
+          "questionsOnKnown" : 2,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 5,
+          "run" : 1,
+          "seconds" : 20.730445981025696,
+          "settleSeconds" : 14.919224977493286,
+          "skippedParts" : 0,
+          "suspectSeconds" : 5.81122100353241,
+          "suspects" : 10,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "autlook → Outlook [gbrain ×3]",
+            "krafana → Grafana [gbrain ×1]",
+            "Niukvist → Nyqvist [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]",
+            "dokusaurus → Docusaurus [glossary ×10]"
+          ],
+          "message" : "I reviewed the transcript: 10 term(s) looked possibly misheard.\n\nFrom your glossary:\n- \"dokusaurus\" → \"Docusaurus\" (10 place(s))\n\nI corrected:\n- \"autlook\" → \"Outlook\" (3 place(s); found in gbrain)\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"Niukvist\" → \"Nyqvist\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n\nPlease check:\n- q1: The transcript says \"Pilfoorge oli alhaalla\" (a service was down during a migration). Is this \"Billforge\" (our billing service), or a different service name?\n- q2: \"sana\" appears 6 times, in contexts like \"soitin sanalle\" and \"kysyä sanalta\" (I called / should ask). Could these be the person \"Sanna\" (e.g. Sanna Korhonen)? Since \"sana\" is also the ordinary Finnish word for \"word\", I don't want to correct it blindly.\n- q3: \"jooman\" (once, in \"mulla oli just toi jooman kanssa... verkko oli vähän takkuisa\") sounds like a video-call platform, possibly \"Zoom\" — but the tool says it isn't a misrecognition of Zoom. Which product was meant?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 9,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "dokusaurus",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 10,
+              "right" : "docusaurus"
+            },
+            {
+              "heard" : "autlook",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 3,
+              "right" : "outlook"
+            },
+            {
+              "heard" : "släk",
+              "kind" : "product",
+              "outcome" : "missed",
+              "places" : 1,
+              "right" : "slack"
+            }
+          ],
+          "plantsAsked" : 1,
+          "plantsCorrected" : 6,
+          "plantsMissed" : 1,
+          "questionTexts" : [
+            "Pilfoorge: The transcript says \"Pilfoorge oli alhaalla\" (a service was down during a migration). Is this \"Billforge\" (our billing service), or a different service name?",
+            "sana: \"sana\" appears 6 times, in contexts like \"soitin sanalle\" and \"kysyä sanalta\" (I called / should ask). Could these be the person \"Sanna\" (e.g. Sanna Korhonen)? Since \"sana\" is also the ordinary Finnish word for \"word\", I don't want to correct it blindly.",
+            "jooman: \"jooman\" (once, in \"mulla oli just toi jooman kanssa... verkko oli vähän takkuisa\") sounds like a video-call platform, possibly \"Zoom\" — but the tool says it isn't a misrecognition of Zoom. Which product was meant?"
+          ],
+          "questions" : 3,
+          "questionsOnKnown" : 2,
+          "questionsOnPlants" : 1,
+          "rightCorrections" : 6,
+          "run" : 2,
+          "seconds" : 24.21417999267578,
+          "settleSeconds" : 18.462798953056335,
+          "skippedParts" : 0,
+          "suspectSeconds" : 5.751381039619446,
+          "suspects" : 10,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "krafana → Grafana [gbrain ×1]",
+            "autlook → Outlook [gbrain ×3]",
+            "kuperneetes → Kubernetes [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "dokusaurus → Docusaurus [glossary ×10]"
+          ],
+          "message" : "I reviewed the transcript: 10 term(s) looked possibly misheard.\n\nFrom your glossary:\n- \"dokusaurus\" → \"Docusaurus\" (10 place(s))\n\nI corrected:\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"autlook\" → \"Outlook\" (3 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n\nPlease check:\n- q1: The transcript says \"Pilfoorge oli alhaalla\" (a service was down for 20+ minutes during a migration). Is this a real service name — perhaps \"Billforge\" (our billing service), or something else?\n- q2: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\" — is this a surname for Laura, e.g. \"Niukkonen\", or something else?\n- q3: In \"mulla oli just toi jooman kanssa tuota että toi verkko oli vähän takkuisa\", which tool was meant — \"Zoomin\" (Zoom), or something else?\n- q4: In \"anttin vastuualue on just se end-to-end testien vakauttaminen\", is this the genitive of the person's name Antti (\"Antin vastuualue\" = Antti's area of responsibility)? The knowledge base lists Antti Lehtinen, but he works on monitoring/Grafana.\n- q5: In \"jari k sä oot tehnyt tota pipelineniä\", was the intended word \"pipelineja\" (Finnish plural partitive of \"pipeline\", i.e. CI/CD pipelines)?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 9,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "dokusaurus",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 10,
+              "right" : "docusaurus"
+            },
+            {
+              "heard" : "autlook",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 3,
+              "right" : "outlook"
+            },
+            {
+              "heard" : "släk",
+              "kind" : "product",
+              "outcome" : "missed",
+              "places" : 1,
+              "right" : "slack"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 5,
+          "plantsMissed" : 1,
+          "questionTexts" : [
+            "Pilfoorge: The transcript says \"Pilfoorge oli alhaalla\" (a service was down for 20+ minutes during a migration). Is this a real service name — perhaps \"Billforge\" (our billing service), or something else?",
+            "Niukvist: The transcript says \"hyvä Laura Niukvist voi sitten katsoa sen ohjeen läpi\" — is this a surname for Laura, e.g. \"Niukkonen\", or something else?",
+            "jooman: In \"mulla oli just toi jooman kanssa tuota että toi verkko oli vähän takkuisa\", which tool was meant — \"Zoomin\" (Zoom), or something else?",
+            "anttin: In \"anttin vastuualue on just se end-to-end testien vakauttaminen\", is this the genitive of the person's name Antti (\"Antin vastuualue\" = Antti's area of responsibility)? The knowledge base lists Antti Lehtinen, but he works on monitoring/Grafana.",
+            "pipelineniä: In \"jari k sä oot tehnyt tota pipelineniä\", was the intended word \"pipelineja\" (Finnish plural partitive of \"pipeline\", i.e. CI/CD pipelines)?"
+          ],
+          "questions" : 5,
+          "questionsOnKnown" : 2,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 5,
+          "run" : 3,
+          "seconds" : 18.052760004997253,
+          "settleSeconds" : 12.690922021865845,
+          "skippedParts" : 0,
+          "suspectSeconds" : 5.361837983131409,
+          "suspects" : 10,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "autlook → Outlook [gbrain ×3]",
+            "krafana → Grafana [gbrain ×1]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]",
+            "dokusaurus → Docusaurus [glossary ×10]",
+            "sana → Sanna [gbrain ×6]"
+          ],
+          "message" : "I reviewed the transcript: 10 term(s) looked possibly misheard.\n\nFrom your glossary:\n- \"dokusaurus\" → \"Docusaurus\" (10 place(s))\n\nI corrected:\n- \"autlook\" → \"Outlook\" (3 place(s); found in gbrain)\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n- \"sana\" → \"Sanna\" (6 place(s); found in gbrain)\n\nPlease check:\n- q1: \"Pilfoorge\" was named as a service that was down for 20+ minutes during a migration. Is this \"Billforge\" (our billing service), or another service name?\n- q2: The person addressed as \"Laura Niukvist\" — is the surname \"Niukkonen\", or some other spelling?\n- q3: The speaker says \"jooman kanssa\" while describing a network problem on a call. Is this the meeting tool \"Zoom\", or some other tool or name?\n- q4: \"anttin vastuualue\" (end-to-end test stabilisation) — is this the genitive of the person \"Antti\" (i.e. should it read \"Antin\"), or a different name?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 1,
+          "parts" : 9,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "dokusaurus",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 10,
+              "right" : "docusaurus"
+            },
+            {
+              "heard" : "autlook",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 3,
+              "right" : "outlook"
+            },
+            {
+              "heard" : "släk",
+              "kind" : "product",
+              "outcome" : "missed",
+              "places" : 1,
+              "right" : "slack"
+            }
+          ],
+          "plantsAsked" : 2,
+          "plantsCorrected" : 5,
+          "plantsMissed" : 1,
+          "questionTexts" : [
+            "Pilfoorge: \"Pilfoorge\" was named as a service that was down for 20+ minutes during a migration. Is this \"Billforge\" (our billing service), or another service name?",
+            "Niukvist: The person addressed as \"Laura Niukvist\" — is the surname \"Niukkonen\", or some other spelling?",
+            "jooman: The speaker says \"jooman kanssa\" while describing a network problem on a call. Is this the meeting tool \"Zoom\", or some other tool or name?",
+            "anttin: \"anttin vastuualue\" (end-to-end test stabilisation) — is this the genitive of the person \"Antti\" (i.e. should it read \"Antin\"), or a different name?"
+          ],
+          "questions" : 4,
+          "questionsOnKnown" : 2,
+          "questionsOnPlants" : 2,
+          "rightCorrections" : 5,
+          "run" : 4,
+          "seconds" : 15.185409903526306,
+          "settleSeconds" : 9.79681396484375,
+          "skippedParts" : 0,
+          "suspectSeconds" : 5.388595938682556,
+          "suspects" : 10,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        },
+        {
+          "corrections" : [
+            "Niukvist → Nyqvist [gbrain ×1]",
+            "krafana → Grafana [gbrain ×1]",
+            "autlook → Outlook [gbrain ×3]",
+            "Deita tog → Datadog [gbrain ×2]",
+            "kuperneetes → Kubernetes [gbrain ×1]",
+            "dokusaurus → Docusaurus [glossary ×10]"
+          ],
+          "message" : "I reviewed the transcript: 10 term(s) looked possibly misheard.\n\nFrom your glossary:\n- \"dokusaurus\" → \"Docusaurus\" (10 place(s))\n\nI corrected:\n- \"Niukvist\" → \"Nyqvist\" (1 place(s); found in gbrain)\n- \"krafana\" → \"Grafana\" (1 place(s); found in gbrain)\n- \"autlook\" → \"Outlook\" (3 place(s); found in gbrain)\n- \"Deita tog\" → \"Datadog\" (2 place(s); found in gbrain)\n- \"kuperneetes\" → \"Kubernetes\" (1 place(s); found in gbrain)\n\nPlease check:\n- q1: In \"Pilfoorge oli alhaalla\" (a service was down during the migration), did you mean \"Billforge\" (our billing service, the only \"forge\" in the knowledge base), or a different service name?\n- q2: At 00:09:15 someone says \"mulla oli just toi jooman kanssa ... verkko oli vähän takkuisa\" (network was glitchy). Is \"jooman\" the meeting tool \"Zoomin\" (Zoom), or some product named \"Jooma\"?\n- q3: At 01:01:01 \"anttin vastuualue on end-to-end testien vakauttaminen\" — is this the person \"Antin\" (genitive of Antti, e.g. Antti Lehtinen), or something else?\n- q4: At 00:57:59 \"jarik sä oot tehnyt tota pipelineniä\" — did the speaker mean \"pipelineja\" (CI/CD pipelines, partitive plural), or \"pipelinejä\"?\n\nAnswer here, or say \"send it as it is\".",
+          "neutralCorrections" : 0,
+          "parts" : 9,
+          "plants" : [
+            {
+              "heard" : "kuperneetes",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "kubernetes"
+            },
+            {
+              "heard" : "krafana",
+              "kind" : "technology",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "grafana"
+            },
+            {
+              "heard" : "deita tog",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 2,
+              "right" : "Datadog"
+            },
+            {
+              "heard" : "pilfoorge",
+              "kind" : "team product",
+              "outcome" : "asked",
+              "places" : 1,
+              "right" : "Billforge"
+            },
+            {
+              "heard" : "Niukvist",
+              "kind" : "person",
+              "outcome" : "corrected",
+              "places" : 1,
+              "right" : "Nyqvist"
+            },
+            {
+              "heard" : "dokusaurus",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 10,
+              "right" : "docusaurus"
+            },
+            {
+              "heard" : "autlook",
+              "kind" : "product",
+              "outcome" : "corrected",
+              "places" : 3,
+              "right" : "outlook"
+            },
+            {
+              "heard" : "släk",
+              "kind" : "product",
+              "outcome" : "missed",
+              "places" : 1,
+              "right" : "slack"
+            }
+          ],
+          "plantsAsked" : 1,
+          "plantsCorrected" : 6,
+          "plantsMissed" : 1,
+          "questionTexts" : [
+            "Pilfoorge: In \"Pilfoorge oli alhaalla\" (a service was down during the migration), did you mean \"Billforge\" (our billing service, the only \"forge\" in the knowledge base), or a different service name?",
+            "jooman: At 00:09:15 someone says \"mulla oli just toi jooman kanssa ... verkko oli vähän takkuisa\" (network was glitchy). Is \"jooman\" the meeting tool \"Zoomin\" (Zoom), or some product named \"Jooma\"?",
+            "anttin: At 01:01:01 \"anttin vastuualue on end-to-end testien vakauttaminen\" — is this the person \"Antin\" (genitive of Antti, e.g. Antti Lehtinen), or something else?",
+            "pipelineniä: At 00:57:59 \"jarik sä oot tehnyt tota pipelineniä\" — did the speaker mean \"pipelineja\" (CI/CD pipelines, partitive plural), or \"pipelinejä\"?"
+          ],
+          "questions" : 4,
+          "questionsOnKnown" : 2,
+          "questionsOnPlants" : 1,
+          "rightCorrections" : 6,
+          "run" : 5,
+          "seconds" : 22.501322031021118,
+          "settleSeconds" : 17.147845029830933,
+          "skippedParts" : 0,
+          "suspectSeconds" : 5.3534770011901855,
+          "suspects" : 10,
+          "wrong" : [
+
+          ],
+          "wrongCorrections" : 0
+        }
+      ],
+      "words" : 9338
+    }
+  ],
+  "date" : "2026-11-20T13:37:48Z",
+  "model" : "qwen3.8-flash-next",
+  "runsPerCase" : 5
+}
