@@ -1,0 +1,24 @@
+# Observer: local LLM summarisation (Finnish)
+
+Plain-file prompt templates, JSON schema, samples and a re-run script for `qwen3.8-flash-next` behind an OpenAI-compatible gateway.
+
+Files
+- `prompts/meeting.system.txt`, `prompts/meeting.user.txt` - meeting transcripts. Placeholders: `{{DATE}}` (ISO), `{{WEEKDAY}}` (Finnish, lower case), `{{TRANSCRIPT}}`, `{{PART_NOTE}}` (empty for a single call).
+- `prompts/slack.system.txt`, `prompts/slack.user.txt` - Slack threads. Placeholders: `{{DATE}}` (date of first message), `{{WEEKDAY}}`, `{{TRANSCRIPT}}`.
+- `prompts/reduce.system.txt`, `prompts/reduce.user.txt` - merge step for chunked meetings. Placeholders: `{{DATE}}`, `{{WEEKDAY}}`, `{{PARTS}}`.
+- `schema.json` - the output schema (sent as `response_format`, strict).
+- `samples/` - `meeting_10min`, `meeting_60min` (synthetic), `slack_thread`, each with `.expected.json` (facts the output must contain).
+- `run_eval.py` - runs samples one request at a time, validates the schema, runs grounding heuristics and the expected-facts check. `python3 run_eval.py [sample] [--runs N] [--out DIR] [--chunk-words N] [--json-object]`.
+
+Request parameters
+```json
+{"model": "qwen3.8-flash-next", "temperature": 0.2, "top_p": 0.8, "max_tokens": 8192,
+ "chat_template_kwargs": {"enable_thinking": false},
+ "response_format": {"type": "json_schema", "json_schema": {"name": "observer_notes", "strict": true, "schema": "<schema.json>"}}}
+```
+(`run_eval.py` uses max_tokens 4096; use 8192 in the app.) `"reasoning_effort": "none"` is an equivalent switch; keep `chat_template_kwargs` as it is the one proven on this server.
+
+Post-processing the app should do anyway
+- Treat `finish_reason == "length"` as failure (JSON is cut off) and retry chunked.
+- Replace an owner of "Minä" with the user's name when known; map any "Muut" owner to null (the prompt prevents it nearly always, not provably).
+- Show `due_text` to the user; treat `due_date` as a hint (the model resolves weekdays correctly but "ennen perjantaita" is ambiguous).

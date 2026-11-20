@@ -1,0 +1,35 @@
+# Never commit audio, datasets, model weights or raw transcripts of test audio.
+# Only scripts, the README and results.json belong here.
+*.wav
+*.mp3
+*.m4a
+*.m4b
+*.flac
+*.ogg
+*.opus
+*.aiff
+*.aif
+*.caf
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.parquet
+*.arrow
+*.bin
+*.gguf
+*.ggml
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.mlmodelc/
+*.mlpackage/
+data/
+models/
+hyps/
+raw/
+prepared/
+.venv/
+__pycache__/

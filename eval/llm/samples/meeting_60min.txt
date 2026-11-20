@@ -1,0 +1,354 @@
+[00:00:04] Muut: no niin moi kaikille ollaan kai kaikki paikalla se Antti tulee vähän myöhässä mutta aloitetaan
+[00:00:11] Minä: joo moi aloitetaan vaan käydään ensin se viime viikon deploy läpi ja sitten sprintin suunnittelu
+[00:00:19] Muut: joo eli se torstain deplo meni vähän pieleen kun migraatio jäi jumiin se ajo kesti yli kaksikymmentä minuuttia ja laskutuspalvelu oli alhaalla sen ajan
+[00:00:34] Minä: niin kyllä mä näin sen hälytyksen kello oli about neljä iltapäivällä ja se oli siis se uusi indeksi joka lukitsi laskutustaulun
+[00:00:46] Muut: just joo ja syy oli että indeksi luotiin ilman concurrently optiota ja taulussa on kohta kolmekymmentä miljoonaa riviä
+[00:00:57] Minä: mä oon kyllä pahoillani siitä se oli mun migraatio ja mun olis pitänyt testata se stagingissa oikealla datamäärällä
+[00:01:08] Muut: ei se mitään mutta tehdään siitä nyt sääntö että kaikki migraatiot jotka koskee isoihin tauluihin ajetaan ensin stagingissa kopioidulla datalla
+[00:01:20] Minä: joo sovitaan niin ja mä kirjoitan siitä lyhyen ohjeen wikiin ennen perjantaita
+[00:01:28] Muut: hyvä Laura voi sitten katsoa sen ohjeen läpi
+[00:01:33] Muut: joo voin katsoa mulla on se ensi viikolla vähän tilaa
+[00:01:41] Minä: okei sitten seuraava asia se postgress kuudestoista päivitys kun nykyinen versio neljätoista menee ulos tuesta ensi vuoden marraskuussa
+[00:01:55] Muut: niin se on vielä kaukana mutta Jari sanoi että pilvipalvelun hallinnoitu versio tukee jo kuuttatoista ja päivitys tehtäisiin blue green tyylillä
+[00:02:08] Muut: se vaatis kyllä sen että kaikki sovellukset testataan uutta versiota vasten ja se on aika iso homma
+[00:02:16] Minä: mä veikkaisin että se on ainakin kolme neljä viikkoa työtä jos ottaa huomioon ne vanhat raportointikyselyt
+[00:02:27] Muut: joo ja siinä ei ole kiirettä mutta ei sitä kannata jättää viimeiseen hetkeen eli päätetäänkö että aloitetaan selvitys tammikuussa
+[00:02:38] Minä: mun puolesta joo tammikuussa ja Jari vetää sen selvityksen
+[00:02:44] Muut: joo Jari vetää okei kirjataan se ylös
+[00:02:51] Muut: sitten se kalenteri integraatio sehän oli se mitä asiakas pyysi viime kuussa
+[00:02:59] Minä: joo se google kalenteri ja outlook molemmat siis mutta mä ehdottaisin että tehdään ensin pelkkä google koska outlookin rajapinta on hankalampi ja siinä tarvitaan se yrityksen admin hyväksyntä
+[00:03:16] Muut: no se on järkevää mutta asiakas sanoi että outlook on heillä ykköskäyttö
+[00:03:24] Muut: Sanna kävi heidän kanssa puhelun eilen ja kuulemma heillä on käytössä kuitenkin sekä että
+[00:03:33] Minä: okei mutta silti jos tehdään google ensin niin saadaan jotain näytettäväksi jo sprintin lopussa
+[00:03:42] Muut: ei tästä nyt tarvi päättää lopullisesti mutta kysytään Sannalta että kumpi on oikeasti kriittisempi
+[00:03:51] Minä: joo mä voin kysyä Sannalta tänään slackissa ja palata asiaan huomenna
+[00:03:58] Muut: hyvä sitten se auth palvelu
+[00:04:02] Muut: siinä on se ongelma että token refresh epäonnistuu satunnaisesti noin yhdessä sadasta pyynnöstä ja käyttäjät kirjautuu ulos
+[00:04:14] Minä: mä katsoin sitä maanantaina ja se näyttää kilpailutilanteelta eli kaksi pyyntöä yrittää vaihtaa saman refresh tokenin samaan aikaan
+[00:04:26] Muut: eikö se ole sitä että toinen pyyntö mitätöi tokenin ennen kuin ensimmäinen on valmis
+[00:04:34] Minä: juuri niin ja korjaus olis että annetaan vanhalle tokenille kymmenen sekunnin grace period
+[00:04:43] Muut: kuulostaa hyvältä onko se turvallisuuden kannalta ok
+[00:04:49] Minä: se on kyllä yleinen tapa ja mä voin kysyä vielä Mikolta joka on meidän tietoturvavastaava katsooko hän sen
+[00:05:00] Muut: joo kysy Mikolta ja jos hän hyväksyy niin sä teet korjauksen tämän sprintin aikana
+[00:05:09] Minä: selvä sovitaan niin
+[00:05:13] Muut: Antti tuli paikalle moi
+[00:05:16] Muut: moi sori myöhästyin mikä on tilanne
+[00:05:21] Minä: me ollaan käyty läpi deploy ja postgres ja kalenteri ja auth nyt oltaisiin siirtymässä monitorointiin
+[00:05:30] Muut: joo monitorointi eli Datadogin kustannukset on nousseet ja ehdotus oli siirtyä grafanaan ja prometheukseen
+[00:05:42] Antti: no mä oon tehnyt vähän selvitystä ja se säästäis noin kolmetuhatta euroa kuukaudessa mutta vaatis että joku ylläpitää sitä itse
+[00:05:55] Muut: ei Antti puhuu mikrofoniin liian kaukaa mutta siis kolme tonnia kuussa
+[00:06:03] Minä: mä en ihan allekirjoita sitä että se olis pelkkä säästö koska ylläpitoon menee aikaa ja päivystäjät pitää kouluttaa
+[00:06:14] Muut: no se on totta mutta kolme tonnia kuussa on kolmekymmentäkuusi tuhatta vuodessa
+[00:06:22] Muut: ja meillä on sama porukka jo ylläpitämässä kubernetesta joten ei se nyt kauheasti lisää
+[00:06:31] Minä: okei mä ymmärrän mutta ehdotan että tehdään ensin kuukauden kokeilu rinnakkain niin nähdään oikeat luvut
+[00:06:42] Muut: se kuulostaa kohtuulliselta eli ajetaan molempia yhtä aikaa joulukuun ajan
+[00:06:51] Muut: ja Antti sä teet sen pohjatyön
+[00:06:55] Antti: joo voin tehdä mutta tarvin siihen pääsyn siihen tuotannon klusteriin se on nyt vain teillä
+[00:07:04] Minä: mä hoidan sulle oikeudet huomiseen mennessä
+[00:07:09] Muut: hyvä eli päätös on että joulukuussa ajetaan grafana rinnakkain datadogin kanssa ja tammikuun alussa tehdään lopullinen päätös
+[00:07:21] Minä: joo
+[00:07:24] Muut: sitten vielä se uusi raportointinäkymä josta asiakkaat on valittanut että se on hidas
+[00:07:33] Minä: niin se kysely joka hakee kuukauden tapahtumat ottaa nyt kahdeksan sekuntia kun se oli ennen kaksi
+[00:07:43] Muut: mikä sen aiheuttaa
+[00:07:46] Minä: en oo vielä varma mutta epäilen että se on se N plus yksi ongelma siinä uudessa ORM kerroksessa
+[00:07:57] Muut: voitko katsoa sen tällä viikolla ja sanoa seuraavassa palaverissa
+[00:08:03] Minä: joo katson sen huomenna ja torstaina mulla on aikaa korjata jos se on selvä
+[00:08:12] Muut: okei ja jos se ei ole niin ei tarvitse stressata asiakkaalle on sanottu että korjaus tulee ennen joulua
+[00:08:22] Minä: hyvä että ei luvattu tarkempaa päivää
+[00:08:28] Muut: sitten vielä budjetti seuraavalle vuodelle koulutuksiin
+[00:08:35] Muut: jokaiselle on varattu tuhat viisisataa euroa mutta en vielä tiedä voiko sitä käyttää konferenssimatkoihin
+[00:08:46] Minä: mä olisin kiinnostunut siitä Rust konferenssista keväällä mutta katsotaan
+[00:08:54] Muut: joo se jää auki selvitän asian HR:ltä ja kerron
+[00:09:02] Minä: hyvä
+[00:09:05] Muut: ja viimeisenä se retro on ensi torstaina kello kymmenen ja Laura pitää sen
+[00:09:09] Minä: heippa kaikki kuullaako minä nyt hyvin täällä on hieman huono ääni siellä kai jostain mikrofonia
+[00:09:15] Muut: joo kuullaan joo no mulla oli just toi jooman kanssa tuota että toi verkko oli vähän takkuisa mutta nyt näkyy olevan ok
+[00:09:22] Minä: no hyvä että joo niin no miltä teistä tuntuu ollaako meillä kaikki paikalla täällä tuntuu olevan hiljaista tai no ei just hiljaista vaan joo
+[00:09:31] Muut: just nyt on kaikki täällä kai tai no sanna on poissa tai sanna on täällä joo sanna on täällä mutta joku muu ehkä puuttuu tai no en tiedä
+[00:09:43] Minä: no se on se joo ok no avataan tää kokous niin ettei me olla liian kauan täällä koska joo torstai ja perjantai tulossa ja halutaan ehtiä
+[00:09:52] Muut: joo avataan no alkaa olla se kuukausi lopussa ja stressiä on ilmassa joo
+[00:09:56] Minä: niin tota niin no meillä oli toi perjantai iltapäivä niin semmoinen tapaus tai ei tapaus vaan häiriö tai ongelma tai no mitä nyt sanotaan
+[00:10:06] Muut: joo maksupalvelu se siinä meni pieleen tai hitaaksi se meni tai se vastausaika kasvoi
+[00:10:11] Minä: juuri niin maksupalvelun vastausajat kasvoivat perjantaina iltapäivällä ja se oli vähän ikävä juttu
+[00:10:16] Muut: joo oli ikävä ja asiakkaat otti yhteyttä tai jotkut otti ja me oltiin stressissä
+[00:10:23] Minä: joo ja meillä oli toi julkaisu tehty silloin aamupäivällä tai aamulla tai no silloin ennen lounasta
+[00:10:28] Muut: joo se oli se joo ja se toi jostain syystä lisäkuormaa tai se ei toiminut optimaalisesti
+[00:10:35] Minä: tota niin ja meillä oli toi keskustelu siitä että miksi tehtiin julkaisu niin myöhään tai no miksi ylipäätään perjantaisin
+[00:10:41] Muut: joo se oli se kysymys ja me päätettiin että ei tehdä niin enää
+[00:10:45] Minä: juuri niin päätetään että perjantaisin kello 14 jälkeen ei tehdä tuotantojulkaisuja eli deploy freeze
+[00:10:50] Muut: deploy freeze joo se on hyvä termi tai no englanniksi mutta joo se käy
+[00:10:56] Minä: joo se käy niin ettei kukaan voi painaa nappia sinä ajankohtana tai jos painaa niin se ei mene läpi
+[00:11:03] Muut: tai se menee mutta sitä ei suositella tai se estetään teknisesti tai prosessuaalisesti
+[00:11:07] Minä: tota se varmaan estetään niin ettei kukaan voi tai varoitellaan tai no joo tehdään päätös ensin
+[00:11:12] Muut: joo tehdään päätös niin ettei kukaan tee virheitä tai no stressaantuneena perjantai-iltana
+[00:11:16] Minä: juuri niin ja se on se tärkeä asia että ei tehdä tuotantojulkaisuja kun ihmiset on väsyneitä tai lähdössä
+[00:11:24] Muut: joo ja silmä on väsynyt ja aivot ei toimi ja se on vaarallinen yhdistelmä
+[00:11:30] Minä: niin tota niin ja sitten meillä oli toi palautusohje tai runbook tai no mitä nyt kutsutaan
+[00:11:35] Muut: rollback runbook joo se oli laura tai no laura kirjoittaa sen
+[00:11:40] Minä: joo laura kirjoittaa palautusohjeen eli rollback runbook maanantaihin mennessä
+[00:11:43] Muut: maanantaihin mennessä joo se on hyvä deadline tai no maanantai on se päivä
+[00:11:47] Minä: joo se on se ja sitten meillä on se valmis kun tulee viikonloppu ohi
+[00:11:54] Muut: joo ja sitten voi testata sitä tai no katsella sitä rauhallisesti
+[00:11:59] Minä: tota niin ja se on se tärkeä asia että meillä on se dokumentaatio kunnossa
+[00:12:06] Muut: joo dokumentaatio on usein huono tai no puutteellinen ja se on ikävää
+[00:12:10] Minä: niin tota niin ja sitten meillä oli toi keskustelu siitä että kuka teki sen julkaisun
+[00:12:17] Muut: joo se oli joku tai no me emme syyllistä kuita mutta joo
+[00:12:23] Minä: ei syyllistetä joo se on tärkeä asia että ei syyllistetä mutta opitaan
+[00:12:28] Muut: joo opitaan ja parannetaan prosessia ja sitä ei enää toisteta
+[00:12:31] Minä: juuri niin ja se on se joo ja sitten meillä oli toi tekninen analyysi
+[00:12:36] Muut: tekninen analyysi joo se oli se että miksi se hidastui tai no miksi vastausajat nousi
+[00:12:41] Minä: tota se oli jostain tietokannasta tai no jostain querysta tai no indekseistä
+[00:12:47] Muut: indekseistä joo tai no puuttuvista indekseistä tai no väärin tehdyistä kyselyistä
+[00:12:50] Minä: niin tota niin ja se oli se syy tai yksi syy tai no syyryhmä
+[00:12:56] Minä: joo ja se on se joo ja sitten meillä oli toi keskustelu siitä että mitään muuta
+[00:13:02] Muut: ei muuta joo tai no ehkä se että viestitään asiakkaille paremmin
+[00:13:05] Minä: joo viestitään paremmin tai no ei tarvita viestitään jos ei häiriö ole
+[00:13:11] Muut: joo jos ei häiriö ole niin ei tarvitse tai no jos on pieni hidastus
+[00:13:16] Minä: tota se on se joo ja sitten meillä oli toi keskustelu siitä että testaus
+[00:13:23] Muut: testaus joo se oli se että testiä on tehtävä lisää
+[00:13:27] Minä: joo testiä on tehtävä lisää tai no kuormitustestiä tai no stressitestiä
+[00:13:32] Muut: stressitestiä joo tai no performanssitestiä ennen julkaisua
+[00:13:36] Minä: niin tota niin ja se on se joo ja sitten meillä oli toi keskustelu siitä että automaatio
+[00:13:42] Muut: automaatio joo se oli se että voi olla automaatio estämässä
+[00:13:45] Minä: joo automaatio voi estää tai no varoittaa tai no pysäyttää
+[00:13:50] Muut: pysäyttää joo tai no vaatia hyväksyntää tai no lupaa
+[00:13:55] Minä: tota se on se joo ja sitten meillä oli toi keskustelu siitä että tiimi
+[00:14:02] Muut: tiimi joo se oli se että kaikki oli paikalla tai no lähes kaikki
+[00:14:06] Minä: joo kaikki oli paikalla tai no lähes kaikki ja se oli hyvä
+[00:14:11] Muut: joo ja se oli hyvä että saatiin kaikki mukaan tai no kaikki näki
+[00:14:15] Minä: niin tota niin ja sitten meillä oli toi keskustelu siitä että viestintä
+[00:14:21] Muut: viestintä joo se oli se että viestitään sisällä paremmin
+[00:14:26] Minä: joo viestitään sisällä tai no kanavalla tai no chattissa
+[00:14:29] Muut: chattissa joo tai no sähköpostilla tai no meetingissä
+[00:14:33] Minä: tota se on se joo ja sitten meillä oli toi keskustelu siitä että seuraava viikko
+[00:14:38] Muut: seuraava viikko joo se oli se että on kiire
+[00:14:43] Minä: joo on kiire tai no stressiä on ja se on ikävää
+[00:14:46] Muut: joo ja se on ikävää mutta tehdään hommat ja saadaan done
+[00:14:50] Minä: niin tota niin ja sitten meillä oli toi keskustelu siitä että budget
+[00:14:56] Muut: budget joo se oli se että ei ole rahaa tai no ei nyt liian paljon
+[00:15:03] Minä: joo ei ole rahaa tai no budget on tiukka ja se on totta
+[00:15:08] Muut: joo ja se on totta ja pitää säästellä tai no olla fiksu
+[00:15:13] Minä: tota se on se joo ja sitten meillä oli toi keskustelu siitä että työkalut
+[00:15:19] Muut: työkalut joo se oli se että työkalut toimii tai no toimii hyvin
+[00:15:25] Minä: joo työkalut toimii tai no toimii paremmin nyt tai no paremmin kuin ennen
+[00:15:30] Muut: paremmin kuin ennen joo tai no sama kuin ennen mutta tottuneet
+[00:15:34] Minä: niin tota niin ja sitten meillä oli toi keskustelu siitä että motivaatio
+[00:15:39] Muut: motivaatio joo se oli se että motivaatio on hyvä tai no keskiverto
+[00:15:43] Minä: joo motivaatio on hyvä tai no keskiverto ja se on ok
+[00:15:46] Muut: joo ja se on ok ja tehdään hommat ja jatketaan
+[00:15:51] Minä: tota se on se joo ja sitten meillä oli toi keskustelu siitä että loppu
+[00:15:56] Muut: loppu joo se oli se että loppuuko kokous nyt
+[00:15:59] Minä: joo loppuuko kokous nyt tai no onko muita asioita
+[00:16:04] Muut: ei muita asioita joo tai no ehkä joku pieni asia tai no ei
+[00:16:09] Minä: niin tota niin ja sitten meillä oli toi keskustelu siitä että kiitos
+[00:16:15] Muut: kiitos joo se oli se että kiitos osallistumisesta
+[00:16:18] Minä: joo kiitos osallistumisesta ja hyvä kokous tai no tarpeellinen
+[00:16:22] Muut: joo ja hyvä kokous ja saatiin asiat selväksi tai no selkeäksi
+[00:16:27] Minä: tota se on se joo ja sitten meillä oli toi keskustelu siitä että ulos
+[00:16:33] Muut: ulos joo se oli se että ulos ja tauko
+[00:16:37] Minä: joo ulos ja tauko tai no lounas tai no kahvi
+[00:16:42] Muut: joo ja kahvi tai no lounas ja se on hyvä
+[00:16:45] Minä: niin tota niin ja sitten meillä oli toi keskustelu siitä että joo
+[00:16:49] Muut: joo joo se oli se että joo ja done
+[00:16:54] Minä: joo done joo se oli se että done ja loppu
+[00:16:58] Muut: joo done ja loppu ja nähdään maanantaina tai no ensi viikolla
+[00:17:01] Minä: joo nähdään maanantaina tai no ensi viikolla ja se on se
+[00:17:05] Muut: joo ja se on se ja joo kiitos
+[00:17:07] Minä: joo kiitos ja moi
+[00:17:09] Minä: joo okei katsotaan nyt tätä tilannetta niin meillä on tässä se iso juttu eli mobiilisovelluksen julkaisu ja mä oon miettinyt tota aikataulua ja mä halusin nyt varmistaa teiltä että me päästetäänkö julkaisupäiväksi päätetään 3 joulukuuta tai no ei niinkään päätetä vaan viedäänkö se niin sanotusti läpi tälle päivälle niin mitä sanotte
+[00:17:28] Muut: no tota joo se on ihan ok mutta katto mä mietin just tota testausvaihetta että onko meillä riittävästi aikaa ja sit toisaalta mä oon kuullut että app storen tarkistusajat on venyneet vähän niin kuin ei oo enää ne pari tuntia vaan voi olla että menee pari päivää tai tota viikonloppuun menee joten jos me halutaan että se on siellä joulukuun alussa niin meidän pitäis lähettää se aika nopeasti tai ei niinkään nopeasti mutta tota ettei ole liian myöhä
+[00:17:55] Minä: joo just toi on just se mitä mä halusin sanoo ja mä oon itse tota työstämässä tota androidin push-ilmoitusbugia ja mä korjaan androidin push-ilmoitusbugin keskiviikkoon mennessä niin se on sit valmis siihen ja sit meillä on vähän aikaa tehdä ne loput testit tai ei niinkään loput testit vaan tota regressiotestit ja tota varmistaa että ne ilmoitukset menee perille ja ettei ne kaadu tai tota menee väärin
+[00:18:20] Muut: no joo se on hyvä koska mä just eilen illalla soitin sanalle ja sanoo että tota ne beta-testaajat on olleet vähän hiljaa tai ei niinkään hiljaa mutta tota heillä on ollut jotain ongelmia sen tiettyjen laitteiden kanssa ja tota ne ei oo saanut niitä ilmoituksia perille ja mä mietin että jos toi sun korjaus tulee keskiviikkoon niin saataanko niille uutta versiota ennen joulua tai ei niinkään ennen joulua mutta tota ennen sitä julkaisua ja tota jotta ne voisi testata
+[00:18:48] Minä: joo tota mä ajattelin että me lähetetään ne beta-versiot tiistai iltana tai torstai aamuna niinkin tota ettei oo stressiä tai tota niinkuin se sun keskiviikon deadline on tiukka niin ehkä me laitatetaan se torstai aamuna ja sit sanoo että tota ne testaa sen viikonlopun yli tai tota no ei oo viikonloppu mutta tota muutama päivä ja sit jos ne ei valita mitään niin me lähetetään app storeen
+[00:19:13] Muut: joo tota mutta toi app storen tarkistusaika on just se mitä mä pelkään koska mä laskin että jos me lähetetään torstaina niin se menee läpi vasta maanantaina tai tiistaina ja tota se on jo aika lähellä sitä joulukuun kolmatta ja tota joo jos siellä tulee joku hylkäys tai tota ne kysyy jotain lisätietoa niin se hidastaa ja tota mä oon kuullut että sanoo että tota ne on olleet vähän tiukkoja uusien sovellusten kanssa
+[00:19:41] Minä: joo tota mä tiedän ja tota mä oon valmiina siihen ja tota mä oon täyttänyt ne kaikki ne metadatat ja tota ne screenshotit ja tota joo ne on valmiina mutta tota jos siellä tulee jotain ni mä kyllä reagoin ja tota mä oon tota koko ajan paikalla tai tota ei oo koko ajan mutta tota mä oon tavoitettavissa ja tota mä voin muuttaa niitä tekstiä tai tota no niitä kuvakaappauksia jos ne vaatii
+[00:20:08] Muut: joo joo tota se on hyvä ja tota mä mietin tota beta-testaajien määrää että riittääkö ne kymmenen kappaletta vai tota pitäiskö meidän olla kaksikymmentä tai tota no ei oo väliä mutta tota mä oon nähnyt että tota ne joilla on vanhemmat android-laitteet ne ei oo saanut päivitystä ollenkaan tai tota ne ei oo saanut sitä uutta versiota ja tota mä oon laittanut niille sähköpostia ja tota mä oon odottanut vastausta
+[00:20:34] Minä: joo tota mä oon nähnyt ton viestin ja tota mä mietin että tota se voi olla tota cloudin konfiguraatio tai tota no ne push-asetukset ja tota se liittyy just toi sun mainitsemaan bugin kanssa tai tota ei oo sama bugi mutta tota samaa aluetta ja tota mä toivon että toi keskiviikon korjaus hoitaa myös sen ettei ne vanhemmat laitteet kaadu tai tota ne saa sen version ja tota joo ne saa ne ilmoitukset
+[00:21:02] Muut: no joo tota toivotaan niin ja tota mä oon tota jutellut antin kanssa ja tota antti sanoo että tota ne backendin rajapinnat on valmiina ja tota ne ei oo mitään isompia muutoksia tulossa niin se on hyvä ja tota antti sanoo että tota ne voi ottaa sen julkaisun haltuun tai tota no ei oo antin homma mutta tota antti on siellä tukena jos tulee jotain ongelmia ja tota joo antti on tota tavoitettavissa
+[00:21:29] Minä: joo tota antti on hyvä olla siellä mukana ja tota mä luotan siihen ja tota tota mä mietin tota julkaisupäivän markkinointia että tota meidän pitäis laittaa se postaus sosiaaliseen mediaan tai tota ei oo meidän homma mutta tota joku voi tehdä sen ja tota joo meidän pitäis varmistaa että tota ne beta-testaajat saa sen ilmoituksen että tota nyt julkaistaan ja tota tota jotta ne voi jakaa sitä tai tota no ei oo pakollista mutta tota se olisi hyvä
+[00:21:58] Muut: joo tota mä voin tota tehdä sen viestin tai tota no ei oo mun homma mutta tota mä voin tota auttaa siinä tai tota no mä oon tota kiireinen mutta tota joo mä voin tota katsella sitä ja tota tota mä mietin tota että jos me saadaan ne beta-testaajat innostuneeksi niin tota se voi auttaa tota alkuun tai tota no ei oo varma mutta tota joo se on hyvä idea ja tota tota mä voin tota kysyä sanalta mitä mieltä hän on tai tota no mä kysyn
+[00:22:30] Minä: joo tota kysy sanalta ja tota tota mä oon tota keskittynyt toi koodiin ja tota toi push-ilmoitusten logiikkaan ja tota tota mä oon tota testannut sitä tota emulaattorissa ja tota tota oikealla laitteella ja tota tota mä oon tota nähnyt että tota se toimii nyt paremmin tai tota ei oo täydellinen mutta tota se on parantunut ja tota tota mä oon tota toiveikas että tota keskiviikkoon mennessä se on valmis
+[00:22:57] Muut: joo tota toivotaan niin ja tota tota mä mietin tota että jos me ei ehditä joulukuun kolmanteen niin tota mitä tehdään tai tota no ei oo vaihtoehtoja mutta tota tota joo meidän pitäis tota pysyä aikataulussa tai tota no ei oo helppoa mutta tota tota joo ja tota tota mä oon tota luottavaisinen että tota sun korjaus tulee ajoissa tai tota no ei oo takuita mutta tota tota joo
+[00:23:22] Minä: joo tota mä oon tota varma että tota se tulee ajoissa tai tota ei oo varma mutta tota mä teen parhaani ja tota tota mä oon tota laittanut tota prioriteetin sille ja tota tota mä en tee muita juttuja tai tota ei oo totta mutta tota tota mä keskityn siihen ja tota tota mä oon tota kiireinen mutta tota tota joo se on tärkein juttu nyt tai tota ei oo ainoa mutta tota tota joo
+[00:23:48] Muut: joo tota se on hyvä ja tota tota mä mietin tota että tota ne beta-testaajat saa tota tota pienen lahjan tai tota ei oo rahaa mutta tota tota joku tota tarjous tai tota tota joo se olisi kiva ja tota tota mä voin tota miettiä mitä tota olisi hyvä tai tota no ei oo mun homma mutta tota tota joo
+[00:24:09] Minä: joo tota mieti ja tota tota mä oon tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tot
+[00:24:31] Minä: no morjestas kaikille niin eiku meillä on nyt neljäs osa tästä palaverista ja tota katsotaan nyt sitä asiakaspalautetta ja sit sitä massaexporttia niin kuka aloittaa tai halutaanko lähteä jostain tietystä kohdasta vai mennäänkö läpi
+[00:24:44] Muut: joo mä voin aloittaa tota niin siis oli tuo nordlund oy ja niillä on just se asia mitä ollaan mietitty ja tota niillä on semmonen tarve et ne tarvitsee massa-exportin laskutusdatalle tai no ei just massaexporttia vaan exporttia laskutusdatasta niille ja tota se on sellanen et niillä on tosi paljon rivejä ja ne haluaisi viedä ne pois systeemistä joten niinku tota se on prioriteetti nyt
+[00:25:09] Minä: jaha ok ja tota onko ne sanonu et minkälaisessa muodossa ne haluaa sen data vai onko se vielä auki tota koska jos me tehdään joku rajapinta niin siinä tulee semmosia kysymyksiä et mistä kohdasta aletaan ja mihin loppuu ja sit se formaatti tota
+[00:25:26] Muut: no tota ne sanoi et ensin csv ja json myöhemmin tai no ne sanoi et csv riittää alkuun ja sit ne kattoo sitkö ne tarvii jsonia myöhemmin tota niin siinä mielessä me ei tarvi nyt miettiä sitä jsonia ollenkaan niin se on hyvä ettei tarvi kahta muotoa yhtäaikaa tota
+[00:25:43] Minä: joo se on totta tota et jos tehdään vain csv ni se on yksinkertaisempi toteuttaa tota ja sit kun ne ottaa käyttöön ni sit mietitään json niin siinä on järkeä tota mutta tota antti tai kuka tekee arvioin tota paljonko tämä veisi aikaa tai kauan se kestää toteuttaa tota
+[00:26:00] Muut: antti arvioi työn kestävän 12 työpäivää ja tota se on aika iso summa tota kun se on pelkkä export niin tota antti sanoi et se sisältää testauksen ja tota rajapinnan ja sit sen ettei kaadu palvelin kun tulee iso massa tota ja sit se että ne pystyy hakemaan sen nopeasti tota
+[00:26:20] Minä: 12 työpäivää jaha tota se on tota paljon tota varsinki kun se on export niin tota mutta tota jos se on oikeesti 12 päivää niin meidän pitää varata resurssia tota tai tota onko se vain antti vai onko muillakin jotain osaa tota koska 12 päivää on aika pitkä aika jos se on yks ihminen tota
+[00:26:41] Muut: antti tekee suurimman osan tota ja sit mä voin auttaa testauksessa ja tota laura käy läpi kanssa tota mutta tota antti on päätekijä tota ja tota se pitää sisällään sen et ne testaa suurilla tiedostoilla tota niin se on tota siellä on ne sivutukset mukana tota
+[00:26:58] Minä: joo just tota sivutukset ja tota suurten tiedostojen käsittely on se mikä vie aikaa tota kun jos me tehdään niinku tota perus query ja sit dumpataan se ni se ei toimi tota kun se kaatuu tota tai sit se vie liian kauan tota joten meidän pitää miettiä miten se rajataan tota
+[00:27:18] Muut: tota niin tota meillä on ongelma siinä et jos asiakas valitsee kaikki laskut ja niillä on satoja tuhansia rivejä tota tai miljoonia niin tota palvelin ei kestä sitä et se ladataan kokonaan muistiin tota joten meidän pitää tehdä se streamaamalla tai tota sivuttain niin et se latautuu pala palalta tota
+[00:27:37] Minä: joo tota streamaus tai tota pageable export tota niin tota mutta tota csv on vaikea streamata tota jos se ei ole niinku tota et voi lähettää paloja tota tai tota se on mahdollista tota mutta tota jos asiakas lataa sen niin tota se on pitkä lataus tota tai tota se on sama tota mutta tota palvelin ei kuormitu niin paljoa tota
+[00:28:00] Muut: tota niin tota me tehdään se niinku tota async tota eli kun ne painaa export ni se menee johonkin jonoon tota ja sit ne saa linkin kun se on valmis tota tai tota ne voi odottaa tota mutta tota se on parempi tota ettei selaimen timeout tulee vastaan tota
+[00:28:18] Minä: joo tota se on totta tota et timeout on tota ongelma tota jos se kestää 20 minuuttia tota tai 30 niin tota selaimen ei jaksa tota joten se pitää olla niinku tota taustatyö tota ja sit ne saa sähköpostia tai tota ilmoituksen tota
+[00:28:34] Muut: tota ne sanoi et ne saa ilmoituksen tota tai tota et ne voi käydä kattoo et missä vaiheessa se on tota niin tota se on helppo toteuttaa tota kun meillä on jo tota task queue tota niin tota se on tota olemassa olevaa infraa tota niin se ei oo tota uusi juttu tota
+[00:28:54] Minä: joo tota mutta tota 12 päivää tota silti tota tuntuu paljon tota jos me käytetään olemassa olevia työkaluja tota tai tota tota onko antti huomioinut siinä arviossa sen et ne pitää testata tota eri kokoisilla datamäärillä tota tai tota tota onko se tota tota tota
+[00:29:11] Muut: antti sanoi et tota se on mukana tota kun se testaa tota ne generoi testidatan tota ja tota se ajaa sen tota läpi tota niin tota se on tota siellä tota 12 päivässä tota ja tota sit se on tota et se joutuu tota säätää tota indeksejä tota tota ettei se oo liian hidas tota
+[00:29:32] Minä: jaha tota indeksit tota se on tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tot
+[00:30:38] Minä: joo eli tota meill on nyt toi viides kohta tässä agendassa niin tota me käydään läpi tietoturva-auditointi tai no toi ulkopuolinen penetraatiotesti joka on tulossa
+[00:30:46] Minä: joo 14 tammikuuta on merkitty kalenteriin jo ja tota mikko sä varmistit ettei oo päällekkäisiä juttuja siihen asti niin tota ettei ole mikään kriittinen deploy päällä
+[00:30:56] Minä: joo tota just toi kysymys oli eteenpäin ettei oo selvää ja tota mikko sä voitko käydä läpi ne eri vaihtoehdot niiden kanssa niin tota et saadaan semmonen selkeä kuva
+[00:31:07] Minä: joo tota just toi salasanat niin tota meillä on nyt toi kahden vaiheen tunnistautuminen niin tota mutta tota tietyt legacy järjestelmät ei tue sitä niin tota se on vähän hankalaa
+[00:31:17] Minä: joo okei no siirrytään siihen kuulemma kiireelliseen asiaan eli pilvikustannuksiin ja testiympäristöihin koska se lasku oli vähän karu viime kuuna
+[00:31:26] Muut: joo tota noi pilvipalvelut kun ne nyt skaalautuu niin se voi olla totta kai hieman hankalaa ennustaa mutta meillä on nyt tiettyjä toimia
+[00:31:34] Minä: niin ja meidän pitää puhua siitä kuinka monta ympäristöä meillä on käytössä koska nyt niitä on viisi ja se on aika iso kokonaisuus
+[00:31:43] Muut: viisi on kyllä paljon mutta kehittäjät tarvitsee tilaa ja testit pyörii koko ajan niin ei voi vain sammuttaa kaikkia
+[00:31:49] Minä: ei tietenkään kaikesta ei puhuta mutta päätetään sammuttaa viidestä testiympäristöstä kolme öiksi ja viikonlopuiksi
+[00:31:54] Muut: öiksi ja viikonlopuiksi joo tota se on varmaan järkevää koska kukaan ei kehitä silloin niin aktiivisesti kuin päivällä
+[00:32:01] Minä: juuri niin ja säästö noin 1200 euroa kuukaudessa mikä on aika merkittävä määrä kun se kumuloituu vuoden aikana
+[00:32:07] Muut: 1200 euroa kuukaudessa joo se on totta kai hyvä summa mutta miten se vaikuttaa meidän kehittäjiin kun ne ei voi testata yöllä
+[00:32:16] Minä: no tota ei voi testata yöllä mutta kehittäjät on yleensä töissä päiväsaikaan niin se ei pitäisi olla ongelma
+[00:32:22] Muut: joo mutta jos joku tekee ylitöitä tai deployaa illalla niin silloin se ympäristö on pois päältä ja se voi aiheuttaa häiriöitä
+[00:32:30] Minä: niin tota siinä on tietty riski mutta joudutaan kompromissiin koska kuluja pitää hallita ja tämä on helpoin tapa leikata
+[00:32:37] Muut: joo ymmärrän kyllä mutta entä ne automaattisen skaalauksen jutut koska meillä on ollut joitakin ongelmia kun skaalaus ei ole toiminut oikein
+[00:32:45] Minä: automaattinen skaalaus on totta kai monimutkainen asia ja se vaatii paljon konfigurointia jotta se pelittää kunnolla
+[00:32:50] Muut: joo se on just se ongelma kun se skaalaa liian myöhään tai ei lainkaan ja sitte palvelu hidastuu tai kaatuu kokonaan
+[00:32:57] Minä: niin ja se voi maksaa enemmänkin kuin säästää jos se skaalaa jatkuvasti ylös ja alas ilman järkeä
+[00:33:04] Muut: joo tota meidän pitää miettiä miten saadaan skaalaus toimimaan paremmin niin ettei tarvitse leikata ympäristöjä niin rajusti
+[00:33:11] Minä: mutta nyt meillä on tämä päätös tehty ja se toteutetaan nyt heti koska rahat on tiellä
+[00:33:18] Muut: joo joo tota jari on luvannut hoitaa sen niin jari toteuttaa sen kuun loppuun mennessä
+[00:33:24] Minä: niin jari toteuttaa sen kuun loppuun mennessä ja me katsotaan sitten miten se toimii käytännössä
+[00:33:29] Muut: joo jari on kyllä tehnyt näitä aiemminkin niin eiköhän se onnistu mutta se vaatii testejä
+[00:33:35] Minä: niin tota testit pitää tehdä niin ettei mikään rikki tule ja kehittäjät voi jatkaa työntekoa normaalisti
+[00:33:42] Muut: joo tota kehittäjien tarpeet on totta kai tärkeetä ja ne valittaa aina kun jokin ympäristö on pois
+[00:33:49] Minä: niin tota se on normaalia mutta ne voi käyttää muita ympäristöjä tai deployata tuotantoon suoraan jos se on tarpeen
+[00:33:57] Muut: joo mutta tuotantoon ei voi testata rikkoutuvaa koodia niin se on hankala tilanne
+[00:34:02] Minä: ei tietenkään saa rikki tuotantoa mutta kehittäjät voi paikallisesti testata omalla koneellaan ennen deployausta
+[00:34:08] Muut: joo tota paikallinen testaus on hyvä mutta se ei vastaa täysin pilviympäristöä niin eroja voi tulla
+[00:34:15] Minä: niin tota eroja voi tulla mutta se on riski mikä on otettava kun säästetään rahaa
+[00:34:21] Muut: joo tota kyllä mutta entä ne viikonloppuun liittyvät asiat koska jos jotain ongelmaa tulee viikonloppuna niin kuka sitä hoitaa
+[00:34:27] Minä: no tota yleensä viikonloppuna ei ole kritiikkiä ja ongelmat hoituu maanantaina
+[00:34:30] Muut: joo tota se on totta mutta jos joku järjestelmä kaatuu niin se voi olla iso juttu
+[00:34:35] Minä: ei tietenkään saa kaatua mutta näillä ympäristöillä ei ole kriittisiä prosesseja niin ne voi olla pois
+[00:34:40] Muut: joo tota ne on ei-kriittisiä ympäristöjä niin se on hyvä tietää ja silloin se riski on pieni
+[00:34:46] Minä: juuri niin ja tota meidän pitää informoida kaikki kehittäjät siitä että ympäristöt on pois yöllä ja viikonloppuisin
+[00:34:52] Muut: joo tota se pitää tehdä heti kun jari on saanut konfiguraation valmiiksi niin ettei kukaan hämmenny
+[00:34:59] Minä: niin tota me tehdään se viestintä heti kun päätös on teknisesti tehty
+[00:35:03] Muut: joo tota mutta entä ne automaattisen skaalauksen ongelmat kun se ei aina toimi niin meidän pitää korjata ne erikseen
+[00:35:09] Minä: niin tota automaattinen skaalaus vaatii lisää tutkimusta ja testaamista niin se on erillinen projekti
+[00:35:15] Muut: joo tota meidän pitää miettiä miten saadaan skaalaus oikein niin ettei se ylitaluttaudu tai alitaluttaudu
+[00:35:22] Minä: niin tota se on vaikea ongelma mutta tota meillä on joitakin ideoita siihen niin jatketaan keskustelua myöhemmin
+[00:35:28] Muut: joo tota mutta nyt keskitytään tähän ympäristöjen sammuttamiseen niin saadaan se raha talteen
+[00:35:33] Minä: juuri niin ja tota säästö noin 1200 euroa kuukaudessa on totta kai hyvä lisä budjettiin
+[00:35:39] Muut: joo tota 1200 euroa kuukaudessa on paljon kun se on kaksitoista tuhatta vuodessa niin se on merkittävä
+[00:35:45] Minä: niin tota se on merkittävä ja tota meidän pitää käyttää se järkevästi johonkin hyödylliseen
+[00:35:50] Muut: joo tota ehkä siihen kehitysprojektiin tai uuteen työkaluun tai mihin tahansa
+[00:35:54] Minä: niin tota se on hyvä idea mutta tota nyt keskitytään siihen että jari saa sen valmiiksi
+[00:36:01] Muut: joo tota jari toteuttaa sen kuun loppuun mennessä niin se on deadline niin siinä on painetta
+[00:36:07] Minä: niin tota deadlinen täytyy pitää koska meidän budjetti on tiukka niin se ei voi siirtyä
+[00:36:14] Muut: joo tota jari kyllä pystyy siihen mutta tota jos tulee ongelmia niin se voi venyä
+[00:36:21] Minä: ei tietenkään saa venyä niin tota meidän pitää varmistaa että kaikki on valmiiksi ajoissa
+[00:36:27] Muut: joo tota meidän pitää tehdä tarkistuslista niin ettei mikään unohtuu kun jari tekee muutokset
+[00:36:32] Minä: niin tota tarkistuslista on hyvä idea niin tota tehdään se yhdessä
+[00:36:37] Muut: joo tota tehdään se niin tota se helpottaa paljon kun on selkeät ohjeet
+[00:36:43] Minä: niin tota ja tota meidän pitää myös testata että ne ympäristöt todella sammuu öisin ja viikonloppuisin
+[00:36:50] Muut: joo tota testaus on tärkeää niin tota meidän pitää varmistaa ettei mikään päällä jää
+[00:36:57] Minä: niin tota jos jotain jää päällä niin se maksaa rahaa niin tota se on huono
+[00:37:04] Muut: joo tota se on huono niin tota meidän pitää olla tarkkoja
+[00:37:09] Minä: niin tota ja tota mitä jos joku kehittäjä unohdat ja deployaa silloin kun ympäristö on pois niin tota mitä tehdään
+[00:37:16] Muut: joo tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se on tota se
+[00:38:06] Minä: joo okei niin meillä on tässä nyt sitten tuota tuotekehityksen tiekartta ensi vuoden ensimmäiselle neljännekselle ja tota ajatus on että käydään läpi ne isoimmat jutut mitä halutaan tehdä niin että saadaan selkeä suunta sille mitä tehdään ja mitä ei
+[00:38:21] Muut: no joo tota hyvä idea mutta ei oo varmaa että kaikki on käyny läpi niitten dokumenttien kanssa jotka lähetin eilen illalla niin joo tota sana onko sä nähny ne
+[00:38:33] Minä: en oo ehtinyt vielä katsoa kunnolla mutta tota ajattelin että aloitetaan ihan siitä perusasiasta että mitkä on ne meidän tärkeimmät featuret nyt sitten kun meillä on se no resurssit vähän tiukassa
+[00:38:45] Muut: joo tota niin se on totta meillä on nyt kolme kehittäjää ja yksi designeri ja tota se designeri on sairastanut koko viikon niin joo kapasiteetti ei oo ihan maksimissaan
+[00:38:56] Minä: no just sitä halusin sanoakin että tota meidän pitää olla rehellisiä itsemme kanssa siitä mikä on mahdollista tehdä ensi neljänneksellä koska no tota meillä on myös se se koodin refaktorointi joka on jäänyt vähän kesken
+[00:39:09] Muut: joo se refaktorointi tota se on aina se vaikea kysymys että pitääkkö se ottaa mukaan tiekarttaan vai ei koska tota se ei oo näkyvää asiakkaalle mutta no joo se on tärkeää
+[00:39:21] Minä: no tota ajattelin että jos me priorisoidaan niin tota mä ehdotan että me tehdään sellainen ratkaisu että päätetään priorisoida sso-kirjautuminen (saml) tumman teeman edelle
+[00:39:29] Muut: joo tota sso se on se on iso juttu mutta tota miksi juuri nyt koska no tota se vaatii paljon töitä ja tota meillä on se tumma teema joka on ollut tota se on ollut odotettu juttu
+[00:39:43] Minä: no tota ajattelin että tota monet asiakkaat on kyselleet sitä sso:ta ja tota jos me halutaan kasvattaa yrityksiä niin no tota se sso on usein pakollinen vaatimus niille isommille asiakkaille
+[00:39:55] Muut: joo tota se on totta mutta tota tumma teema on tota se on helppo myydä ja tota se näyttää hyvältä demossa
+[00:40:03] Minä: no tota joo mutta tota ajattelin että tota sanna keskustelee asiakkaiden kanssa sso-vaatimuksista ja tuo yhteenvedon seuraavaan palaveriin
+[00:40:09] Muut: joo tota hyvä juttu tota sana sä hoidat sen
+[00:40:12] Minä: no tota minun mielestäni se on ihan järkevää että tota saadaan dataa siitä että tota kuinka moni asiakas oikeasti tarvitsee sitä ja tota mitä he vaativat sen kanssa
+[00:40:22] Muut: joo tota joo mä voin jutella niiden kanssa tota mutta tota se saml on tota se on vähän hankala teknisesti koska tota meidän auth-palvelu ei oo valmis siihen sellaisenaan
+[00:40:32] Minä: no tota niin se onkin se seuraava juttu että tota keskustelua kapasiteetista ja riippuvuuksista koska tota jos me tehdään sso niin tota kuka tekee sen backendin
+[00:40:42] Muut: no tota mikko tai tota eiku se on tota mikko on nyt siinä tota siinä vanhassa projektissa niin tota hän ei oo täysin vapaa
+[00:40:50] Minä: joo tota joo se on ongelma tota koska tota se sso vaatii että tota joku tuntee sen infrastruktuurin hyvin
+[00:40:56] Muut: joo tota ja tota se riippuu myös siitä että tota meillä on se tota se api-gateway joka tota se pitää päivittää tota se on tota se riippuvuus on iso
+[00:41:07] Minä: no tota joo mä huomasin sen että tota se api-gateway on tota se versio on vähän vanha ja tota se ei tue joitakin uusia standardeja
+[00:41:17] Muut: joo tota joo se on totta tota jos me päivitetään se niin tota se vie aikaa tota se ei oo vaan pieni update tota se on tota se on migraatio
+[00:41:27] Minä: no tota joo se on tota se on hyvä huomioida tota että tota se aikataulu venyy tota jos me ei oteta huomioon niitä riippuvuuksia
+[00:41:35] Muut: joo tota tota ja tota se kapasiteetti tota jos me laitetaan kaikki tähän sso:hon niin tota mitä me jätetään pois
+[00:41:42] Minä: no tota ajattelin että tota se tota se tota no se tota joku pienempi bug-fix tota tai tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota se tota
+[00:42:49] Minä: no niin joo meillä on tässä vielä tuo yksi iso juttu jäljellä eli dokumentaatio ja uusien työntekijöiden perehdytys niin kuin aikaisemmin sovittiin tai ei ehkä sovittu mutta ajateltiin käydä läpi koska tämä alkaa olla kriittinen kohta kun uusia tulokkaita tulee jatkuvasti ja minä en jaksa enää selittää samoja juttuja kymmenen kertaa viikossa joten joten katsotaan miten me tämä hoidetaan niin tota niin kuin sanoinkin että meidän nykyinen wiki on vähän niin kuin tuhon partaalla tai sitten se on jo tuhoutunut ja siellä on vanhoja linkkejä ja vanhoja ohjeita jotka ei enää päde ja se on hämmentävää uusille ihmisille ja vanhoillekin kun kuka muistaa mitä milloinkin on muutettu niin tota joo ja minä mietin että meillä voisi olla jokin parempi paikka tälle kaikelle ja docusaurus näytti hyvältä vaihtoehdolta niin joo
+[00:43:35] Muut: no joo mutta tota onko meillä aikaa tehdä se nyt kun me ollaan tässä sprintissä kiinni ja tota no se on vähän työlästä siirtää kaikki nuo markdownit ja kuvat ja tota se ei ole niin helppoa kuin miltä se kuulostaa ja minusta tuntuu että meidän kannattaisi odottaa kunnes meillä on vähän tilaa ja tota ja myös se että kuka omistaa perehdytysoppaan ei ole sovittu ja se on semmoinen iso kysymys merkitty avoimeksi kysymykseksi ja tota niin kuin minä sanoin että kuka omistaa perehdytysoppaan ei sovittu niin meidän pitäisi ehkä sopia siitä ennen kuin aletaan tehdä mitään uutta ja tota ja tota se on tärkeää että joku on vastuussa siitä että oppaat pysyy ajan tasalla ja tota niin kuin minä sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on vähän hankala tilanne ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on avoin kysymys ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on tärkeä asia ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:44:58] Minä: no tota niin kuin joo se perehdytysopas on tärkeä mutta tota nyt meillä on tämä tekninen dokumentaatio ja tota minusta tuntuu että sen pitäisi olla ensimmäinen askel ja tota se on jotenkin helpompaa siirtää tekninen dokumentaatio docusaurus-alustalle kuin tehdä alusta asti uusi perehdytysopas ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on semmoinen selkeä deadline ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on hyvä ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on tärkeä asia ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:45:58] Muut: no joo mutta tota se on kiva että jari tekee sen mutta tota mitä tapahtuu sen jälkeen ja tota meillä on edelleen se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on avoin kysymys ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:46:38] Minä: no tota niin kuin joo se perehdytysopas on eri asia ja tota me voitaisiin ehkä sopia siitä erikseen ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:47:27] Muut: no joo mutta tota se on kiva että se sovittiin mutta tota entä ne vanhentuneet ohjeet ja tota wiki on täynnä vanhoja juttuja ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:47:53] Minä: no tota niin kuin joo se wiki on vähän sekaisin ja tota meillä on paljon vanhoja sivuja jotka ei enää päde ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:48:24] Muut: no joo mutta tota se on tärkeää että me käydään läpi ne vanhentuneet ohjeet ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:48:47] Minä: no tota niin kuin joo ja tota meillä on myös se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on avoin kysymys ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:49:12] Muut: no joo mutta tota se on kiva että se on merkitty avoimeksi mutta tota meidän pitäisi ehkä sopia siitä ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:49:31] Minä: no tota niin kuin joo ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:49:50] Muut: no joo mutta tota se on kiva että se sovittiin mutta tota entä ne vanhentuneet ohjeet ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:50:03] Minä: no tota niin kuin joo ja tota meillä on myös se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:50:16] Muut: no joo mutta tota se on kiva että se on merkitty avoimeksi mutta tota meidän pitäisi ehkä sopia siitä ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:50:29] Minä: no tota niin kuin joo ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:50:44] Muut: no joo mutta tota se on kiva että se sovittiin mutta tota entä ne vanhentuneet ohjeet ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:50:56] Minä: no tota niin kuin joo ja tota meillä on myös se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:51:09] Muut: no joo mutta tota se on kiva että se on merkitty avoimeksi mutta tota meidän pitäisi ehkä sopia siitä ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:51:21] Minä: no tota niin kuin joo ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:51:34] Muut: no joo mutta tota se on kiva että se sovittiin mutta tota entä ne vanhentuneet ohjeet ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:51:46] Minä: no tota niin kuin joo ja tota meillä on myös se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:51:59] Muut: no joo mutta tota se on kiva että se on merkitty avoimeksi mutta tota meidän pitäisi ehkä sopia siitä ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:52:12] Minä: no tota niin kuin joo ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:52:26] Muut: no joo mutta tota se on kiva että se sovittiin mutta tota entä ne vanhentuneet ohjeet ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:52:38] Minä: no tota niin kuin joo ja tota meillä on myös se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:52:50] Muut: no joo mutta tota se on kiva että se on merkitty avoimeksi mutta tota meidän pitäisi ehkä sopia siitä ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:53:02] Minä: no tota niin kuin joo ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:53:15] Muut: no joo mutta tota se on kiva että se sovittiin mutta tota entä ne vanhentuneet ohjeet ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:53:28] Minä: no tota niin kuin joo ja tota meillä on myös se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:53:41] Muut: no joo mutta tota se on kiva että se on merkitty avoimeksi mutta tota meidän pitäisi ehkä sopia siitä ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:53:55] Minä: no tota niin kuin joo ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää tekninen dokumentaatio docusaurus-alustalle ja tota niin kuin sanoin että jari tekee siirron tammikuun loppuun mennessä niin se on sovittu
+[00:54:09] Muut: no joo mutta tota se on kiva että se sovittiin mutta tota entä ne vanhentuneet ohjeet ja tota niin kuin sanoin että keskustelua vanhentuneista ohjeista ja wikin tilasta niin se on tärkeä asia
+[00:54:21] Minä: no tota niin kuin joo ja tota meillä on myös se kysymys että kuka omistaa perehdytysoppaan ei sovittu ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:54:35] Muut: no joo mutta tota se on kiva että se on merkitty avoimeksi mutta tota meidän pitäisi ehkä sopia siitä ja tota niin kuin sanoin että kuka omistaa perehdytysoppaan ei sovittu niin se on merkitty avoimeksi
+[00:54:47] Minä: no tota niin kuin joo ja tota nyt meillä on tämä siirto ja tota niin kuin sanoin että päätetään siirtää
+[00:54:56] Minä: no joo nyt me ollaan siinä kohdassa missä meidän pitäis käsitellä sit tota teknistä velkaa ja testiautomaatiota niin haluisin että joku ottaa sanasen alkuun ja kertoo mitä on tapahtunut
+[00:55:06] Muut: joo tota eli antti siellä oisko sulla jotain sanottavaa kun sä olit tehny tota analyysia niistä meidän testihän ne on vähän niin ja näin
+[00:55:14] Minä: joo mä näin just eilen että kolme testiä meni rikki ja ne oli kyllä lähteneet läpi ekaa kertaa ikinä ja nyt sit ne on jumiutunut siihen ci-putkeen
+[00:55:25] Muut: niin tota no se on just se flaky testi juttu että ne ei oo deterministisiä ollenkaan ja mä oon ihmetellyt että miksi ne ei oo vakautuneet vaikka me on yritetty niittää niitä
+[00:55:37] Minä: just tota niillä on se timing ongelma ehkä tai sit ne luottaa johonkin ulkoiseen palveluun joka on hidas
+[00:55:43] Muut: joo ja sit toi ci kun se on hitaampi kuin saapas niin se ei auta mitään jos testit kestää ikuisuuden meillähän on nyt keskimäärin kaksikymmentäviisi minuuttia pelkkä build ja test
+[00:55:55] Minä: joo se on totta tota eli meillä on nyt kaksi ongelmaa yksi on että testit ei luota toisiinsa ja toinen on että se prosessi on hidas niin kumman me puretaan ensin
+[00:56:08] Muut: no tota mä ajattelin ettei meillä oo resursseja tehdä kummallekkin kerralla mutta antti sano ettei hän pysty tekemään kaikkea yksin
+[00:56:15] Minä: joo antti sä olet siellä hiljaa mitä sä sanot
+[00:56:20] Muut: tota no mä ajattelin että jos me päätetään että jokaisen sprintin kapasiteetista 20 prosenttia varataan tekniselle velalle niin mä voisin keskittyä siihen että mä otan vastuun end-to-end-testien vakauttamisesta ja raportoin tilanteesta 8 joulukuuta mennessä
+[00:56:33] Minä: aha tota okei se kuulostaa järkevältä mutta tota 20 prosenttia on aika iso pala meillä on paljon featureita tulossa
+[00:56:41] Muut: joo tota mutta jos me ei tehdä sitä niin meillä on jatkuvasti nuo flaky testit ja ne syö mun aikaani kun mä jouduin eilen aamulla debuggaamaan sitä samaa testiä kolme kertaa
+[00:56:52] Minä: joo ymmärrän mä tota no joo sanoo sana sä olet hiljaa mitä sä ajattelet
+[00:56:59] Muut: tota no mä oon vähän huolissani siitä koodikatselmoinnista kun tota meillä on nyt se käytäntö että kaikki reviewit pitäs olla nopeita mutta tota jos meillä on tekninen velka niin koodi on sotkuista ja reviewit kestää kauemmin
+[00:57:12] Minä: just tota se on se dilemma kun me halutaan nopeutta mutta laatu vaatii aikaa niin mitä tehdään
+[00:57:20] Muut: tota no me voitaisiin ehkä siirtää joitakin revieweitä myöhemmäs tai sit ottaa käyttöön ne automaattiset linters paremmin
+[00:57:27] Minä: joo mutta tota linters ei korvaa ihmisen katselmaa kun tota arkkitehtuuri on rikki
+[00:57:31] Muut: joo antti sä sanoit että sä raportoit sen 8 joulukuuta mennessä niin tota mitä sä tarkoitat raportoinnilla tarkemmin
+[00:57:38] Muut: tota no mä teen listan siitä että mitkä testit on vakaita ja mitkä ei ja ehdotan muutoksia niihin kohtiin missä on se epävakaat testit ja tota sit mä voin ehkä ehdottaa jotain refaktoroitavia kohteita
+[00:57:50] Minä: okei tota joo se on hyvä mutta tota sit meillä on se ci hitaus asia niin kuka tekee jotain sille
+[00:57:59] Muut: tota no jarik sä oot tehnyt tota pipelineniä niin mitä sä sanot
+[00:58:05] Minä: joo tota jarik oli poissa tänään mutta tota mä muistan että hän sanoi että meillä on liikaa integraatiotestejä jotka pyörii ci:ssä
+[00:58:14] Muut: joo tota se on totta ja sit meillä on ne unit testit jotka on hitaita koska ne ei oo mockattu kunnolla
+[00:58:22] Minä: just tota no mä luulen että meidän täytyy ehkä priorisoida ne testit joita me oikeasti tarvitaan jatkuvasti ja ne hitaat integrointi testit voitaisiin ehkä ajaa öisin tai sit erillisenä ajastettuna jobina
+[00:58:35] Muut: tota no se vaatisi tota infrastruktuuri muutoksia ja tota se ei oo mikään pieni juttu se vaatisi tota että meillä on erillinen ympäristö tai sit meillä on resource quota jostain
+[00:58:45] Minä: joo tota mutta tota se on se tekninen velka jota me käsitellään niin tota jos me varataan se 20 prosenttia niin tota antti voi ottaa sen end-to-end testit ja sit joku muu voi ottaa sen ci:n nopeuttamisen
+[00:59:00] Muut: tota no kuka ottaa sen ci:n jos ei jarik oo paikalla
+[00:59:03] Minä: tota no sanna sä voisitko ehkä auttaa siinä tai tota katsoa ne build konfiguraatiot
+[00:59:08] Muut: tota no mä en oo niin tottunu tota ci-ympäristöön kuin tota antti tai jarik mutta tota mä voin katsoa mitä siellä on
+[00:59:16] Minä: joo tota mutta tota älä luvata liikaa jos sä et tiedä siitä niin tota ehkä me pidetään kokous ensi viikolla siitä
+[00:59:25] Muut: joo tota ok mutta tota sit meillä on se koodikatselmoinnin käytäntö asia tota minusta tuntuu että meillä ei oo selkeää linjaa sille kuinka syvälle meidän pitää mennä
+[00:59:34] Minä: just tota no tota se riippuu siitä mitä koodia reviewataan tota jos se on core logiikka niin tota meidän pitää olla tarkkoja
+[00:59:41] Muut: tota no mutta tota jos meillä on deadline niin tota me emme ehdi olla tarkkoja ja sit tota se tekninen velka kasvaa
+[00:59:50] Minä: tota no tota se on se kierresilmä tota jos me ei tehdää revieweitä kunnolla niin tota se bugit tulee tuotantoon ja sit tota meillä on hotfixeja jotka vievät enemmän aikaa kuin ne reviewit olisi vienyt
+[01:00:03] Muut: joo tota se on totta tota no antti sä sanoit sen asian siitä 8 joulukuuta niin tota onko se tiukka deadline
+[01:00:11] Minä: tota no tota se on hyvä maali tota mutta tota jos se ei onnistu niin tota me käydään se läpi sitten
+[01:00:20] Muut: tota no mä pyrin siihen tota mutta tota jos ne testit on liian hajanaisia niin tota se voi kestää kauemmin
+[01:00:27] Minä: tota no tota mutta tota 20 prosenttia on sit varattu sille tota niin tota ettei meillä oo painetta tehdä featureita sen päälle
+[01:00:34] Muut: joo tota se on hyvä että se on erillinen bucket tota muuten tota se uppoaa siihen backlogiin
+[01:00:41] Minä: just tota tota mä ajattelin että me tehdään se backlog item siihen tech debt sprinttiin niin tota se näkyy selkeästi
+[01:00:49] Muut: tota no tota mutta tota tota sit tota meillä on se flaky test ongelma joka on akuutti tota sit tota se ei oo sit pelkkä tech debt tota se on blockeri
+[01:01:01] Minä: tota no tota se on totta tota mutta tota anttin vastuualue on just se end-to-end testien vakauttaminen tota niin tota se on siinä
+[01:01:09] Muut: tota no tota sit tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tota tot

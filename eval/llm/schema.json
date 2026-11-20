@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "summary", "decisions", "action_items", "open_questions", "people", "projects"],
+  "properties": {
+    "title": {"type": "string", "description": "Short Finnish title, max about 70 characters, no date."},
+    "summary": {"type": "string", "description": "Finnish summary, 3-8 sentences, plain text."},
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["decision", "rationale"],
+        "properties": {
+          "decision": {"type": "string"},
+          "rationale": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "action_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["task", "owner", "due_text", "due_date"],
+        "properties": {
+          "task": {"type": "string"},
+          "owner": {"type": ["string", "null"], "description": "Person who does it, as named in the source. Use \"Minä\" for the user. null if not stated."},
+          "due_text": {"type": ["string", "null"], "description": "Deadline exactly as said in the source, null if none stated."},
+          "due_date": {"type": ["string", "null"], "description": "YYYY-MM-DD only if due_text can be resolved from the given meeting date, else null."}
+        }
+      }
+    },
+    "open_questions": {"type": "array", "items": {"type": "string"}},
+    "people": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "role"],
+        "properties": {
+          "name": {"type": "string"},
+          "role": {"type": ["string", "null"], "description": "Role only if the source states it."}
+        }
+      }
+    },
+    "projects": {"type": "array", "items": {"type": "string"}, "description": "Projects, systems, products, customers and topics mentioned."}
+  }
+}

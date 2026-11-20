@@ -1,0 +1,6 @@
+Meeting date: {{DATE}} ({{WEEKDAY}})
+
+Partial notes, in time order:
+{{PARTS}}
+
+Return the merged final notes as JSON.

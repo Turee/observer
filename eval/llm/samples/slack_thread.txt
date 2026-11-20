@@ -1,0 +1,17 @@
+[2026-11-16 09:12] Laura Heikkinen: Huomenta! Staging-ympäristö on taas jumissa, deploy ei mene läpi. Kenellä on tietoa mikä on vialla?
+[2026-11-16 09:15] Jari Nieminen: Näyttäisi että levy on täynnä, docker-imaget kasaantuu eikä niitä siivota. Katsoin äsken, 94 % käytössä.
+[2026-11-16 09:16] Laura Heikkinen: Ahaa. Saako ne siivottua turvallisesti vai tarviiko jonkun hyväksyä?
+[2026-11-16 09:19] Jari Nieminen: Voin ajaa prune-komennon, ei pitäisi vaikuttaa mihinkään käytössä olevaan. Teen sen nyt.
+[2026-11-16 09:31] Jari Nieminen: Valmis, levyä vapautui 120 Gt. Deploy pitäisi nyt onnistua. :white_check_mark:
+[2026-11-16 09:33] Laura Heikkinen: Kiitos, toimii! :tada:
+[2026-11-16 09:40] Mikko Salo: Ei tämä kuitenkaan ratkaise perusongelmaa. Tarvitaan ajastettu siivous, muuten sama toistuu parin viikon päästä.
+[2026-11-16 09:44] Jari Nieminen: Totta. Ehdotan cron-jobia joka ajaa prunen joka sunnuntai yöllä. Voin tehdä sen tällä viikolla.
+[2026-11-16 09:46] Mikko Salo: Joo, mutta pitäisikö samalla nostaa levyn kokoa? 200 Gt alkaa olla pieni kun buildeja on päivässä kymmeniä.
+[2026-11-16 09:52] Sanna Korhonen: Levyn kasvatus vaatii infra-tiimin hyväksynnän ja se maksaa. En tiedä onko budjetissa. Kuka kysyy Villeltä?
+[2026-11-16 09:55] Mikko Salo: Kysyn Villeltä huomenna ja kerron täällä.
+[2026-11-16 10:03] Laura Heikkinen: Sovitaanko siis näin: Jari tekee cron-siivouksen perjantaihin mennessä, Mikko selvittää levyn kasvatuksen Villeltä, ja katsotaan uudelleen ensi maanantaina?
+[2026-11-16 10:04] Jari Nieminen: Sopii.
+[2026-11-16 10:04] Mikko Salo: Sopii mulle.
+[2026-11-16 10:06] Sanna Korhonen: Yksi kysymys vielä: pitäisikö meidän myös miettiä siirtyäkö GitHub Actionsin hosted runnereihin kokonaan? Silloin tätä ongelmaa ei olisi.
+[2026-11-16 10:09] Jari Nieminen: Se on isompi päätös, ja turvallisuustiimi ehkä vastustaa kun koodi kulkisi ulkoisten koneiden kautta. Ei ratkaista tässä.
+[2026-11-16 10:10] Laura Heikkinen: Otetaan se erikseen arkkitehtuuripalaverissa.

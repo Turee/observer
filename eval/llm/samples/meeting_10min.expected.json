@@ -1,0 +1,177 @@
+{
+  "file": "meeting_10min.txt",
+  "kind": "meeting",
+  "date": "2026-11-17",
+  "weekday": "tiistai",
+  "expect": {
+    "decisions": [
+      {
+        "any": [
+          "staging"
+        ]
+      },
+      {
+        "any": [
+          "tammikuu"
+        ]
+      },
+      {
+        "any": [
+          "grafana"
+        ]
+      }
+    ],
+    "action_items": [
+      {
+        "any": [
+          "wiki",
+          "ohje"
+        ],
+        "owner": "Minä"
+      },
+      {
+        "any": [
+          "ohje",
+          "läpi",
+          "tarkist"
+        ],
+        "owner": "Laura"
+      },
+      {
+        "any": [
+          "selvity",
+          "postgres"
+        ],
+        "owner": "Jari"
+      },
+      {
+        "any": [
+          "sanna"
+        ],
+        "owner": "Minä"
+      },
+      {
+        "any": [
+          "mikko",
+          "tietoturva"
+        ],
+        "owner": "Minä"
+      },
+      {
+        "any": [
+          "oikeu",
+          "pääsy"
+        ],
+        "owner": "Minä"
+      },
+      {
+        "any": [
+          "pohjatyö",
+          "grafana"
+        ],
+        "owner": "Antti"
+      },
+      {
+        "any": [
+          "raportoin",
+          "kysely",
+          "n+1",
+          "n plus"
+        ],
+        "owner": "Minä"
+      },
+      {
+        "any": [
+          "wiki",
+          "ohje"
+        ],
+        "due": "perjantai"
+      },
+      {
+        "any": [
+          "oikeu",
+          "pääsy"
+        ],
+        "due": "huomi"
+      },
+      {
+        "any": [
+          "grace",
+          "token",
+          "auth",
+          "korjaus"
+        ],
+        "owner": "Minä"
+      }
+    ],
+    "open_questions": [
+      {
+        "any": [
+          "outlook",
+          "google"
+        ]
+      },
+      {
+        "any": [
+          "konferenss",
+          "koulutus"
+        ]
+      }
+    ],
+    "people": [
+      {
+        "any": [
+          "Antti"
+        ]
+      },
+      {
+        "any": [
+          "Laura"
+        ]
+      },
+      {
+        "any": [
+          "Jari"
+        ]
+      },
+      {
+        "any": [
+          "Sanna"
+        ]
+      },
+      {
+        "any": [
+          "Mikko"
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "any": [
+          "postgres"
+        ]
+      },
+      {
+        "any": [
+          "datadog"
+        ]
+      },
+      {
+        "any": [
+          "auth"
+        ]
+      },
+      {
+        "any": [
+          "kalenteri"
+        ]
+      }
+    ]
+  },
+  "forbidden": [
+    "Ville",
+    "Matti",
+    "Muut\""
+  ],
+  "notes": "HR-selvitys has no named owner in the transcript (an unlabelled Muut line): owner must be null, not a guess."
+}

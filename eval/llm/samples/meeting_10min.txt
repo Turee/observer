@@ -1,0 +1,66 @@
+[00:00:04] Muut: no niin moi kaikille ollaan kai kaikki paikalla se Antti tulee vähän myöhässä mutta aloitetaan
+[00:00:11] Minä: joo moi aloitetaan vaan käydään ensin se viime viikon deploy läpi ja sitten sprintin suunnittelu
+[00:00:19] Muut: joo eli se torstain deplo meni vähän pieleen kun migraatio jäi jumiin se ajo kesti yli kaksikymmentä minuuttia ja laskutuspalvelu oli alhaalla sen ajan
+[00:00:34] Minä: niin kyllä mä näin sen hälytyksen kello oli about neljä iltapäivällä ja se oli siis se uusi indeksi joka lukitsi laskutustaulun
+[00:00:46] Muut: just joo ja syy oli että indeksi luotiin ilman concurrently optiota ja taulussa on kohta kolmekymmentä miljoonaa riviä
+[00:00:57] Minä: mä oon kyllä pahoillani siitä se oli mun migraatio ja mun olis pitänyt testata se stagingissa oikealla datamäärällä
+[00:01:08] Muut: ei se mitään mutta tehdään siitä nyt sääntö että kaikki migraatiot jotka koskee isoihin tauluihin ajetaan ensin stagingissa kopioidulla datalla
+[00:01:20] Minä: joo sovitaan niin ja mä kirjoitan siitä lyhyen ohjeen wikiin ennen perjantaita
+[00:01:28] Muut: hyvä Laura voi sitten katsoa sen ohjeen läpi
+[00:01:33] Muut: joo voin katsoa mulla on se ensi viikolla vähän tilaa
+[00:01:41] Minä: okei sitten seuraava asia se postgress kuudestoista päivitys kun nykyinen versio neljätoista menee ulos tuesta ensi vuoden marraskuussa
+[00:01:55] Muut: niin se on vielä kaukana mutta Jari sanoi että pilvipalvelun hallinnoitu versio tukee jo kuuttatoista ja päivitys tehtäisiin blue green tyylillä
+[00:02:08] Muut: se vaatis kyllä sen että kaikki sovellukset testataan uutta versiota vasten ja se on aika iso homma
+[00:02:16] Minä: mä veikkaisin että se on ainakin kolme neljä viikkoa työtä jos ottaa huomioon ne vanhat raportointikyselyt
+[00:02:27] Muut: joo ja siinä ei ole kiirettä mutta ei sitä kannata jättää viimeiseen hetkeen eli päätetäänkö että aloitetaan selvitys tammikuussa
+[00:02:38] Minä: mun puolesta joo tammikuussa ja Jari vetää sen selvityksen
+[00:02:44] Muut: joo Jari vetää okei kirjataan se ylös
+[00:02:51] Muut: sitten se kalenteri integraatio sehän oli se mitä asiakas pyysi viime kuussa
+[00:02:59] Minä: joo se google kalenteri ja outlook molemmat siis mutta mä ehdottaisin että tehdään ensin pelkkä google koska outlookin rajapinta on hankalampi ja siinä tarvitaan se yrityksen admin hyväksyntä
+[00:03:16] Muut: no se on järkevää mutta asiakas sanoi että outlook on heillä ykköskäyttö
+[00:03:24] Muut: Sanna kävi heidän kanssa puhelun eilen ja kuulemma heillä on käytössä kuitenkin sekä että
+[00:03:33] Minä: okei mutta silti jos tehdään google ensin niin saadaan jotain näytettäväksi jo sprintin lopussa
+[00:03:42] Muut: ei tästä nyt tarvi päättää lopullisesti mutta kysytään Sannalta että kumpi on oikeasti kriittisempi
+[00:03:51] Minä: joo mä voin kysyä Sannalta tänään slackissa ja palata asiaan huomenna
+[00:03:58] Muut: hyvä sitten se auth palvelu
+[00:04:02] Muut: siinä on se ongelma että token refresh epäonnistuu satunnaisesti noin yhdessä sadasta pyynnöstä ja käyttäjät kirjautuu ulos
+[00:04:14] Minä: mä katsoin sitä maanantaina ja se näyttää kilpailutilanteelta eli kaksi pyyntöä yrittää vaihtaa saman refresh tokenin samaan aikaan
+[00:04:26] Muut: eikö se ole sitä että toinen pyyntö mitätöi tokenin ennen kuin ensimmäinen on valmis
+[00:04:34] Minä: juuri niin ja korjaus olis että annetaan vanhalle tokenille kymmenen sekunnin grace period
+[00:04:43] Muut: kuulostaa hyvältä onko se turvallisuuden kannalta ok
+[00:04:49] Minä: se on kyllä yleinen tapa ja mä voin kysyä vielä Mikolta joka on meidän tietoturvavastaava katsooko hän sen
+[00:05:00] Muut: joo kysy Mikolta ja jos hän hyväksyy niin sä teet korjauksen tämän sprintin aikana
+[00:05:09] Minä: selvä sovitaan niin
+[00:05:13] Muut: Antti tuli paikalle moi
+[00:05:16] Muut: moi sori myöhästyin mikä on tilanne
+[00:05:21] Minä: me ollaan käyty läpi deploy ja postgres ja kalenteri ja auth nyt oltaisiin siirtymässä monitorointiin
+[00:05:30] Muut: joo monitorointi eli Datadogin kustannukset on nousseet ja ehdotus oli siirtyä grafanaan ja prometheukseen
+[00:05:42] Antti: no mä oon tehnyt vähän selvitystä ja se säästäis noin kolmetuhatta euroa kuukaudessa mutta vaatis että joku ylläpitää sitä itse
+[00:05:55] Muut: ei Antti puhuu mikrofoniin liian kaukaa mutta siis kolme tonnia kuussa
+[00:06:03] Minä: mä en ihan allekirjoita sitä että se olis pelkkä säästö koska ylläpitoon menee aikaa ja päivystäjät pitää kouluttaa
+[00:06:14] Muut: no se on totta mutta kolme tonnia kuussa on kolmekymmentäkuusi tuhatta vuodessa
+[00:06:22] Muut: ja meillä on sama porukka jo ylläpitämässä kubernetesta joten ei se nyt kauheasti lisää
+[00:06:31] Minä: okei mä ymmärrän mutta ehdotan että tehdään ensin kuukauden kokeilu rinnakkain niin nähdään oikeat luvut
+[00:06:42] Muut: se kuulostaa kohtuulliselta eli ajetaan molempia yhtä aikaa joulukuun ajan
+[00:06:51] Muut: ja Antti sä teet sen pohjatyön
+[00:06:55] Antti: joo voin tehdä mutta tarvin siihen pääsyn siihen tuotannon klusteriin se on nyt vain teillä
+[00:07:04] Minä: mä hoidan sulle oikeudet huomiseen mennessä
+[00:07:09] Muut: hyvä eli päätös on että joulukuussa ajetaan grafana rinnakkain datadogin kanssa ja tammikuun alussa tehdään lopullinen päätös
+[00:07:21] Minä: joo
+[00:07:24] Muut: sitten vielä se uusi raportointinäkymä josta asiakkaat on valittanut että se on hidas
+[00:07:33] Minä: niin se kysely joka hakee kuukauden tapahtumat ottaa nyt kahdeksan sekuntia kun se oli ennen kaksi
+[00:07:43] Muut: mikä sen aiheuttaa
+[00:07:46] Minä: en oo vielä varma mutta epäilen että se on se N plus yksi ongelma siinä uudessa ORM kerroksessa
+[00:07:57] Muut: voitko katsoa sen tällä viikolla ja sanoa seuraavassa palaverissa
+[00:08:03] Minä: joo katson sen huomenna ja torstaina mulla on aikaa korjata jos se on selvä
+[00:08:12] Muut: okei ja jos se ei ole niin ei tarvitse stressata asiakkaalle on sanottu että korjaus tulee ennen joulua
+[00:08:22] Minä: hyvä että ei luvattu tarkempaa päivää
+[00:08:28] Muut: sitten vielä budjetti seuraavalle vuodelle koulutuksiin
+[00:08:35] Muut: jokaiselle on varattu tuhat viisisataa euroa mutta en vielä tiedä voiko sitä käyttää konferenssimatkoihin
+[00:08:46] Minä: mä olisin kiinnostunut siitä Rust konferenssista keväällä mutta katsotaan
+[00:08:54] Muut: joo se jää auki selvitän asian HR:ltä ja kerron
+[00:09:02] Minä: hyvä
+[00:09:05] Muut: ja viimeisenä se retro on ensi torstaina kello kymmenen ja Laura pitää sen
+[00:09:13] Muut: joo mä pidän ja tehdään se Miro boardilla
+[00:09:20] Minä: okei kiitos kaikille ja hyvää jatkoa
+[00:09:25] Muut: kiitos moi moi

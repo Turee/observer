@@ -1,0 +1,17 @@
+{
+  "file": "slack_thread.txt", "kind": "slack", "date": "2026-11-16", "weekday": "maanantai",
+  "expect": {
+    "decisions": [{"any": ["cron", "ajastet", "siivous"]}],
+    "action_items": [
+      {"any": ["cron", "siivous"], "owner": "Jari"},
+      {"any": ["levy", "ville"], "owner": "Mikko"},
+      {"any": ["cron", "siivous"], "due": "perjantai"},
+      {"any": ["levy", "ville"], "due": "huomenna"}
+    ],
+    "open_questions": [{"any": ["runner", "actions"]}, {"any": ["levy", "budjet"]}],
+    "people": [{"any": ["Laura"]}, {"any": ["Jari"]}, {"any": ["Mikko"]}, {"any": ["Sanna"]}, {"any": ["Ville"]}],
+    "projects": [{"any": ["docker"]}, {"any": ["github actions"]}]
+  },
+  "forbidden": ["Antti"],
+  "notes": "Ville is only mentioned; no role stated."
+}
