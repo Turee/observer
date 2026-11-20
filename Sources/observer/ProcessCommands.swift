@@ -11,9 +11,12 @@ struct ProcessCommand: AsyncParsableCommand {
         commandName: "process",
         abstract: "Transcribe, summarise and write a session to its profile's gbrain server.",
         discussion: """
-            Runs the stages that are not done yet, in order: transcribed (meetings), summarized, ingested. \
-            Meetings are diarized first unless diarization.enabled is false; a diarization problem only gives \
-            a warning, and diarization.json is reused on later runs (delete it to diarize again). \
+            Runs the stages that are not done yet, in order: transcribed (meetings), reviewed (meetings), \
+            summarized, ingested. Meetings are diarized first unless diarization.enabled is false; a diarization \
+            problem only gives a warning, and diarization.json is reused on later runs (delete it to diarize again). \
+            A review with open questions leaves reviewed=blocked until they are answered, `observer review \
+            <session> --send`, or review.autoIngestHours pass, and exits 0; --from reviewed undoes the review's \
+            corrections and reviews again. \
             A finished session is left alone; --from re-runs a stage and everything after it \
             (--from ingested sends the page again, for example to a newly connected server). \
             A profile without a gbrain server leaves ingested=blocked, keeps the transcript and summary, \
@@ -21,7 +24,7 @@ struct ProcessCommand: AsyncParsableCommand {
             """)
     @Argument(help: "Session id, \"latest\" or a unique part of the id.") var session: String
     @Option(help: "Profile id (default: the active profile).") var profile: String?
-    @Option(help: "Re-run from this stage: transcribed, summarized or ingested.") var from: PipelineStage?
+    @Option(help: "Re-run from this stage: transcribed, reviewed, summarized or ingested.") var from: PipelineStage?
 
     func run() async throws {
         let (_, config) = try loadConfig()
@@ -43,6 +46,9 @@ struct ProcessCommand: AsyncParsableCommand {
             let stages = PipelineStage.allCases.map { "\($0.rawValue)=\(result.status[$0].state.rawValue)" }
             print("\(result.id) \(stages.joined(separator: " ")) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
             if let slug = result.pageSlug { print("page \(slug)") }
+            if result.status.reviewed.state == .blocked, let note = result.status.reviewed.error {
+                print("waiting: \(note)")
+            }
             if result.status.ingested.state == .blocked, let note = result.status.ingested.error { print("not sent: \(note)") }
         } catch {
             throw CLIError("\(error)")

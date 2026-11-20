@@ -60,6 +60,16 @@ extension Sessions {
                     "notes     \"\(notes.notes.title)\" (\(notes.mode.rawValue), \(notes.notes.decisions.count) decision(s), \(notes.notes.actionItems.count) action item(s), \(String(format: "%.1f", notes.wallSeconds)) s)"
                 )
             }
+            if let review = try? SessionReview.load(from: directory) {
+                var line = "review    \(review.corrections.count) correction(s), \(review.questions.count) question(s)"
+                if review.isWaiting(at: Date(), waits: config.review.waitSeconds != nil) {
+                    line += ", waiting for \(review.openQuestions.count) answer(s) until \(review.deadline?.formatted(.iso8601) ?? "-")"
+                } else if !review.openQuestions.isEmpty {
+                    line += ", \(review.openQuestions.count) open"
+                    if let release = review.release { line += release.reason == .sentAsIs ? " (sent as it is)" : " (the wait ran out)" }
+                }
+                print(line + " (observer review \(meta.id))")
+            }
             if let slug = meta.pageSlug { print("page      \(slug)") }
             let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path).filter { !$0.hasPrefix(".") }.sorted()) ?? []
             print("files     \(files.joined(separator: " "))")

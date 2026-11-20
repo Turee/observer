@@ -13,7 +13,8 @@ struct Observer: AsyncParsableCommand {
         abstract: "Manage Observer profiles, sessions, processing and configuration.",
         discussion: "Data lives under $OBSERVER_HOME (default: ~/Library/Application Support/Observer).",
         subcommands: [
-            Profiles.self, Sessions.self, ProcessCommand.self, Speakers.self, ImportAudio.self, CaptureText.self,
+            Profiles.self, Sessions.self, ProcessCommand.self, ReviewCommand.self, Speakers.self, ImportAudio.self,
+            CaptureText.self,
             ConfigCommand.self, Doctor.self,
         ]
     )
