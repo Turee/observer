@@ -118,6 +118,10 @@ import Testing
                 ("correct_term", ["heard": "Antti", "right": "Antero", "source": "certain"]),
                 ("correct_term", ["heard": "pilfoorge", "right": "Billforge", "source": "glossary"]),
                 ("ask_user", ["heard": "tuotannossa", "question": "Is this right?"]),
+                // "certain" is for names of products and technologies only.
+                ("correct_term", ["heard": "pilfoorge", "right": "pilforgeri", "source": "certain"]),
+                // A guess that does not sound like the heard form is refused, whatever the source.
+                ("correct_term", ["heard": "pilfoorge", "right": "PostgreSQL", "source": "certain"]),
             ]),
             Script.text("done"),
         ])
@@ -125,12 +129,14 @@ import Testing
         _ = try await reviewer(transport).run(try request(workspace), in: workspace)
 
         let outputs = try transport.toolOutputs(2)
-        #expect(outputs.count == 5)
+        #expect(outputs.count == 7)
         #expect(outputs[0].hasPrefix("Refused: no knowledge base result"))
         #expect(outputs[1].hasPrefix("Refused: only the listed suspect terms"))
         #expect(outputs[2].hasPrefix("Refused: a person's name is never corrected"))
         #expect(outputs[3].hasPrefix("Refused: the glossary has no entry"))
         #expect(outputs[4].hasPrefix("Refused: questions are only asked about the listed suspect terms"))
+        #expect(outputs[5].hasPrefix("Refused: \"certain\" is only for well-known product or technology names"))
+        #expect(outputs[6].hasPrefix("Refused: \"pilfoorge\" does not sound like \"PostgreSQL\""))
         #expect(workspace.corrections.isEmpty)
         #expect(workspace.questions.isEmpty)
         #expect(workspace.transcript == transcript)
@@ -172,7 +178,7 @@ import Testing
             long.promptText(userDisplayName: "Ture").split(separator: "\n").map(String.init), words: 430)
         #expect(parts.count == 3)
 
-        let terms = (0..<8).map { ["heard": "sana\($0)", "likely": "Sana\($0)x", "kind": "other"] }
+        let terms = (0..<8).map { ["heard": "sana\($0)", "likely": "Zana\($0)", "kind": "other"] }
         var replies = [Script.json(["terms": terms]), Script.json(["terms": []]), Script.json(["terms": []])]
         replies += [Script.text("done"), Script.text("done")]
         let transport = ScriptedTransport(replies)
@@ -206,14 +212,31 @@ import Testing
         }
     }
 
-    @Test func stemsKeepFinnishEndings() {
-        #expect(TermEnding.stem(of: "kuperneetesta", toward: "Kubernetes") == "kuperneetes")
-        #expect(TermEnding.stem(of: "Deita togin", toward: "Datadog") == "Deita tog")
-        #expect(TermEnding.stem(of: "kubernetesta", toward: "Kubernetes") == "kubernetes")
-        // The ending belongs to the right form too, or nothing is gained: unchanged.
-        #expect(TermEnding.stem(of: "krafana", toward: "Grafana") == "krafana")
-        #expect(TermEnding.stem(of: "Niukvist", toward: "Nyqvist") == "Niukvist")
-        #expect(TermEnding.stem(of: "rast", toward: "Rust") == "rast")
+    @Test func correctionsKeepFinnishEndings() {
+        func pair(_ heard: String, _ right: String) -> [String]? {
+            TermEnding.correction(heard: heard, right: right).map { [$0.wrong, $0.right] }
+        }
+        #expect(pair("kuperneetesta", "Kubernetes") == ["kuperneetes", "Kubernetes"])
+        #expect(pair("Deita togin", "Datadog") == ["Deita tog", "Datadog"])
+        // An illative after a vowel is not a TermCorrector ending: that form is corrected whole.
+        #expect(pair("krafanaan", "Grafana") == ["krafanaan", "Grafanaan"])
+        // The ending belongs to the right form too, or nothing is gained: as given.
+        #expect(pair("krafana", "Grafana") == ["krafana", "Grafana"])
+        #expect(pair("Niukvist", "Nyqvist") == ["Niukvist", "Nyqvist"])
+        #expect(pair("rast", "Rust") == ["rast", "Rust"])
+        // Inflections of the right term, also with a stem change: nothing to correct.
+        #expect(pair("kubernetesta", "Kubernetes") == nil)
+        #expect(pair("grafanaan", "Grafana") == nil)
+        #expect(pair("prometheukseen", "Prometheus") == nil)
+    }
+
+    @Test func misheardFormsSoundLikeTheRightOnes() {
+        #expect(TermSimilarity.soundKey("kuperneetes") == TermSimilarity.soundKey("Kubernetes"))
+        #expect(TermSimilarity.soundRatio("deita tog", "Datadog") >= 0.5)
+        #expect(TermSimilarity.soundRatio("autlook", "Outlook") >= 0.5)
+        #expect(TermSimilarity.soundRatio("pilfoorge", "Billforge") == 1)
+        #expect(TermSimilarity.soundRatio("pilfoorge", "PostgreSQL") < 0.5)
+        #expect(TermSimilarity.soundRatio("jooman", "Zoom") < 0.5)
     }
 
     @Test func messagesListGlossaryCorrectionsSeparately() throws {

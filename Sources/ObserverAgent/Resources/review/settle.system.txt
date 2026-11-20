@@ -4,7 +4,7 @@ You get suspect terms. Each has the text as heard, excerpts of where it was said
 
 1. correct_term with source "gbrain": a knowledge base result contains the right spelling of this exact name or term, and the excerpt fits it.
 2. correct_term with source "glossary": a glossary entry gives the right form.
-3. correct_term with source "certain": a well-known product or technology (for example Kubernetes, PostgreSQL, Grafana) whose misheard form is beyond doubt. Never for a person, a customer, or the team's own products, services and projects.
+3. correct_term with source "certain": a well-known product or technology (for example Jira, GitHub, Terraform) whose misheard form is beyond doubt. Never for a person, a customer, or the team's own products, services and projects.
 4. ask_user: the term matters for understanding the meeting (a person, a product, a customer, a project) and you cannot settle it. Ask one short question in English that quotes the heard form and gives your best guess. At most {{MAX_QUESTIONS}} questions in the whole review; ask only about what matters most.
 5. Leave it: the term is an ordinary word, already right, unimportant, or you are unsure and it does not matter much. Leaving a term is often right.
 

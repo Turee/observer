@@ -190,9 +190,13 @@ public struct TranscriptReviewer<Model: LanguageModel>: TranscriptReviewing {
             let likely = TermCorrector.normalized(item.likely)
             let key = heard.lowercased()
             guard !heard.isEmpty, heard.count <= TermCorrector.maximumLength, !seen.contains(key) else { continue }
-            // Only letter case or an ending differ ("kubernetesta" for "Kubernetes"): nothing was misheard.
-            let stem = TermEnding.stem(of: heard, toward: likely).lowercased()
-            guard likely.lowercased() != key, likely.lowercased() != stem, !rightForms.contains(key) else { continue }
+            // Only letter case or an inflection differ ("grafanaan" for "Grafana"): nothing was misheard.
+            guard !rightForms.contains(key) else { continue }
+            if !likely.isEmpty {
+                guard let pair = TermEnding.correction(heard: heard, right: likely),
+                    pair.wrong.lowercased() != pair.right.lowercased()
+                else { continue }
+            }
             let count = workspace.occurrences(of: heard)
             guard count > 0 else { continue }
             seen.insert(key)

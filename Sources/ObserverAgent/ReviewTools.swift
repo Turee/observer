@@ -67,6 +67,26 @@ enum TermSimilarity {
         return previous[y.count]
     }
 
+    /// How alike two terms sound, 0...1: ``ratio(_:_:)`` of their sound keys.
+    static func soundRatio(_ a: String, _ b: String) -> Double { ratio(soundKey(a), soundKey(b)) }
+
+    /// A rough key of how a term sounds to a Finnish speech recogniser: letters
+    /// only, voiced and voiceless stops alike (b/p, d/t, g/k, c/q/k), w as v, z
+    /// as s, ä as a, ö as o, y as i, and doubled letters single. "kuperneetes"
+    /// and "Kubernetes" get the same key.
+    static func soundKey(_ term: String) -> String {
+        let map: [Character: Character] = [
+            "b": "p", "d": "t", "g": "k", "c": "k", "q": "k", "w": "v", "z": "s", "ä": "a", "ö": "o", "y": "i",
+            "å": "o", "x": "k",
+        ]
+        var key = ""
+        for character in term.lowercased() where character.isLetter {
+            let sound = map[character] ?? character
+            if key.last != sound { key.append(sound) }
+        }
+        return key
+    }
+
     /// Glossary entries whose wrong or right form resembles one of `terms`.
     static func similar(_ terms: [String], in glossary: [GlossaryEntry], threshold: Double = 0.6) -> [GlossaryEntry] {
         let terms = terms.filter { !$0.isEmpty }
@@ -78,27 +98,46 @@ enum TermSimilarity {
 
 /// Finnish case endings on a misheard term.
 enum TermEnding {
-    /// `heard` without a Finnish case ending when the ending is not part of
-    /// `right` and taking it off brings `heard` closer to `right`
-    /// ("kuperneetesta" for "Kubernetes" gives "kuperneetes"); otherwise `heard`.
-    /// Correcting the stem keeps every inflection: ``TermCorrector`` keeps the
-    /// ending it finds after a stem of four or more letters.
-    static func stem(of heard: String, toward right: String) -> String {
+    static let vowels = Set("aeiouyäöå")
+
+    /// The pair to correct for "`heard` means `right`", where `right` is a
+    /// base form; nil when `heard` is `right` already, inflected.
+    ///
+    /// - `heard` that starts with `right` without its last letter
+    ///   ("grafanaan", "prometheukseen" for Grafana, Prometheus) is an
+    ///   inflection of the right term: nil.
+    /// - Otherwise a Finnish case ending that `right` does not have is taken off
+    ///   `heard` when the stem is then more like `right` and ends like it (vowel
+    ///   or consonant): "kuperneetesta" → ("kuperneetes", "Kubernetes"). The
+    ///   stem keeps every inflection: ``TermCorrector`` keeps the ending it
+    ///   finds after a stem of four or more letters.
+    /// - An illative after a vowel ("krafanaan" for Grafana) is not one of
+    ///   ``TermCorrector/caseEndings``: that one form is corrected with its
+    ///   ending ("krafanaan" → "Grafanaan").
+    /// - Anything else: (`heard`, `right`) as given.
+    static func correction(heard: String, right: String) -> (wrong: String, right: String)? {
         let heard = TermCorrector.normalized(heard)
+        let right = TermCorrector.normalized(right)
         let lowerHeard = heard.lowercased()
-        let lowerRight = TermCorrector.normalized(right).lowercased()
-        guard !lowerRight.isEmpty else { return heard }
-        let endings = TermCorrector.caseEndings.flatMap { [$0, "i" + $0, ":" + $0] }.sorted { $0.count > $1.count }
-            .reversed()
-        // The stem most like `right`; on a tie the longer stem (the shorter ending).
+        let lowerRight = right.lowercased()
+        guard let last = lowerRight.last, !lowerHeard.isEmpty else { return (heard, right) }
+        if lowerRight.count >= TermCorrector.minimumInflectedLength, lowerHeard.hasPrefix(String(lowerRight.dropLast())) {
+            return nil
+        }
+        if vowels.contains(last), lowerHeard.hasSuffix("\(last)\(last)n") {
+            return (heard, right + "\(last)n")
+        }
+        let endings = TermCorrector.caseEndings.flatMap { [$0, "i" + $0, ":" + $0] }.sorted { $0.count < $1.count }
         var best = (stem: heard, score: TermSimilarity.ratio(lowerHeard, lowerRight))
         for ending in endings where lowerHeard.hasSuffix(ending) && !lowerRight.hasSuffix(ending) {
             let stem = String(heard.dropLast(ending.count))
-            guard stem.count >= TermCorrector.minimumInflectedLength, stem.last?.isLetter == true else { continue }
+            guard stem.count >= TermCorrector.minimumInflectedLength, let stemLast = stem.lowercased().last,
+                stemLast.isLetter, vowels.contains(stemLast) == vowels.contains(last)
+            else { continue }
             let score = TermSimilarity.ratio(stem, lowerRight)
             if score > best.score { best = (stem, score) }
         }
-        return best.stem
+        return (best.stem, right)
     }
 }
 
@@ -216,12 +255,15 @@ struct ReviewerCorrectTool: Tool {
     let description = """
         Replaces a misheard term everywhere in the transcript. Give the term exactly as heard and its right \
         spelling, and where the right spelling comes from: gbrain (a search result shows it), glossary, or certain \
-        (a well-known product or technology, beyond doubt; never a person or the team's own product).
+        (the name of a well-known product or technology, beyond doubt; never a person, an ordinary word or the \
+        team's own product).
         """
     let workspace: ReviewWorkspace
     let evidence: ReviewEvidence
     /// Suspect terms by key, with their kind; only these may be corrected.
     let suspects: [String: SuspectKind]
+    /// How alike the heard and the right form must sound (``TermSimilarity/soundRatio(_:_:)``).
+    static let minimumSoundRatio = 0.5
 
     @Generable struct Arguments {
         @Guide(description: "The term exactly as written in the transcript")
@@ -253,13 +295,24 @@ struct ReviewerCorrectTool: Tool {
             guard kind != .person else {
                 return "Refused: a person's name is never corrected without evidence. Ask the user or leave it."
             }
+            // Well-known products and technologies are proper names; an ordinary word is never "certain".
+            guard kind != .other, arguments.right.contains(where: \.isUppercase) else {
+                return "Refused: \"certain\" is only for well-known product or technology names. Leave this term."
+            }
             if evidence.searchSupports(arguments.right) { source = .gbrain } else { source = .agent }
         }
+        // A misheard term sounds like the right one; anything else is a guess, however well supported.
+        guard TermSimilarity.soundRatio(arguments.heard, arguments.right) >= Self.minimumSoundRatio else {
+            return "Refused: \"\(arguments.heard)\" does not sound like \"\(arguments.right)\", so it is not a "
+                + "misrecognition of it. Ask the user if it matters, or leave it."
+        }
         // Correct the stem, so every inflection is corrected and keeps its ending.
-        let wrong = TermEnding.stem(of: arguments.heard, toward: arguments.right)
+        guard let pair = TermEnding.correction(heard: arguments.heard, right: arguments.right) else {
+            return "Refused: \"\(arguments.heard)\" is \"\(arguments.right)\" already, inflected; nothing to correct."
+        }
         do {
-            let count = try workspace.correct(wrong, to: arguments.right, source: source)
-            return "Corrected \"\(wrong)\" to \"\(arguments.right)\" in \(count) place(s)."
+            let count = try workspace.correct(pair.wrong, to: pair.right, source: source)
+            return "Corrected \"\(pair.wrong)\" to \"\(pair.right)\" in \(count) place(s)."
         } catch {
             return refusal(error)
         }
@@ -362,11 +415,14 @@ struct ChatCorrectTool: Tool {
     func call(arguments: Arguments) async throws -> String {
         let question = arguments.questionID.trimmingCharacters(in: .whitespaces)
         do {
-            let wrong = TermEnding.stem(of: arguments.wrong, toward: arguments.right)
+            // The user's word goes: an inflected right form only gets the case they gave.
+            let pair = TermEnding.correction(heard: arguments.wrong, right: arguments.right)
+                ?? (arguments.wrong, arguments.right)
+            let wrong = pair.wrong
             let change = try await target.actions.correct(
-                profile: target.profile, session: target.session, wrong: wrong, right: arguments.right,
+                profile: target.profile, session: target.session, wrong: wrong, right: pair.right,
                 source: .user, question: question.isEmpty ? nil : question, addToGlossary: arguments.remember)
-            var text = "Corrected \"\(wrong)\" to \"\(arguments.right)\": \(change.replacements) place(s) in the transcript"
+            var text = "Corrected \"\(wrong)\" to \"\(pair.right)\": \(change.replacements) place(s) in the transcript"
             if change.notesReplacements > 0 { text += ", \(change.notesReplacements) in the notes" }
             if change.glossaryEntry != nil { text += "; added to the glossary" }
             target.record(text, change)

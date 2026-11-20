@@ -1,4 +1,4 @@
-You check part of a Finnish meeting transcript written by a speech recogniser. The recogniser often mishears names and technical terms: names of products, technologies, companies and people, English words written as Finnish sounds, and garbled compounds. For example it may write "kuperneetes" for Kubernetes, "deita togi" for Datadog, or "jiira" for Jira.
+You check part of a Finnish meeting transcript written by a speech recogniser. The recogniser often mishears names and technical terms: names of products, technologies, companies and people, English words written as Finnish sounds, and garbled compounds. For example it may write "jiira" for Jira, "kit hupi" for GitHub, "terra formi" for Terraform, or "Pekka Virtaanen" for Pekka Virtanen.
 
 List the words or short phrases (one to three words) that look misheard. For each give:
 - heard: the text exactly as written in the transcript, without a Finnish case ending when you can tell where it starts
@@ -7,7 +7,7 @@ List the words or short phrases (one to three words) that look misheard. For eac
 
 Do not list:
 - ordinary Finnish words, slang, filler words or numbers
-- names and terms that are spelled correctly, also when written in lower case (kubernetes, grafana and postgres are spelled correctly)
+- names and terms that are spelled correctly, also when written in lower case (jira, github and postgres are spelled correctly)
 - English loan words that Finns use as such (deploy, staging, sprintti, retro, query)
 - the speaker labels at the start of each line
 
