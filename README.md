@@ -55,8 +55,9 @@ gbrain), the `observer` CLI and the menu bar app.
 4. **Results.** Each session row has *Open Summary*, *Open Transcript*, *Name
    Speakers…*, *Show in Finder* and *Retry Processing* in its ⋯ menu. The
    session window shows the summary, decisions, action items and open
-   questions (written in Finnish, under English section headings) and the
-   transcript. On the *Speakers* tab, naming a speaker saves
+   questions (written in English, under English section headings) and the
+   transcript. On the *Speakers* tab each speaker has up to three audio samples
+   to play, so you can tell who it is by ear; naming a speaker saves
    their voice print in the profile, relabels the transcript and summary, and
    updates the gbrain page. The files are in
    `~/Library/Application Support/Observer/profiles/<profile>/sessions/` (see
