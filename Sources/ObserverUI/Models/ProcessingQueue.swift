@@ -182,6 +182,7 @@ public enum StageText {
         switch stage {
         case .recorded: "Recording"
         case .transcribed: "Transcribing"
+        case .reviewed: "Reviewing the transcript"
         case .summarized: "Summarising"
         case .ingested: "Saving to gbrain"
         }
@@ -191,6 +192,7 @@ public enum StageText {
         switch stage {
         case .recorded?: "Recording failed"
         case .transcribed?: "Transcription failed"
+        case .reviewed?: "Review failed"
         case .summarized?: "Summary failed"
         case .ingested?: "Saving to gbrain failed"
         case nil: "Processing failed"

@@ -5,9 +5,10 @@ public struct PipelineEvent: Sendable, Equatable {
     public enum Kind: String, Sendable {
         /// `warning`: something degraded but the stage goes on (for example
         /// diarization fell back to transcribing the system track whole).
-        /// `blocked`: the stage cannot run until something outside Observer is
-        /// set up (the profile is not connected to a gbrain server); the run
-        /// ends without an error and the next run tries the stage again.
+        /// `blocked`: the stage cannot go on yet: the profile is not connected
+        /// to a gbrain server (`ingested`), or the review waits for the user's
+        /// answers (`reviewed`). The run ends without an error and the next run
+        /// tries the stage again.
         case started, progress, warning, finished, skipped, failed, blocked
     }
 
@@ -33,34 +34,49 @@ public struct PipelineServices: Sendable {
     public var chat: any ChatCompleting
     public var prompts: @Sendable () throws -> PromptLibrary
     public var brain: @Sendable (Profile) throws -> any BrainIngesting
+    /// Read-only search of the profile's knowledge base, for the reviewer.
+    /// Throwing (for example ``GbrainServerError/notConnected(profile:)``) means
+    /// the review runs without search.
+    public var search: @Sendable (Profile) throws -> any BrainSearching
     /// Speaker diarization for meetings' system track; nil = none (the track is
     /// transcribed whole as "Muut"). Used only when `config.diarization.enabled`.
     public var diarizer: (any SpeakerDiarizing)?
+    /// The transcript reviewer; nil = none (`reviewed` applies only the
+    /// glossary and is done with a note). Used only when `config.review.enabled`.
+    public var reviewer: (any TranscriptReviewing)?
 
     public init(
         stt: any SpeechTranscribing, chat: any ChatCompleting, prompts: @escaping @Sendable () throws -> PromptLibrary,
-        brain: @escaping @Sendable (Profile) throws -> any BrainIngesting, diarizer: (any SpeakerDiarizing)? = nil
+        brain: @escaping @Sendable (Profile) throws -> any BrainIngesting,
+        search: @escaping @Sendable (Profile) throws -> any BrainSearching = { profile in
+            throw GbrainServerError.notConnected(profile: profile.id)
+        },
+        diarizer: (any SpeakerDiarizing)? = nil, reviewer: (any TranscriptReviewing)? = nil
     ) {
         self.stt = stt
         self.chat = chat
         self.prompts = prompts
         self.brain = brain
+        self.search = search
         self.diarizer = diarizer
+        self.reviewer = reviewer
     }
 
-    /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts and
-    /// ``GbrainServerIngestor`` (which throws ``GbrainServerError/notConnected(profile:)``
-    /// for a profile without a server), without a diarizer
-    /// (`PipelineServices.liveWithDiarization` in ObserverDiarization adds one).
+    /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts,
+    /// ``GbrainServerIngestor`` and ``GbrainServerClient`` as the search (both
+    /// throw ``GbrainServerError/notConnected(profile:)`` for a profile without a
+    /// server), without a diarizer (`PipelineServices.liveWithDiarization` in
+    /// ObserverDiarization adds one) and without a reviewer (set ``reviewer``).
     public static func live(config: ObserverConfig, paths: ObserverPaths) -> PipelineServices {
         PipelineServices(
             stt: STTClient(config: config.stt), chat: ChatClient(config: config.llm), prompts: { try PromptLibrary.load() },
-            brain: { profile in try GbrainServerIngestor(profile: profile) })
+            brain: { profile in try GbrainServerIngestor(profile: profile) },
+            search: { profile in try GbrainServerClient(profile: profile) })
     }
 }
 
 /// Runs a session's pending stages in order: `transcribed` (meetings only),
-/// `summarized`, `ingested`.
+/// `reviewed` (meetings only, see ``ReviewStage``), `summarized`, `ingested`.
 ///
 /// For a meeting, `transcribed` first runs ``SessionDiarization`` on the system
 /// track when `config.diarization.enabled` and a diarizer is configured, unless
@@ -80,6 +96,10 @@ public struct PipelineServices: Sendable {
 ///   `blocked` with that explanation: the transcript, summary and `page.md`
 ///   stay, the run returns normally, and a later run (after connecting the
 ///   profile) writes the page.
+/// - While the review waits for the user's answers, `reviewed` is `blocked`
+///   the same way and the later stages wait.
+/// - `from: .reviewed` undoes every correction (``ReviewFiles/startOver(in:)``)
+///   and reviews again; re-transcribing discards the review.
 /// - At most one pipeline run is active at a time, across processes too (the
 ///   app and the CLI share `<root>/locks/pipeline.lock`): the model servers are
 ///   shared and take one request at a time, and two runs must never work on
@@ -97,16 +117,22 @@ public struct Pipeline: Sendable {
     public let config: ObserverConfig
     public let services: PipelineServices
     public var timeZone: TimeZone
+    /// The clock (review deadlines); fixed in tests.
+    public var now: @Sendable () -> Date
 
-    public init(paths: ObserverPaths, config: ObserverConfig, services: PipelineServices, timeZone: TimeZone = .current) {
+    public init(
+        paths: ObserverPaths, config: ObserverConfig, services: PipelineServices, timeZone: TimeZone = .current,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.paths = paths
         self.config = config
         self.services = services
         self.timeZone = timeZone
+        self.now = now
     }
 
     /// The stages ``process(profile:session:from:onEvent:)`` runs.
-    public static let stages: [PipelineStage] = [.transcribed, .summarized, .ingested]
+    public static let stages: [PipelineStage] = [.transcribed, .reviewed, .summarized, .ingested]
 
     @discardableResult
     public func process(
@@ -154,8 +180,12 @@ public struct Pipeline: Sendable {
                 throw ObserverError.invalidValue("--from must be one of \(Self.stages.map(\.rawValue).joined(separator: ", "))")
             }
             meta = try store.update(profile: profileID, id: sessionID) { meta in
+                // An old session reads `reviewed` from `summarized`: keep it done when only later stages re-run.
+                meta.status.settleReviewed()
                 for stage in Self.stages[start...] { meta.status[stage] = .pending }
+                if from == .reviewed { meta.review = nil }
             }
+            if from == .reviewed { try ReviewFiles.startOver(in: store.directory(for: meta)) }
         }
         guard meta.status.recorded.state == .done else {
             throw ObserverError.invalidValue(
@@ -190,6 +220,10 @@ public struct Pipeline: Sendable {
                 meta = try store.update(profile: profileID, id: sessionID) { $0.mark(stage, .blocked, error: message) }
                 onEvent(PipelineEvent(sessionID: sessionID, stage: stage, kind: .blocked, message: message))
                 break
+            } catch let blocked as StageBlocked {
+                meta = try store.update(profile: profileID, id: sessionID) { $0.mark(stage, .blocked, error: blocked.message) }
+                onEvent(PipelineEvent(sessionID: sessionID, stage: stage, kind: .blocked, message: blocked.message))
+                break
             } catch {
                 let message = Self.describe(error)
                 _ = try? store.update(profile: profileID, id: sessionID) { $0.mark(stage, .failed, error: message) }
@@ -210,7 +244,14 @@ public struct Pipeline: Sendable {
             return nil
         case .transcribed:
             guard meta.kind == .meeting else { return "text session: nothing to transcribe" }
+            // A new transcript makes the old review and its saved copy meaningless.
+            try ReviewFiles.discard(in: directory)
+            if meta.review != nil {
+                _ = try SessionStore(paths: paths).update(profile: meta.profileID, id: meta.id) { $0.review = nil }
+            }
             return try await transcribe(meta: meta, directory: directory, report: report, warn: warn)
+        case .reviewed:
+            return try await ReviewStage(pipeline: self).run(meta: meta, profile: profile, directory: directory, report: report)
         case .summarized:
             return try await summarize(meta: meta, directory: directory, report: report)
         case .ingested:
@@ -326,9 +367,16 @@ public struct Pipeline: Sendable {
         case let error as GbrainServerError: error.description
         case let error as Summarizer.Failure: error.description
         case let error as PipelineError: error.message
+        case let error as ReviewWorkspace.Refusal: error.message
         default: error.localizedDescription
         }
     }
+}
+
+/// Thrown by a stage that cannot go on yet (not an error): the stage becomes
+/// `blocked` with `message` and the run ends normally.
+struct StageBlocked: Error {
+    var message: String
 }
 
 /// A pipeline stage failed; its status in `meta.json` is `failed` with the same message.

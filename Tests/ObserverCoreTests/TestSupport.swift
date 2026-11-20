@@ -186,13 +186,21 @@ struct PipelineFixture {
         config.userDisplayName = "Ture"
     }
 
-    func pipeline() throws -> Pipeline {
+    func pipeline(
+        reviewer: (any TranscriptReviewing)? = nil, search: (any BrainSearching)? = nil,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) throws -> Pipeline {
         let prompts = try PromptLibrary.load()
         let brain = brain
         return Pipeline(
             paths: root.paths, config: config,
-            services: PipelineServices(stt: stt, chat: chat, prompts: { prompts }, brain: { _ in brain }),
-            timeZone: TimeZone(identifier: "Europe/Helsinki") ?? .current)
+            services: PipelineServices(
+                stt: stt, chat: chat, prompts: { prompts }, brain: { _ in brain },
+                search: { profile in
+                    guard let search else { throw GbrainServerError.notConnected(profile: profile.id) }
+                    return search
+                }, reviewer: reviewer),
+            timeZone: TimeZone(identifier: "Europe/Helsinki") ?? .current, now: now)
     }
 
     /// A recorded meeting with two 10-second tracks, started 2026-11-18 13:06 Helsinki (a Wednesday).

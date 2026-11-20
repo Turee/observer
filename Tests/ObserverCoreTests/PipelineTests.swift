@@ -34,7 +34,7 @@ import Testing
         // A second run does nothing.
         let again = EventLog()
         _ = try await pipeline.process(profile: meta.profileID, session: meta.id) { again.append($0) }
-        #expect(again.all.map(\.kind) == [.skipped, .skipped, .skipped])
+        #expect(again.all.map(\.kind) == Array(repeating: .skipped, count: Pipeline.stages.count))
         #expect(fixture.stt.calls.count == 2)
         #expect(fixture.chat.callCount == 1)
         #expect(fixture.brain.pages.count == 1)

@@ -79,10 +79,13 @@ public struct StageStatus: Codable, Sendable, Equatable {
 
 /// The stages a session goes through, in order. Audio sessions are `recorded`
 /// by the app (or `observer import-audio`); text sessions have no audio and mark
-/// `recorded` and `transcribed` done when they are created.
+/// `recorded`, `transcribed` and `reviewed` done when they are created.
 public enum PipelineStage: String, Codable, Sendable, CaseIterable {
     case recorded
     case transcribed
+    /// The transcript was checked for misrecognised terms (see ``SessionReview``).
+    /// `blocked` while the review waits for the user's answers.
+    case reviewed
     case summarized
     case ingested
 }
@@ -92,22 +95,43 @@ public struct SessionStatus: Codable, Sendable, Equatable {
     public var transcribed: StageStatus
     public var summarized: StageStatus
     public var ingested: StageStatus
+    /// `reviewed` as stored; nil when `meta.json` has no such key (a session
+    /// from before the review step existed, or one whose review has not been
+    /// touched yet). Read it through ``reviewed``.
+    private var storedReviewed: StageStatus?
 
     public init(
-        recorded: StageStatus = .pending, transcribed: StageStatus = .pending,
+        recorded: StageStatus = .pending, transcribed: StageStatus = .pending, reviewed: StageStatus? = nil,
         summarized: StageStatus = .pending, ingested: StageStatus = .pending
     ) {
         self.recorded = recorded
         self.transcribed = transcribed
+        self.storedReviewed = reviewed
         self.summarized = summarized
         self.ingested = ingested
     }
+
+    /// The `reviewed` stage. A session that never recorded it counts as
+    /// reviewed once it is summarised (it was summarised before the review step
+    /// existed), and as pending otherwise.
+    public var reviewed: StageStatus {
+        get {
+            if let storedReviewed { return storedReviewed }
+            return summarized.state == .done ? StageStatus(state: .done, timestamp: summarized.timestamp) : .pending
+        }
+        set { storedReviewed = newValue }
+    }
+
+    /// Stores the derived `reviewed` value, so resetting `summarized` later
+    /// does not turn an old session's review back into pending.
+    public mutating func settleReviewed() { storedReviewed = reviewed }
 
     public subscript(stage: PipelineStage) -> StageStatus {
         get {
             switch stage {
             case .recorded: recorded
             case .transcribed: transcribed
+            case .reviewed: reviewed
             case .summarized: summarized
             case .ingested: ingested
             }
@@ -116,20 +140,38 @@ public struct SessionStatus: Codable, Sendable, Equatable {
             switch stage {
             case .recorded: recorded = newValue
             case .transcribed: transcribed = newValue
+            case .reviewed: reviewed = newValue
             case .summarized: summarized = newValue
             case .ingested: ingested = newValue
             }
         }
     }
 
-    enum CodingKeys: String, CodingKey { case recorded, transcribed, summarized, ingested }
+    enum CodingKeys: String, CodingKey { case recorded, transcribed, reviewed, summarized, ingested }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         recorded = (try? container.decodeIfPresent(StageStatus.self, forKey: .recorded)) ?? .pending
         transcribed = (try? container.decodeIfPresent(StageStatus.self, forKey: .transcribed)) ?? .pending
+        storedReviewed = (try? container.decodeIfPresent(StageStatus.self, forKey: .reviewed)) ?? nil
         summarized = (try? container.decodeIfPresent(StageStatus.self, forKey: .summarized)) ?? .pending
         ingested = (try? container.decodeIfPresent(StageStatus.self, forKey: .ingested)) ?? .pending
+    }
+
+    /// Writes `reviewed` only when it was set, so a session from before the
+    /// review step keeps reading it from `summarized`.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(recorded, forKey: .recorded)
+        try container.encode(transcribed, forKey: .transcribed)
+        try container.encodeIfPresent(storedReviewed, forKey: .reviewed)
+        try container.encode(summarized, forKey: .summarized)
+        try container.encode(ingested, forKey: .ingested)
+    }
+
+    /// Compares what each stage reads as, not how `reviewed` is stored.
+    public static func == (lhs: SessionStatus, rhs: SessionStatus) -> Bool {
+        PipelineStage.allCases.allSatisfy { lhs[$0] == rhs[$0] }
     }
 }
 
@@ -157,6 +199,10 @@ public struct SessionMeta: Codable, Sendable, Equatable {
     /// gbrain slug of the page this session was ingested as. Set by the first
     /// successful ingestion and reused afterwards, so re-ingesting updates the same page.
     public var pageSlug: String?
+    /// A digest of `review.json` (open questions, deadline), kept in step with
+    /// it, so a list of sessions can show which need input without reading
+    /// every review. nil = not reviewed.
+    public var review: ReviewSummary?
 
     public init(
         id: SessionID, profileID: ProfileID, kind: SessionKind, title: String, startedAt: Date,
@@ -190,7 +236,7 @@ public struct SessionMeta: Codable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, id, profileID, kind, title, startedAt, endedAt, tracks, status, pageSlug
+        case version, id, profileID, kind, title, startedAt, endedAt, tracks, status, pageSlug, review
     }
 
     public init(from decoder: any Decoder) throws {
@@ -206,6 +252,7 @@ public struct SessionMeta: Codable, Sendable, Equatable {
         tracks = (try? container.decodeIfPresent([TrackInfo].self, forKey: .tracks)) ?? []
         status = (try? container.decodeIfPresent(SessionStatus.self, forKey: .status)) ?? SessionStatus()
         pageSlug = (try? container.decodeIfPresent(String.self, forKey: .pageSlug)) ?? nil
+        review = (try? container.decodeIfPresent(ReviewSummary.self, forKey: .review)) ?? nil
     }
 
     static let encoder: JSONEncoder = {

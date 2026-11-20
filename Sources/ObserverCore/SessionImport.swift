@@ -40,8 +40,8 @@ public enum SessionImport {
     }
 
     /// Creates a text session (`slackThread` or `note`) holding `text` as
-    /// `source.txt`. There is no audio, so `recorded` and `transcribed` are done
-    /// at once and the pipeline continues with `summarized`.
+    /// `source.txt`. There is no audio, so `recorded`, `transcribed` and `reviewed`
+    /// are done at once and the pipeline continues with `summarized`.
     public static func captureText(
         store: SessionStore, profile: ProfileID, kind: SessionKind, title: String, text: String,
         startedAt: Date = Date()
@@ -54,6 +54,7 @@ public enum SessionImport {
         meta.endedAt = meta.startedAt
         meta.mark(.recorded, .done, error: "text capture")
         meta.mark(.transcribed, .done, error: "text session: nothing to transcribe")
+        meta.mark(.reviewed, .done, error: "text session: nothing to review")
         try store.update(meta)
         return meta
     }
