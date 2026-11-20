@@ -72,12 +72,12 @@ public final class ReviewWorkspace: Sendable {
         public var maxQuestions: Int
         /// Corrections the reviewer may make (glossary corrections do not count).
         public var maxCorrections: Int
-        /// Knowledge-base searches the reviewer may run.
+        /// Knowledge-base searches the reviewer may run (they are cheap: no model on the server).
         public var maxSearches: Int
         /// Hits one search returns at most.
         public var maxSearchHits: Int
 
-        public init(maxQuestions: Int, maxCorrections: Int = 30, maxSearches: Int = 20, maxSearchHits: Int = 8) {
+        public init(maxQuestions: Int, maxCorrections: Int = 30, maxSearches: Int = 40, maxSearchHits: Int = 8) {
             self.maxQuestions = maxQuestions
             self.maxCorrections = maxCorrections
             self.maxSearches = maxSearches

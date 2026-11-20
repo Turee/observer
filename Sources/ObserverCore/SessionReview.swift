@@ -193,6 +193,9 @@ public struct ReviewSummary: Codable, Sendable, Equatable {
 public enum ReviewFiles {
     /// The transcript as transcribed, saved before the first correction.
     public static let transcribedFileName = "transcript.transcribed.json"
+    /// The review chat's thread (written by ObserverAgent's `ReviewChat`); it
+    /// belongs to one review and goes when the review goes.
+    public static let chatFileName = "review-chat.json"
 
     /// Saves `transcript.json` as `transcript.transcribed.json` unless that
     /// copy exists already (it is made once, before the first correction).
@@ -210,7 +213,7 @@ public enum ReviewFiles {
     }
 
     /// Undoes every correction: the segments' text comes back from
-    /// `transcript.transcribed.json`, and `review.json` is removed. Speaker
+    /// `transcript.transcribed.json`, and `review.json` and the chat are removed. Speaker
     /// names given since transcription are kept when the segments still line
     /// up (same count and start times); otherwise the copy is restored whole.
     public static func startOver(in directory: URL) throws {
@@ -225,11 +228,13 @@ public enum ReviewFiles {
             try restored.write(to: directory)
         }
         try removeIfPresent(directory.appending(path: SessionReview.fileName))
+        try removeIfPresent(directory.appending(path: chatFileName))
     }
 
-    /// Removes the review and the saved copy (a new transcription replaces both).
+    /// Removes the review, its chat and the saved copy (a new transcription replaces them).
     public static func discard(in directory: URL) throws {
         try removeIfPresent(directory.appending(path: SessionReview.fileName))
+        try removeIfPresent(directory.appending(path: chatFileName))
         try removeIfPresent(directory.appending(path: transcribedFileName))
     }
 

@@ -69,7 +69,11 @@ public struct PromptLibrary: Sendable {
         values.reduce(template) { $0.replacingOccurrences(of: "{{\($1.key)}}", with: $1.value) }
     }
 
-    static func candidateBundleURLs() -> [URL] {
+    static func candidateBundleURLs() -> [URL] { resourceBundleCandidates(named: bundleName) }
+
+    /// Where a SwiftPM resource bundle called `name` may be, in the order
+    /// described on the type (shared with ObserverAgent's prompts).
+    public static func resourceBundleCandidates(named name: String) -> [URL] {
         var directories: [URL] = []
         if let resources = Bundle.main.resourceURL { directories.append(resources) }
         directories.append(Bundle.main.bundleURL)
@@ -89,7 +93,7 @@ public struct PromptLibrary: Sendable {
         }
         var seen = Set<String>()
         return directories.compactMap { directory in
-            let url = directory.appending(path: bundleName, directoryHint: .isDirectory).standardizedFileURL
+            let url = directory.appending(path: name, directoryHint: .isDirectory).standardizedFileURL
             return seen.insert(url.path).inserted ? url : nil
         }
     }
