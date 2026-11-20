@@ -65,6 +65,20 @@ wait_health() { # url pidfile seconds
 
 port_busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
+# Runs its arguments as a command and starts it again whenever it exits.
+# SIGTERM to this loop stops the command and ends the loop.
+SUPERVISE='
+child=""
+trap "[ -n \"\$child\" ] && kill \"\$child\" 2>/dev/null; exit 0" TERM INT
+while :; do
+  "$@" &
+  child=$!
+  wait "$child"
+  status=$?
+  echo "$(date "+%Y-%m-%d %H:%M:%S") $1 exited with status $status; restarting in 2 s"
+  sleep 2
+done'
+
 start() {
   need whisper-server "brew install whisper.cpp"
   need whisper-vad-speech-segments "brew install whisper.cpp"
@@ -77,12 +91,17 @@ start() {
 
   if ! pid_alive "$DIR/whisper-server.pid" whisper-server >/dev/null; then
     port_busy "$BPORT" && { echo "port $BPORT is in use by another process" >&2; exit 1; }
-    nohup whisper-server --host "$HOST" --port "$BPORT" \
+    # Supervised: whisper-server has been seen to disappear while idle, with no
+    # crash report. The loop restarts it and logs the exit status; the pid file
+    # holds the supervisor, and stopping the supervisor stops the server.
+    nohup bash -c "$SUPERVISE" whisper-server-supervisor \
+      whisper-server --host "$HOST" --port "$BPORT" \
       --model "$MODEL_FILE" --language fi --beam-size "$BEAM" --no-timestamps \
       --threads 8 --public "$DIR/public" >>"$DIR/whisper-server.log" 2>&1 &
     echo $! >"$DIR/whisper-server.pid"
     wait_health "http://$HOST:$BPORT/health" "$DIR/whisper-server.pid" 120 \
-      || { echo "whisper-server failed; see $DIR/whisper-server.log" >&2; tail -20 "$DIR/whisper-server.log" >&2; exit 1; }
+      || { echo "whisper-server failed; see $DIR/whisper-server.log" >&2; tail -20 "$DIR/whisper-server.log" >&2
+           stop_one "$DIR/whisper-server.pid" whisper-server; exit 1; }
   fi
 
   if ! pid_alive "$DIR/adapter.pid" openai_adapter.py >/dev/null; then
