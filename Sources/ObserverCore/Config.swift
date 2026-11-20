@@ -162,13 +162,16 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
     public var userDisplayName: String
     /// Speaker diarization of meetings' system-audio track.
     public var diarization: DiarizationConfig
+    /// The transcript review between transcription and the summary.
+    public var review: ReviewConfig
 
     public static let defaultUserDisplayName = "Minä"
 
     public init(
         version: Int = currentVersion, activeProfileID: ProfileID, profiles: [Profile],
         llm: LLMConfig = LLMConfig(), stt: STTConfig = STTConfig(),
-        userDisplayName: String = defaultUserDisplayName, diarization: DiarizationConfig = DiarizationConfig()
+        userDisplayName: String = defaultUserDisplayName, diarization: DiarizationConfig = DiarizationConfig(),
+        review: ReviewConfig = ReviewConfig()
     ) {
         self.version = version
         self.activeProfileID = activeProfileID
@@ -177,6 +180,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         self.stt = stt
         self.userDisplayName = userDisplayName
         self.diarization = diarization
+        self.review = review
     }
 
     /// A fresh configuration with a single profile named "default".
@@ -191,7 +195,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
 
     public func profile(_ id: ProfileID) -> Profile? { profiles.first { $0.id == id } }
 
-    enum CodingKeys: String, CodingKey { case version, activeProfileID, profiles, llm, stt, userDisplayName, diarization }
+    enum CodingKeys: String, CodingKey { case version, activeProfileID, profiles, llm, stt, userDisplayName, diarization, review }
 
     /// Decoding wrapper that keeps going when one profile entry is invalid.
     private struct LossyProfile: Decodable {
@@ -238,6 +242,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         userDisplayName = (user?.isEmpty ?? true) ? Self.defaultUserDisplayName : (user ?? Self.defaultUserDisplayName)
         diarization = (try? container.decodeIfPresent(DiarizationConfig.self, forKey: .diarization)) ?? DiarizationConfig()
+        review = (try? container.decodeIfPresent(ReviewConfig.self, forKey: .review)) ?? ReviewConfig()
         decodeWarnings = warnings
     }
 
@@ -250,13 +255,14 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         try container.encode(stt, forKey: .stt)
         try container.encode(userDisplayName, forKey: .userDisplayName)
         try container.encode(diarization, forKey: .diarization)
+        try container.encode(review, forKey: .review)
     }
 
     public static func == (lhs: ObserverConfig, rhs: ObserverConfig) -> Bool {
         lhs.version == rhs.version && lhs.activeProfileID == rhs.activeProfileID
             && lhs.profiles == rhs.profiles && lhs.llm == rhs.llm && lhs.stt == rhs.stt
             && lhs.userDisplayName == rhs.userDisplayName
-            && lhs.diarization == rhs.diarization
+            && lhs.diarization == rhs.diarization && lhs.review == rhs.review
     }
 
     /// Fills in defaults that depend on the root directory and repairs an
@@ -334,6 +340,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         if stt.model.isEmpty { issues.append("stt.model is empty") }
         if stt.language.isEmpty { issues.append("stt.language is empty") }
         issues += diarization.validate()
+        issues += review.validate()
         return issues
     }
 
@@ -388,7 +395,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         "llm.baseURL", "llm.model", "llm.apiKeyFile",
         "stt.baseURL", "stt.model", "stt.language", "stt.apiKeyFile",
         "userDisplayName",
-    ] + DiarizationConfig.settableKeys.map { "diarization.\($0)" }
+    ] + DiarizationConfig.settableKeys.map { "diarization.\($0)" } + ReviewConfig.settableKeys.map { "review.\($0)" }
 
     /// Sets one of ``settableKeys``. An empty value clears the optional `stt.apiKeyFile`.
     public mutating func set(key: String, value: String) throws {
@@ -406,6 +413,8 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
             userDisplayName = name
         case _ where key.hasPrefix("diarization."):
             try diarization.set(key: String(key.dropFirst("diarization.".count)), value: value)
+        case _ where key.hasPrefix("review."):
+            try review.set(key: String(key.dropFirst("review.".count)), value: value)
         default:
             throw ObserverError.invalidValue(
                 "unknown key \(key); settable keys: \(Self.settableKeys.joined(separator: ", "))")
