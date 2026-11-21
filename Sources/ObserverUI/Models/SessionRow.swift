@@ -30,8 +30,11 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     public var status: Status
     public var hasSummary: Bool
     public var hasTranscript: Bool
-    /// The meeting has a review (`review.json`), and so a review chat.
+    /// The meeting has a review (`review.json`).
     public var hasReview: Bool
+    /// The meeting has a review chat: it has a review, or it went past the
+    /// review without one and has a transcript (see `ReviewActions.unreviewed`).
+    public var hasChat: Bool
     public var directory: URL
 
     /// Builds a row from a session's `meta.json` and the app's live state.
@@ -55,6 +58,9 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
             hasSummary: fileExists(NotesFile.fileName),
             hasTranscript: fileExists(meta.kind.isText ? Pipeline.sourceFileName : Transcript.fileName),
             hasReview: meta.kind == .meeting && fileExists(SessionReview.fileName),
+            hasChat: meta.kind == .meeting
+                && (fileExists(SessionReview.fileName)
+                    || (meta.status.reviewed.state == .done && fileExists(Transcript.fileName))),
             directory: directory)
     }
 

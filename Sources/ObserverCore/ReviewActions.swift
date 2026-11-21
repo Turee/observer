@@ -75,6 +75,52 @@ public struct ReviewActions: Sendable {
         return review
     }
 
+    /// The first message of a review that ``open(profile:session:)`` made.
+    public static let openedMessage =
+        "This meeting's transcript was not reviewed automatically. Tell me which terms it got wrong and I will "
+        + "correct them in the transcript and the summary; a meeting that is already in gbrain gets its page updated."
+
+    /// The empty review to talk about when a meeting has none: no reviewer
+    /// ran, nothing was corrected or asked. Nil unless the session is a meeting
+    /// with a transcript whose `reviewed` stage is done (it was processed
+    /// before the review existed, the review was off, or no reviewer was
+    /// configured). While the stage has not run, a review made here would stop
+    /// the reviewer from running, so there is none. Reads only (no lock); the
+    /// same session gives the same review until ``open(profile:session:)`` saves it.
+    public func unreviewed(profile: ProfileID, session: SessionID) throws -> SessionReview? {
+        let store = SessionStore(paths: paths)
+        return Self.unreviewed(try store.load(profile: profile, id: session), directory: store.directory(profile: profile, id: session))
+    }
+
+    private static func unreviewed(_ meta: SessionMeta, directory: URL) -> SessionReview? {
+        guard meta.kind == .meeting, meta.status.reviewed.state == .done,
+            FileManager.default.fileExists(atPath: directory.appending(path: Transcript.fileName).path)
+        else { return nil }
+        return SessionReview(
+            sessionID: meta.id, model: nil,
+            reviewedAt: (meta.status.reviewed.timestamp ?? meta.startedAt).roundedToMilliseconds, message: openedMessage)
+    }
+
+    /// The session's review, for the chat to work on: the one on disk, or,
+    /// for a meeting that went past the review without one, the empty review of
+    /// ``unreviewed(profile:session:)``, which is saved now so answers and
+    /// corrections have a `review.json` to go into. Throws
+    /// ``ObserverError/notFound(_:)`` when the meeting cannot be talked about yet.
+    public func open(profile: ProfileID, session: SessionID) async throws -> SessionReview {
+        if let review = try review(profile: profile, session: session) { return review }
+        return try await Pipeline.exclusively(paths: paths) {
+            // Read again under the lock: a pipeline run may have reviewed it meanwhile.
+            if let review = try review(profile: profile, session: session) { return review }
+            let store = SessionStore(paths: paths)
+            let meta = try store.load(profile: profile, id: session)
+            guard let review = Self.unreviewed(meta, directory: store.directory(for: meta)) else {
+                throw ObserverError.notFound("session \(session) has no review to talk about yet")
+            }
+            try ReviewFiles.save(review, meta: meta, paths: paths)
+            return review
+        }
+    }
+
     /// The profile's glossary.
     public func glossary(profile: ProfileID) -> TermGlossary { TermGlossary(paths: paths, profile: profile) }
 

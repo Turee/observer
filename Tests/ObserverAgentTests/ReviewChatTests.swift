@@ -221,6 +221,76 @@ import Testing
         await #expect(throws: ObserverError.self) { _ = try await run(chat, "   ") }
     }
 
+    @Test func aMeetingSentWithoutAReviewHasAChat() async throws {
+        // Summarised and sent before the review existed (or with it off): every stage done, no review.json.
+        let store = SessionStore(paths: root.paths)
+        var sent = try store.create(profile: config.activeProfileID, kind: .meeting, startedAt: Self.start)
+        let directory = store.directory(for: sent)
+        try makeTranscript([("Muut", "Joo pilfoorge oli alhaalla.")], session: sent.id).write(to: directory)
+        sent.mark(.recorded, .done)
+        for stage in Pipeline.stages { sent.mark(stage, .done) }
+        try store.update(sent)
+
+        let transport = ScriptedTransport([
+            Script.calls([("correct_term", ["wrong": "pilfoorge", "right": "Billforge", "questionID": "", "remember": true])]),
+            Script.text("Corrected it."),
+        ])
+        let chat = try chat(transport)
+        let opened = try await chat.thread(profile: sent.profileID, session: sent.id)
+        #expect(opened.messages.map(\.text) == [ReviewActions.openedMessage])
+        #expect(opened.review.model == nil)
+        // Looking at the chat writes nothing.
+        #expect(try SessionReview.load(from: directory) == nil)
+
+        var events: [ReviewChatEvent] = []
+        for try await event in chat.send("pilfoorge is Billforge", profile: sent.profileID, session: sent.id) {
+            events.append(event)
+        }
+        let prompt = try #require(try transport.messages(0).last?["content"] as? String)
+        #expect(prompt.contains("No automatic review ran on this meeting"))
+        guard case .finished(let turn) = events.last else {
+            Issue.record("the last event is not .finished")
+            return
+        }
+        // The page in gbrain is out of date: the caller must queue the session.
+        #expect(turn.needsProcessing)
+        #expect(try store.load(profile: sent.profileID, id: sent.id).status.ingested.state == .pending)
+        #expect(try ObserverCore.Transcript.load(from: directory).segments[0].text == "Joo Billforge oli alhaalla.")
+        let review = try #require(try SessionReview.load(from: directory))
+        #expect(review.model == nil)
+        #expect(review.corrections.map(\.right) == ["Billforge"])
+        // The saved chat belongs to the review the turn saved.
+        let after = try await chat.thread(profile: sent.profileID, session: sent.id)
+        #expect(after.messages.map(\.role) == [.assistant, .user, .assistant])
+        #expect(brain.writes == 0)
+    }
+
+    @Test func deletingAChatKeepsTheReview() async throws {
+        let transport = ScriptedTransport([
+            Script.calls([("answer_question", ["questionID": "q1", "answer": "it was right as heard"])]),
+            Script.text("Noted."),
+            Script.text("Hello again."),
+        ])
+        let chat = try chat(transport)
+        _ = try await run(chat, "pilfoorge is right, it is our test tool")
+        #expect(try ReviewChatFile.load(from: directory) != nil)
+
+        let fresh = try await chat.delete(profile: meta.profileID, session: meta.id)
+        #expect(fresh.messages.map(\.role) == [.assistant])
+        #expect(fresh.messages.first?.text.hasPrefix("I reviewed the transcript.") == true)
+        #expect(try ReviewChatFile.load(from: directory) == nil)
+        // The answer stays.
+        #expect(fresh.review.question("q1")?.state == .answered)
+        #expect(try SessionReview.load(from: directory)?.question("q1")?.answer == "it was right as heard")
+        // Deleting a chat that is not there is fine.
+        #expect(try await chat.delete(profile: meta.profileID, session: meta.id) == fresh)
+
+        // The next turn starts without the old conversation.
+        _ = try await run(chat, "hi")
+        #expect(try transport.messages(2).map { $0["role"] as? String } == ["system", "assistant", "user"])
+        #expect(try await chat.thread(profile: meta.profileID, session: meta.id).messages.count == 3)
+    }
+
     @Test func theChatsCorrectionsStayInBounds() async throws {
         let transport = ScriptedTransport([
             Script.calls([

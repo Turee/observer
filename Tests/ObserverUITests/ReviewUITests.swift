@@ -285,6 +285,69 @@ func makeReviewedMeeting(
         #expect(app.menuBarState == .idle)
     }
 
+    @Test func deletingTheChatStartsItAgainAndKeepsTheReview() async throws {
+        let paths = try makeHome()
+        let harness = Harness(paths: paths)
+        let meta = try makeReviewedMeeting(paths: paths, reviewedAt: harness.clock.now)
+        let app = harness.app()
+        app.launch()
+        let chat = SessionDetailModel(app: app, profile: meta.profileID, session: meta.id).chat
+        await chat.load()
+        // Nothing was written yet: nothing to delete.
+        #expect(!chat.canDelete)
+        await chat.deleteChat()
+        #expect(harness.reviewChat.deletes == 0)
+
+        chat.draft = "se on Billforge"
+        await chat.send()
+        #expect(chat.messages.count == 3)
+        #expect(chat.canDelete)
+        await chat.deleteChat()
+        #expect(harness.reviewChat.deletes == 1)
+        #expect(chat.messages.map(\.role) == [.assistant])
+        #expect(chat.error == nil)
+        #expect(!chat.canDelete)
+        // The answers the turn recorded stay.
+        #expect(chat.review?.openQuestions.isEmpty == true)
+        await chat.load()
+        #expect(chat.messages.count == 1)
+        // The answers released the meeting; let its processing finish before the app goes away.
+        await app.queue.waitUntilIdle()
+    }
+
+    @Test func aMeetingSentWithoutAReviewOpensAChat() async throws {
+        let paths = try makeHome()
+        let harness = Harness(paths: paths)
+        let app = harness.app()
+        let store = SessionStore(paths: paths)
+        var meeting = try store.create(profile: app.config.activeProfileID, kind: .meeting)
+        meeting.mark(.recorded, .done)
+        for stage in Pipeline.stages { meeting.mark(stage, .done) }
+        try store.update(meeting)
+        let directory = store.directory(for: meeting)
+
+        // Without a transcript there is nothing to talk about.
+        let empty = ReviewChatModel(app: app, profile: meeting.profileID, session: meeting.id)
+        await empty.load()
+        #expect(empty.availability == .unavailable("This meeting has no transcript to talk about."))
+
+        try Transcript(
+            sessionID: meeting.id, segments: [.init(start: 1, end: 3, speaker: "Muut", track: .system, text: "pilfoorge kaatui.")]
+        ).write(to: directory)
+        let detail = SessionDetailModel(app: app, profile: meeting.profileID, session: meeting.id, tab: .review)
+        await detail.chat.load()
+        #expect(detail.chat.availability == .ready)
+        app.reloadSessions()
+        let row = try #require(app.sessions.first { $0.id == meeting.id })
+        #expect(row.hasChat && !row.hasReview)
+        #expect(detail.chat.isUnreviewed)
+        #expect(detail.chat.messages.map(\.text) == [ReviewActions.openedMessage])
+        #expect(detail.chat.waitingUntil == nil)
+        #expect(detail.label(.review) == "Review")
+        detail.chat.draft = "pilfoorge on Billforge"
+        #expect(detail.chat.canSend)
+    }
+
     @Test func sessionsWithoutAReviewExplainWhy() async throws {
         let paths = try makeHome()
         let harness = Harness(paths: paths)

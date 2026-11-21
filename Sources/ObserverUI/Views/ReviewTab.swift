@@ -9,6 +9,7 @@ import SwiftUI
 struct ReviewTab: View {
     @Bindable var chat: ReviewChatModel
     let app: AppModel
+    @State private var confirmsDelete = false
 
     var body: some View {
         switch chat.availability {
@@ -62,6 +63,20 @@ struct ReviewTab: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            Button {
+                confirmsDelete = true
+            } label: {
+                Label("Delete Chat", systemImage: "trash").labelStyle(.iconOnly)
+            }
+            .disabled(!chat.canDelete)
+            .help("Delete this conversation; corrections and answers stay")
+            .accessibilityLabel("Delete Chat")
+            .confirmationDialog("Delete this chat?", isPresented: $confirmsDelete) {
+                Button("Delete Chat", role: .destructive) { Task { await chat.deleteChat() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The conversation is removed. Corrections already made and answers already given stay.")
+            }
             TextField(placeholder, text: $chat.draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
@@ -78,7 +93,8 @@ struct ReviewTab: View {
     }
 
     private var placeholder: String {
-        (chat.review?.openQuestions.isEmpty ?? true)
+        if chat.isUnreviewed { return "Say what the transcript got wrong, e.g. \u{201C}pilfoorge is Billforge\u{201D}" }
+        return (chat.review?.openQuestions.isEmpty ?? true)
             ? "Tell the reviewer if a correction is wrong, or ask about the review"
             : "Answer in your own words, e.g. \u{201C}pilfoorge is Billforge\u{201D}"
     }

@@ -67,17 +67,20 @@ public protocol SpeakerNamingService: Sendable {
         -> SpeakerNamingResult
 }
 
-/// The review chat of a reviewed meeting (``LiveReviewChat`` wraps ObserverAgent's
+/// The review chat of a meeting (``LiveReviewChat`` wraps ObserverAgent's
 /// `ReviewChat` and ObserverCore's `ReviewActions`). See `ReviewChatting` for
 /// what a caller must do with the events and the turn.
 public protocol ReviewChatService: Sendable {
-    /// The thread so far; throws `ObserverError.notFound` when the meeting has no `review.json` yet.
+    /// The thread so far; throws `ObserverError.notFound` when the meeting has not come to its review yet.
+    /// A meeting that went past the review without one (also one already in gbrain) has a chat too.
     func thread(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread
     /// Runs one chat turn: the reply as it streams, the changes as they happen, then `.finished`.
     func send(_ text: String, profile: ProfileID, session: SessionID, config: ObserverConfig)
         -> AsyncThrowingStream<ReviewChatEvent, any Error>
     /// "Send it as it is": the meeting stops waiting for answers (the questions stay answerable).
     func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange
+    /// Deletes the conversation and returns the thread as it starts again; corrections and answers stay.
+    func delete(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread
 }
 
 /// Plays a stretch of an audio file (a speaker's sample) on the default output.

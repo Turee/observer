@@ -167,6 +167,10 @@ final class LiveReviewChat: ReviewChatService {
     func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange {
         try await ReviewActions(paths: paths, config: config).release(profile: profile, session: session)
     }
+
+    func delete(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
+        try await chat(config).delete(profile: profile, session: session)
+    }
 }
 
 /// Plays clips with AVAudioPlayer on the default output device.

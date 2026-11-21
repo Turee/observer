@@ -75,7 +75,7 @@ struct SessionRowView: View {
                     .disabled(!row.hasTranscript)
                 if row.kind == .meeting {
                     Button("Name Speakers…") { open(.speakers) }.disabled(!row.hasTranscript)
-                    Button("Open Review Chat") { open(.review) }.disabled(!row.hasReview)
+                    Button("Open Review Chat") { open(.review) }.disabled(!row.hasChat)
                 }
                 Divider()
                 Button("Show in Finder") { app.showInFinder(row) }

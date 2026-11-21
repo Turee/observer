@@ -265,6 +265,49 @@ final class TestClock: Sendable {
         #expect(setup.fixture.brain.pages.last?.markdown.contains("Kubernetes on jo päivitetty") == true)
     }
 
+    @Test func aMeetingSentWithoutAReviewCanBeOpenedAndCorrected() async throws {
+        let setup = try Setup { $0.review.enabled = false }
+        // Before the review stage has run there is nothing to open: a review made now would stop the reviewer.
+        #expect(try setup.actions.unreviewed(profile: setup.profile, session: setup.meta.id) == nil)
+        await #expect(throws: ObserverError.self) {
+            _ = try await setup.actions.open(profile: setup.profile, session: setup.meta.id)
+        }
+
+        let first = try await setup.process()
+        for stage in Pipeline.stages { #expect(first.status[stage].state == .done) }
+        #expect(setup.reviewer.calls == 0)
+        #expect(try SessionReview.load(from: setup.directory) == nil)
+        #expect(setup.fixture.brain.pages.count == 1)
+
+        // The empty review is the same on every read, and reading it writes nothing.
+        let empty = try #require(try setup.actions.unreviewed(profile: setup.profile, session: setup.meta.id))
+        #expect(empty == (try setup.actions.unreviewed(profile: setup.profile, session: setup.meta.id)))
+        #expect(empty.model == nil)
+        #expect(empty.message == ReviewActions.openedMessage)
+        #expect(empty.questions.isEmpty && empty.corrections.isEmpty && empty.deadline == nil)
+        #expect(try SessionReview.load(from: setup.directory) == nil)
+
+        let opened = try await setup.actions.open(profile: setup.profile, session: setup.meta.id)
+        #expect(opened == empty)
+        #expect(try setup.review() == empty)
+        #expect(try setup.load().review == empty.summary)
+        #expect(try setup.load().status.ingested.state == .done)
+        // Opening again keeps the review that is there.
+        #expect(try await setup.actions.open(profile: setup.profile, session: setup.meta.id) == empty)
+
+        let change = try await setup.actions.correct(
+            profile: setup.profile, session: setup.meta.id, wrong: "kuupernetti", right: "Kubernetes")
+        #expect(change.replacements == 1)
+        #expect(change.needsProcessing)
+        #expect(try setup.load().status.ingested.state == .pending)
+        let result = try await setup.process()
+        #expect(result.status.ingested.state == .done)
+        #expect(setup.reviewer.calls == 0)
+        #expect(setup.fixture.brain.pages.count == 2)
+        #expect(setup.fixture.brain.pages.last?.slug == first.pageSlug)
+        #expect(setup.fixture.brain.pages.last?.markdown.contains("Kubernetes on jo päivitetty") == true)
+    }
+
     @Test func aDamagedGlossaryLeavesTheSessionAsItWas() async throws {
         let setup = try Setup { $0.review.autoIngestHours = 0 }
         setup.fixture.chat.enqueue(

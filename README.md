@@ -227,7 +227,7 @@ swift run observer import-audio --mic F --system F [--title T] [--started-at ISO
 swift run observer capture-text --kind slackThread|note [--title T] (--file F | --stdin | --clipboard)
 swift run observer process <session> [--profile <id>] [--from transcribed|reviewed|summarized|ingested]
 swift run observer review <session> [--send | --dry-run] [--profile <id>]
-swift run observer chat <session> [-m "<message>"] [--profile <id>]
+swift run observer chat <session> [-m "<message>" | --delete] [--profile <id>]
 swift run observer speakers list <session> [--profile <id>]
 swift run observer speakers name <session> <number> "<Name>" [--profile <id>]
 swift run observer speakers voiceprints | forget <id-or-name> [--profile <id>]
@@ -400,10 +400,23 @@ and *Send Again* or *Edit*; a change the agent made before the failure is
 kept and shown. The chat is kept
 in `review-chat.json` and goes when the review is started over.
 
+A meeting that was summarised and sent to gbrain without a review (it was
+processed before the review existed, the review was off, or no chat model was
+configured) has a chat too: it opens with a note that nothing was reviewed,
+and you say what the transcript got wrong. The first message you send saves an
+empty `review.json` for the corrections to go into; they update the summary
+and the gbrain page as above. A meeting whose review has not run yet has no
+chat until it has.
+
+The trash button beside the answer field (*Delete Chat*; `observer chat
+<session> --delete`) removes the conversation and starts the thread again with
+the review's first message. Corrections made and answers given stay.
+
 ```sh
 observer review latest            # state, deadline, questions and corrections
 observer chat latest              # talk with the reviewer (/quit to leave)
 observer chat latest -m "pilfoorge is Billforge"
+observer chat latest --delete     # delete the conversation; corrections stay
 observer review latest --send     # send it as it is
 observer review latest --dry-run  # run the reviewer again, save nothing
 observer process latest --from reviewed   # undo the corrections and review again

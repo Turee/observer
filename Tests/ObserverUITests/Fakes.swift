@@ -174,6 +174,7 @@ final class FakeReviewChat: ReviewChatService {
         var sent: [String] = []
         var failure = Failure.none
         var releases = 0
+        var deletes = 0
     }
 
     let paths: ObserverPaths
@@ -187,12 +188,16 @@ final class FakeReviewChat: ReviewChatService {
 
     var sent: [String] { state.withLock { $0.sent } }
     var releases: Int { state.withLock { $0.releases } }
+    var deletes: Int { state.withLock { $0.deletes } }
     func failNext(_ failure: Failure) { state.withLock { $0.failure = failure } }
 
     private func actions(_ config: ObserverConfig) -> ReviewActions { ReviewActions(paths: paths, config: config, now: now) }
 
     func thread(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
-        guard let review = try actions(config).review(profile: profile, session: session) else {
+        guard
+            let review = try actions(config).review(profile: profile, session: session)
+                ?? actions(config).unreviewed(profile: profile, session: session)
+        else {
             throw ObserverError.notFound("session \(session) has not been reviewed yet")
         }
         let messages = state.withLock { state in
@@ -243,6 +248,14 @@ final class FakeReviewChat: ReviewChatService {
     func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange {
         state.withLock { $0.releases += 1 }
         return try await actions(config).release(profile: profile, session: session)
+    }
+
+    func delete(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
+        state.withLock { state in
+            state.deletes += 1
+            state.messages[session] = nil
+        }
+        return try await thread(profile: profile, session: session, config: config)
     }
 }
 

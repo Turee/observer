@@ -41,7 +41,8 @@ public final class ReviewChatModel {
     public private(set) var pending: Pending?
     public private(set) var failure: Failure?
     public private(set) var isReleasing = false
-    /// A problem that is not a failed message (loading, sending it as it is).
+    public private(set) var isDeleting = false
+    /// A problem that is not a failed message (loading, sending it as it is, deleting).
     public private(set) var error: String?
 
     public let profile: ProfileID
@@ -57,7 +58,20 @@ public final class ReviewChatModel {
     public var isSending: Bool { pending != nil }
 
     public var canSend: Bool {
-        availability == .ready && !isSending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        availability == .ready && !isSending && !isDeleting
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Whether there is a conversation to delete: something was written after the review's first message.
+    public var canDelete: Bool {
+        availability == .ready && !isSending && !isDeleting && (messages.count > 1 || failure != nil)
+    }
+
+    /// True when the meeting has no automatic review: nothing was corrected or
+    /// asked, and the user says what is wrong.
+    public var isUnreviewed: Bool {
+        guard let review else { return false }
+        return review.model == nil && review.questions.isEmpty && review.corrections.isEmpty
     }
 
     /// Until when the meeting waits for answers; nil when it does not wait (any more).
@@ -127,6 +141,23 @@ public final class ReviewChatModel {
         app.refreshReviewClock()
     }
 
+    /// Deletes the conversation. Corrections, questions and answers stay; the
+    /// thread starts again with the review's first message.
+    public func deleteChat() async {
+        guard canDelete else { return }
+        isDeleting = true
+        defer { isDeleting = false }
+        do {
+            let thread = try await app.services.reviewChat.delete(profile: profile, session: session, config: app.config)
+            messages = thread.messages
+            review = thread.review
+            failure = nil
+            error = nil
+        } catch {
+            self.error = "Could not delete the chat: \(ProcessingQueue.describe(error))"
+        }
+    }
+
     // MARK: Internals
 
     private func run(_ text: String) async {
@@ -186,8 +217,7 @@ public final class ReviewChatModel {
         guard let meta else { return "This session could not be read." }
         switch meta.status.reviewed.state {
         case .done:
-            if !app.config.review.enabled { return "The transcript review is off in Settings." }
-            return "This meeting has no review: it was processed before the review existed, the review was off, or there was nothing to review."
+            return "This meeting has no transcript to talk about."
         case .failed:
             return "The review failed: \(meta.status.reviewed.error ?? "unknown error"). Retry processing to review it again."
         default:

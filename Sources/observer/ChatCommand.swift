@@ -9,7 +9,9 @@ struct ChatCommand: AsyncParsableCommand {
         abstract: "Talk with the review agent about a meeting's transcript review.",
         discussion: """
             Shows the session's review chat (the reviewer's first message and the conversation since), then reads \
-            your messages until end of input or /quit. -m sends one message and exits. The agent can correct terms \
+            your messages until end of input or /quit. -m sends one message and exits. A meeting that was \
+            summarised and sent to gbrain without a review has a chat too: say what the transcript got wrong. \
+            --delete removes the conversation (corrections and answers stay). The agent can correct terms \
             on your word (also in the summary, and in the glossary for later meetings), answer or dismiss its \
             questions, and send the meeting as it is; it only reads gbrain. When an answer lets the meeting go on, \
             or a summarised meeting's page must be sent again, run `observer process <session>` (the app does this \
@@ -18,6 +20,11 @@ struct ChatCommand: AsyncParsableCommand {
     @Argument(help: "Session id, \"latest\" or a unique part of the id.") var session: String
     @Option(help: "Profile id (default: the active profile).") var profile: String?
     @Option(name: [.customShort("m"), .long], help: "Send this one message and exit.") var message: String?
+    @Flag(help: "Delete the conversation and exit; corrections and answers stay.") var delete = false
+
+    func validate() throws {
+        if delete && message != nil { throw ValidationError("give --delete or -m, not both") }
+    }
 
     func run() async throws {
         let (_, config) = try loadConfig()
@@ -28,6 +35,12 @@ struct ChatCommand: AsyncParsableCommand {
         let thread: ReviewChatThread
         do {
             thread = try await chat.thread(profile: profile.id, session: meta.id)
+            if delete {
+                _ = try await chat.delete(profile: profile.id, session: meta.id)
+                let removed = thread.messages.count - 1
+                print(removed > 0 ? "deleted the chat of \(meta.id) (\(removed) message(s))" : "\(meta.id) has no conversation to delete")
+                return
+            }
         } catch {
             throw CLIError("\(error)")
         }

@@ -109,10 +109,15 @@ struct PreviewReviewChat: ReviewChatService {
     let mode: Mode
 
     func thread(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
-        guard let review = try ReviewActions(paths: paths, config: config).review(profile: profile, session: session) else {
+        let actions = ReviewActions(paths: paths, config: config)
+        if let review = try actions.review(profile: profile, session: session) {
+            return ReviewChatThread(sessionID: session, messages: SampleData.chat(review: review), review: review)
+        }
+        guard let review = try actions.unreviewed(profile: profile, session: session) else {
             throw ObserverError.notFound("session \(session) has not been reviewed yet")
         }
-        return ReviewChatThread(sessionID: session, messages: SampleData.chat(review: review), review: review)
+        let first = ReviewChatMessage(id: "first", role: .assistant, text: review.message, at: review.reviewedAt)
+        return ReviewChatThread(sessionID: session, messages: [first], review: review)
     }
 
     func send(_ text: String, profile: ProfileID, session: SessionID, config: ObserverConfig)
@@ -138,6 +143,10 @@ struct PreviewReviewChat: ReviewChatService {
     }
 
     func release(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChange {
+        throw ObserverError.invalidValue("not available in snapshots")
+    }
+
+    func delete(profile: ProfileID, session: SessionID, config: ObserverConfig) async throws -> ReviewChatThread {
         throw ObserverError.invalidValue("not available in snapshots")
     }
 }

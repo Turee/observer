@@ -129,6 +129,15 @@ public enum SnapshotRenderer {
                     size: CGSize(width: 720, height: 680)))
         }
 
+        // The chat of a meeting that was sent to gbrain without a review.
+        let unreviewed = SessionDetailModel(app: meetingApp, profile: meeting.profileID, session: meeting.id, tab: .review)
+        unreviewed.load()
+        await unreviewed.chat.load()
+        shots.append(
+            Shot(
+                name: "session-review-unreviewed", view: AnyView(SessionWindow(model: unreviewed, app: meetingApp)),
+                size: CGSize(width: 720, height: 480)))
+
         // The review chat of a waiting meeting: an answer typed, a reply
         // streaming, and a reply that failed because the model was unreachable.
         for (name, mode) in [("review", PreviewReviewChat.Mode.streams), ("review-streaming", .streams), ("review-failed", .fails)] {

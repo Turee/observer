@@ -79,8 +79,11 @@ public struct ReviewChatTurn: Sendable, Equatable {
 /// is the live implementation; the UI can fake it.
 ///
 /// What a caller must do:
-/// - Show ``thread(profile:session:)``. A session that has no `review.json`
-///   yet has no chat (the call throws ``ObserverError/notFound(_:)``).
+/// - Show ``thread(profile:session:)``. A meeting that has not come to its
+///   review yet has no chat (the call throws ``ObserverError/notFound(_:)``).
+///   One that went past the review without a `review.json` (processed before
+///   the review existed, or with the review off) has a chat that starts with
+///   ``ReviewActions/openedMessage``; its first turn saves an empty review.
 /// - Send a message with ``send(_:profile:session:)`` and read its events:
 ///   show `.text` as the reply so far (it replaces the previous text), show
 ///   `.action` lines as they come, and take `.finished` as the end of the turn.
@@ -98,6 +101,12 @@ public protocol ReviewChatting: Sendable {
 
     /// Runs one turn: the user's `text`, the agent's tools, the streamed reply.
     func send(_ text: String, profile: ProfileID, session: SessionID) -> AsyncThrowingStream<ReviewChatEvent, any Error>
+
+    /// Deletes the conversation (`review-chat.json`) and returns the thread as
+    /// it starts again, with the review's first message. The review itself
+    /// stays: corrections, questions and answers are not undone. Waits for a
+    /// turn that is running.
+    func delete(profile: ProfileID, session: SessionID) async throws -> ReviewChatThread
 }
 
 /// `review-chat.json` in the session directory (``ReviewFiles/chatFileName``):
@@ -232,6 +241,15 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
         }
     }
 
+    public func delete(profile: ProfileID, session: SessionID) async throws -> ReviewChatThread {
+        try await exclusively(session: session) {
+            let (meta, review) = try await self.reviewed(profile: profile, session: session)
+            let url = SessionStore(paths: self.paths).directory(for: meta).appending(path: ReviewFiles.chatFileName)
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            return ReviewChatThread(sessionID: meta.id, messages: [Self.firstMessage(of: review)], review: review)
+        }
+    }
+
     /// Runs one turn and saves it (see ``ReviewChatting``).
     func turn(
         _ text: String, profile profileID: ProfileID, session sessionID: SessionID,
@@ -239,12 +257,18 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
     ) async throws -> ReviewChatTurn {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ObserverError.invalidValue("the message is empty") }
+        return try await exclusively(session: sessionID) {
+            try await self.runTurn(text, profile: profileID, session: sessionID, onEvent: onEvent)
+        }
+    }
+
+    /// Runs `body` as the only user of the session's chat file: the gate
+    /// orders this object's turns, the file lock those of other chat objects
+    /// and processes.
+    private func exclusively<T: Sendable>(session: SessionID, _ body: @Sendable () async throws -> T) async throws -> T {
         await gate.enter()
         do {
-            // The gate orders this object's turns; the file lock those of other chat objects and processes.
-            let result = try await ReviewChatLock.exclusively(paths: paths, session: sessionID) {
-                try await self.runTurn(text, profile: profileID, session: sessionID, onEvent: onEvent)
-            }
+            let result = try await ReviewChatLock.exclusively(paths: paths, session: session, body)
             await gate.leave()
             return result
         } catch {
@@ -259,7 +283,9 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
     ) async throws -> ReviewChatTurn {
         guard let profile = config.profile(profileID) else { throw ObserverError.notFound("no profile \(profileID)") }
         let prompts = try prompts()
-        let (meta, review) = try reviewed(profile: profileID, session: sessionID)
+        let (meta, _) = try reviewed(profile: profileID, session: sessionID)
+        // A meeting that went past the review without one gets its (empty) review.json now.
+        let review = try await actions.open(profile: profileID, session: sessionID)
         var file = try chatFile(for: meta, review: review)
         let directory = SessionStore(paths: paths).directory(for: meta)
         let message = ReviewChatMessage(role: .user, text: text, at: now())
@@ -306,14 +332,24 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
 
     // MARK: Internals
 
-    /// The session and its review; throws when the session is not a reviewed meeting.
+    /// The session and the review to talk about (the one on disk, or the
+    /// empty one of a meeting that went past the review without it); throws
+    /// when the session is not a meeting or has not come to its review yet.
     private func reviewed(profile: ProfileID, session: SessionID) throws -> (SessionMeta, SessionReview) {
         let meta = try SessionStore(paths: paths).load(profile: profile, id: session)
         guard meta.kind == .meeting else { throw ObserverError.invalidValue("session \(session) is not a meeting: no review chat") }
-        guard let review = try actions.review(profile: profile, session: session) else {
+        guard
+            let review = try actions.review(profile: profile, session: session)
+                ?? actions.unreviewed(profile: profile, session: session)
+        else {
             throw ObserverError.notFound("session \(session) has not been reviewed yet: no review chat")
         }
         return (meta, review)
+    }
+
+    private static func firstMessage(of review: SessionReview) -> ReviewChatMessage {
+        // A fixed id: an unsaved thread is the same on every read.
+        ReviewChatMessage(id: "first", role: .assistant, text: review.message, at: review.reviewedAt)
     }
 
     /// The saved chat of this review, or a new one seeded with the reviewer's message.
@@ -324,8 +360,7 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
         {
             return file
         }
-        let first = ReviewChatMessage(role: .assistant, text: review.message, at: review.reviewedAt)
-        return ReviewChatFile(sessionID: meta.id, reviewedAt: review.reviewedAt, messages: [first])
+        return ReviewChatFile(sessionID: meta.id, reviewedAt: review.reviewedAt, messages: [Self.firstMessage(of: review)])
     }
 
     private func chatTools(target: ChatTarget, profile: Profile, directory: URL) -> [any Tool] {
@@ -398,6 +433,9 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
                 "Corrections: " + review.corrections.map {
                     "\"\($0.wrong)\" → \"\($0.right)\" (\($0.source.rawValue), \($0.count) place(s))"
                 }.joined(separator: "; "))
+        }
+        if review.model == nil, review.questions.isEmpty, review.corrections.isEmpty {
+            lines.append("No automatic review ran on this meeting; the user tells you what the transcript got wrong.")
         }
         if review.isWaiting(at: now, waits: config.review.waitSeconds != nil) {
             lines.append("The meeting waits for these answers before it is summarised and sent to gbrain.")
