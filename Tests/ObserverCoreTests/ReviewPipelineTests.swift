@@ -308,6 +308,55 @@ final class TestClock: Sendable {
         #expect(setup.fixture.brain.pages.last?.markdown.contains("Kubernetes on jo päivitetty") == true)
     }
 
+    @Test func lineEditsOfASentMeetingUpdateItsPage() async throws {
+        let setup = try Setup { $0.review.enabled = false }
+        let first = try await setup.process()
+        #expect(first.status.ingested.state == .done)
+        _ = try await setup.actions.open(profile: setup.profile, session: setup.meta.id)
+
+        // A transcript line, by its anchor.
+        let lines = try setup.transcript().hashLines()
+        let line = try #require(lines.first { $0.content.contains("Kuupernetti") })
+        let text = try setup.transcript().segments[line.number - 1].text.replacingOccurrences(of: "Kuupernetti", with: "Kubernetes")
+        let edited = try await setup.actions.editTranscript(
+            profile: setup.profile, session: setup.meta.id, edits: [LineEdit(.replace, anchor: line.anchor, text: text)])
+        #expect(edited.replacements == 1 && edited.needsProcessing)
+        #expect(edited.lines.map(\.number) == [line.number])
+        #expect(edited.lines.first?.anchor != line.anchor)
+        #expect(try setup.transcript().segments[line.number - 1].text == text)
+        #expect(try ReviewFiles.transcribed(in: setup.directory) != nil)
+        #expect(try setup.load().status.ingested.state == .pending)
+        // The old anchor is stale now: nothing is written.
+        await #expect(throws: ObserverError.self) {
+            _ = try await setup.actions.editTranscript(
+                profile: setup.profile, session: setup.meta.id, edits: [LineEdit(.replace, anchor: line.anchor, text: "x")])
+        }
+        #expect(try setup.transcript().segments[line.number - 1].text == text)
+
+        // The summary, by line.
+        let summary = try #require(try setup.actions.summaryLines(profile: setup.profile, session: setup.meta.id))
+        let title = try #require(summary.first)
+        let change = try await setup.actions.editSummary(
+            profile: setup.profile, session: setup.meta.id,
+            edits: [
+                LineEdit(.replace, anchor: title.anchor, text: "title: Kubernetes päivitys"),
+                LineEdit(.add, text: "decision: Upgrade Kubernetes in December"),
+            ])
+        #expect(change.summaryEdits == NotesLines.Counts(replaced: 1, deleted: 0, added: 1))
+        #expect(change.lines.first?.content == "title: Kubernetes päivitys")
+        let notes = try NotesFile.load(from: setup.directory).notes
+        #expect(notes.title == "Kubernetes päivitys")
+        #expect(notes.decisions.last?.decision == "Upgrade Kubernetes in December")
+
+        let result = try await setup.process()
+        #expect(result.status.ingested.state == .done)
+        #expect(setup.fixture.brain.pages.count == 2)
+        #expect(setup.fixture.brain.pages.last?.slug == first.pageSlug)
+        let page = try #require(setup.fixture.brain.pages.last?.markdown)
+        #expect(page.contains("Upgrade Kubernetes in December"))
+        #expect(page.contains(text))
+    }
+
     @Test func aDamagedGlossaryLeavesTheSessionAsItWas() async throws {
         let setup = try Setup { $0.review.autoIngestHours = 0 }
         setup.fixture.chat.enqueue(

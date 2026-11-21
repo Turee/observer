@@ -15,6 +15,11 @@ public struct ReviewChange: Sendable, Equatable {
     public var glossaryRemoved: GlossaryEntry?
     /// Session files rewritten.
     public var updatedFiles: [String]
+    /// After a line edit: the lines to show the agent, with their anchors as
+    /// they are now (the changed transcript lines, or the whole summary).
+    public var lines: [HashLine] = []
+    /// After a summary edit: lines replaced, deleted and added.
+    public var summaryEdits = NotesLines.Counts()
     /// True when this call set a stage back to pending: the review stopped
     /// waiting (`reviewed` was blocked), or the page must be sent again
     /// (`ingested` was done). Queue the session for processing
@@ -77,8 +82,9 @@ public struct ReviewActions: Sendable {
 
     /// The first message of a review that ``open(profile:session:)`` made.
     public static let openedMessage =
-        "This meeting's transcript was not reviewed automatically. Tell me which terms it got wrong and I will "
-        + "correct them in the transcript and the summary; a meeting that is already in gbrain gets its page updated."
+        "This meeting's transcript was not reviewed automatically. Ask me to look through it, or tell me what it "
+        + "got wrong: I can correct terms and lines in the transcript and edit the summary. A meeting that is "
+        + "already in gbrain gets its page updated."
 
     /// The empty review to talk about when a meeting has none: no reviewer
     /// ran, nothing was corrected or asked. Nil unless the session is a meeting
@@ -216,6 +222,64 @@ public struct ReviewActions: Sendable {
                 review: review, replacements: replacements, notesReplacements: notesReplacements, glossaryEntry: entry,
                 updatedFiles: files, needsProcessing: false)
             change.glossaryRemoved = removed
+            return change
+        }
+    }
+
+    /// Replaces the text of transcript lines the agent names by anchor
+    /// (``Transcript/apply(_:)``): all of them, or none when an anchor is stale.
+    /// The summary is not touched. ``ReviewChange/replacements`` is the number
+    /// of lines that changed and ``ReviewChange/lines`` those lines as they are now.
+    public func editTranscript(profile: ProfileID, session: SessionID, edits: [LineEdit]) async throws -> ReviewChange {
+        try await change(profile: profile, session: session) { review, _, directory in
+            var transcript = try Transcript.load(from: directory)
+            let changed = try transcript.apply(edits)
+            var files: [String] = []
+            if !changed.isEmpty {
+                try ReviewFiles.keepTranscribed(in: directory)
+                try transcript.write(to: directory)
+                files = [Transcript.fileName, Transcript.markdownFileName]
+            }
+            let lines = transcript.hashLines()
+            var change = ReviewChange(review: review, replacements: changed.count, updatedFiles: files, needsProcessing: false)
+            change.lines = changed.map { lines[$0] }
+            return change
+        }
+    }
+
+    /// The meeting's summary as hash-anchored lines (``NotesLines``), or nil
+    /// when it has not been summarised. Reads only (no lock).
+    public func summaryLines(profile: ProfileID, session: SessionID) throws -> [HashLine]? {
+        let store = SessionStore(paths: paths)
+        let directory = store.directory(for: try store.load(profile: profile, id: session))
+        guard FileManager.default.fileExists(atPath: directory.appending(path: NotesFile.fileName).path) else { return nil }
+        return NotesLines.hashLines(try NotesFile.load(from: directory).notes)
+    }
+
+    /// Edits the summary's lines (``NotesLines/apply(_:to:)``): all edits, or
+    /// none when an anchor is stale or a line does not parse. `notes.json` and
+    /// `summary.md` are rewritten; the transcript is not touched.
+    /// ``ReviewChange/lines`` is the whole summary afterwards.
+    public func editSummary(profile: ProfileID, session: SessionID, edits: [LineEdit]) async throws -> ReviewChange {
+        try await change(profile: profile, session: session) { review, _, directory in
+            guard FileManager.default.fileExists(atPath: directory.appending(path: NotesFile.fileName).path) else {
+                throw ObserverError.notFound("the meeting has no summary yet: it is written when the meeting is processed")
+            }
+            var file = try NotesFile.load(from: directory)
+            let before = file.notes
+            var notes = before
+            let counts = try NotesLines.apply(edits, to: &notes)
+            file.notes = notes.sanitized()
+            var files: [String] = []
+            if file.notes != before {
+                try file.write(to: directory, userDisplayName: config.userDisplayName)
+                files = [NotesFile.fileName, NotesFile.summaryFileName]
+            }
+            var change = ReviewChange(
+                review: review, notesReplacements: files.isEmpty ? 0 : max(1, counts.total),
+                updatedFiles: files, needsProcessing: false)
+            change.lines = NotesLines.hashLines(file.notes)
+            change.summaryEdits = counts
             return change
         }
     }
