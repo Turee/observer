@@ -1,4 +1,149 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0d9488"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">O</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg role="img" aria-label="Observer app icon: a floating mechanical eye with five sensor stalks" width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<clipPath id="obs-clip"><rect x="100" y="100" width="824" height="824" rx="186"></rect></clipPath>
+<radialGradient id="obs-bg" cx="50%" cy="36%" r="78%">
+<stop offset="0" stop-color="#2A3577"></stop>
+<stop offset="0.5" stop-color="#0F1434"></stop>
+<stop offset="1" stop-color="#04060F"></stop>
+</radialGradient>
+<radialGradient id="obs-body" cx="34%" cy="26%" r="82%">
+<stop offset="0" stop-color="#66739F"></stop>
+<stop offset="0.42" stop-color="#262E57"></stop>
+<stop offset="1" stop-color="#080B1A"></stop>
+</radialGradient>
+<radialGradient id="obs-orb" cx="36%" cy="30%" r="80%">
+<stop offset="0" stop-color="#5A6699"></stop>
+<stop offset="1" stop-color="#0E1230"></stop>
+</radialGradient>
+<radialGradient id="obs-iris-shade" cx="50%" cy="50%" r="50%">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.8"></stop>
+<stop offset="0.38" stop-color="#FFFFFF" stop-opacity="0"></stop>
+<stop offset="0.68" stop-color="#000000" stop-opacity="0"></stop>
+<stop offset="1" stop-color="#000000" stop-opacity="0.72"></stop>
+</radialGradient>
+<linearGradient id="obs-rim" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0.5" stop-color="#3DE0D0" stop-opacity="0"></stop>
+<stop offset="1" stop-color="#3DE0D0" stop-opacity="0.95"></stop>
+</linearGradient>
+<linearGradient id="obs-beam" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#3DE0D0" stop-opacity="0.3"></stop>
+<stop offset="1" stop-color="#3DE0D0" stop-opacity="0"></stop>
+</linearGradient>
+<linearGradient id="obs-gloss" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.1"></stop>
+<stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"></stop>
+</linearGradient>
+<filter id="obs-shadow" x="-20%" y="-20%" width="140%" height="150%">
+<feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000000" flood-opacity="0.35"></feDropShadow>
+</filter>
+<filter id="obs-blur-l" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"></feGaussianBlur></filter>
+<filter id="obs-blur-m" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"></feGaussianBlur></filter>
+</defs>
+
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#obs-bg)" filter="url(#obs-shadow)"></rect>
+
+<g clip-path="url(#obs-clip)">
+<g fill="#FFFFFF">
+<circle cx="188" cy="214" r="3" opacity="0.5"></circle>
+<circle cx="842" cy="186" r="2.5" opacity="0.45"></circle>
+<circle cx="806" cy="322" r="2" opacity="0.3"></circle>
+<circle cx="170" cy="420" r="2" opacity="0.3"></circle>
+<circle cx="236" cy="748" r="2.5" opacity="0.35"></circle>
+<circle cx="858" cy="640" r="3" opacity="0.4"></circle>
+<circle cx="770" cy="838" r="2" opacity="0.3"></circle>
+<circle cx="150" cy="620" r="2" opacity="0.25"></circle>
+<circle cx="884" cy="462" r="2" opacity="0.25"></circle>
+<circle cx="226" cy="322" r="1.8" opacity="0.3"></circle>
+</g>
+
+<g fill="none" stroke="#3DE0D0" stroke-width="2">
+<circle cx="512" cy="540" r="336" opacity="0.12"></circle>
+<circle cx="512" cy="540" r="408" opacity="0.08"></circle>
+<circle cx="512" cy="540" r="480" opacity="0.05"></circle>
+</g>
+
+<path d="M 420 730 L 604 730 L 730 930 L 294 930 Z" fill="url(#obs-beam)" filter="url(#obs-blur-m)"></path>
+<ellipse cx="512" cy="852" rx="214" ry="34" fill="#3DE0D0" opacity="0.4" filter="url(#obs-blur-l)"></ellipse>
+
+<g fill="none" stroke-linecap="round">
+<g stroke="#1B2247" stroke-width="22">
+<path d="M 392 372 Q 300 340 292 262"></path>
+<path d="M 446 338 Q 398 270 404 196"></path>
+<path d="M 512 326 Q 512 250 512 170"></path>
+<path d="M 578 338 Q 626 270 620 196"></path>
+<path d="M 632 372 Q 724 340 732 262"></path>
+</g>
+<g stroke="#56639A" stroke-width="5" opacity="0.8">
+<path d="M 388 364 Q 304 334 298 262"></path>
+<path d="M 442 332 Q 400 268 408 196"></path>
+<path d="M 508 326 Q 508 250 508 170"></path>
+<path d="M 574 332 Q 620 268 616 196"></path>
+<path d="M 628 364 Q 716 334 726 262"></path>
+</g>
+</g>
+
+<g>
+<circle cx="292" cy="246" r="36" fill="#3DE0D0" opacity="0.45" filter="url(#obs-blur-m)"></circle>
+<circle cx="292" cy="246" r="30" fill="url(#obs-orb)" stroke="#56639A" stroke-width="2"></circle>
+<circle cx="292" cy="246" r="15" fill="#3DE0D0"></circle>
+<circle cx="292" cy="246" r="6.5" fill="#04050B"></circle>
+<circle cx="286" cy="240" r="3" fill="#FFFFFF" opacity="0.9"></circle>
+
+<circle cx="404" cy="180" r="36" fill="#3DE0D0" opacity="0.45" filter="url(#obs-blur-m)"></circle>
+<circle cx="404" cy="180" r="30" fill="url(#obs-orb)" stroke="#56639A" stroke-width="2"></circle>
+<circle cx="404" cy="180" r="15" fill="#3DE0D0"></circle>
+<circle cx="404" cy="180" r="6.5" fill="#04050B"></circle>
+<circle cx="398" cy="174" r="3" fill="#FFFFFF" opacity="0.9"></circle>
+
+<circle cx="512" cy="152" r="36" fill="#3DE0D0" opacity="0.45" filter="url(#obs-blur-m)"></circle>
+<circle cx="512" cy="152" r="30" fill="url(#obs-orb)" stroke="#56639A" stroke-width="2"></circle>
+<circle cx="512" cy="152" r="15" fill="#3DE0D0"></circle>
+<circle cx="512" cy="152" r="6.5" fill="#04050B"></circle>
+<circle cx="506" cy="146" r="3" fill="#FFFFFF" opacity="0.9"></circle>
+
+<circle cx="620" cy="180" r="36" fill="#3DE0D0" opacity="0.45" filter="url(#obs-blur-m)"></circle>
+<circle cx="620" cy="180" r="30" fill="url(#obs-orb)" stroke="#56639A" stroke-width="2"></circle>
+<circle cx="620" cy="180" r="15" fill="#3DE0D0"></circle>
+<circle cx="620" cy="180" r="6.5" fill="#04050B"></circle>
+<circle cx="614" cy="174" r="3" fill="#FFFFFF" opacity="0.9"></circle>
+
+<circle cx="732" cy="246" r="36" fill="#3DE0D0" opacity="0.45" filter="url(#obs-blur-m)"></circle>
+<circle cx="732" cy="246" r="30" fill="url(#obs-orb)" stroke="#56639A" stroke-width="2"></circle>
+<circle cx="732" cy="246" r="15" fill="#3DE0D0"></circle>
+<circle cx="732" cy="246" r="6.5" fill="#04050B"></circle>
+<circle cx="726" cy="240" r="3" fill="#FFFFFF" opacity="0.9"></circle>
+</g>
+
+<circle cx="512" cy="540" r="272" fill="none" stroke="#3DE0D0" stroke-width="3" stroke-dasharray="2 14" stroke-linecap="round" opacity="0.45"></circle>
+<path d="M 248 604 A 272 272 0 0 0 364 768" fill="none" stroke="#3DE0D0" stroke-width="4" stroke-linecap="round" opacity="0.7"></path>
+<path d="M 776 476 A 272 272 0 0 0 660 312" fill="none" stroke="#3DE0D0" stroke-width="4" stroke-linecap="round" opacity="0.7"></path>
+
+<circle cx="512" cy="540" r="232" fill="url(#obs-body)"></circle>
+<ellipse cx="424" cy="404" rx="112" ry="56" fill="#FFFFFF" opacity="0.12" filter="url(#obs-blur-l)" transform="rotate(-32 424 404)"></ellipse>
+<path d="M 296 462 Q 512 386 728 462" fill="none" stroke="#000000" stroke-width="3" opacity="0.35"></path>
+<path d="M 312 652 Q 512 730 712 652" fill="none" stroke="#000000" stroke-width="3" opacity="0.35"></path>
+<path d="M 296 466 Q 512 390 728 466" fill="none" stroke="#8591C2" stroke-width="1.5" opacity="0.3"></path>
+<circle cx="512" cy="540" r="230" fill="none" stroke="url(#obs-rim)" stroke-width="5"></circle>
+
+<circle cx="512" cy="540" r="168" fill="none" stroke="#6C79AA" stroke-width="2" opacity="0.5"></circle>
+<circle cx="512" cy="540" r="158" fill="#070912" stroke="#3DE0D0" stroke-width="3" stroke-opacity="0.6"></circle>
+
+<circle cx="512" cy="540" r="128" fill="#FF9F2E"></circle>
+<circle cx="512" cy="540" r="88" fill="none" stroke="#000000" stroke-width="72" stroke-dasharray="4 10" opacity="0.26"></circle>
+<circle cx="512" cy="540" r="128" fill="url(#obs-iris-shade)"></circle>
+<circle cx="512" cy="540" r="128" fill="none" stroke="#000000" stroke-width="6" opacity="0.6"></circle>
+
+<path d="M 512 426 C 558 486 558 594 512 654 C 466 594 466 486 512 426 Z" fill="#04050B"></path>
+<circle cx="512" cy="540" r="17" fill="none" stroke="#3DE0D0" stroke-width="2.5" opacity="0.75"></circle>
+<circle cx="512" cy="540" r="5" fill="#3DE0D0"></circle>
+
+<path d="M 396 470 A 136 136 0 0 1 560 410" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.16"></path>
+<ellipse cx="462" cy="478" rx="40" ry="23" fill="#FFFFFF" opacity="0.88" transform="rotate(-35 462 478)"></ellipse>
+<circle cx="568" cy="606" r="9" fill="#FFFFFF" opacity="0.5"></circle>
+
+<rect x="100" y="100" width="824" height="824" fill="url(#obs-gloss)"></rect>
+</g>
+
+<rect x="101" y="101" width="822" height="822" rx="185" fill="none" stroke="#FFFFFF" stroke-width="2" opacity="0.12"></rect>
 </svg>

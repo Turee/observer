@@ -23,7 +23,7 @@ gbrain), the `observer` CLI and the menu bar app.
    open build/Observer.app
    ```
 
-   Observer lives in the menu bar (a waveform icon). It asks for nothing at
+   Observer lives in the menu bar (an eye with three stalks). It asks for nothing at
    launch. `observer doctor` (`swift run observer doctor`, or
    `.build/debug/observer doctor` after `swift build`) checks the endpoints,
    the diarization models and every profile's gbrain connection.

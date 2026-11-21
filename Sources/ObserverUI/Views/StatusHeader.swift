@@ -113,7 +113,7 @@ struct StateBadge: View {
     let state: MenuBarState
 
     var body: some View {
-        Image(systemName: state.symbolName)
+        StateImage(state: state, glyphSize: 24)
             .font(.title2)
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(color)

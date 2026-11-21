@@ -36,7 +36,7 @@ public struct MenuBarLabel: View {
     public var body: some View {
         let state = app.menuBarState
         HStack(spacing: 4) {
-            Image(systemName: state.symbolName)
+            StateImage(state: state)
             if app.recording.isRecording {
                 Text(Formatting.clock(app.recording.elapsed)).monospacedDigit()
             }

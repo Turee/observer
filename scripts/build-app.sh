@@ -41,6 +41,9 @@ for name in Observer_ObserverCore Observer_ObserverAgent; do
     codesign --force --sign "$identity" --timestamp=none "$app/Contents/Resources/$name.bundle"
 done
 
+# The app icon (assets/icon.svg rendered by scripts/make-icon.sh).
+cp "$repo/assets/Observer.icns" "$app/Contents/Resources/Observer.icns"
+
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -53,6 +56,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 	<key>CFBundleDisplayName</key>
 	<string>Observer</string>
 	<key>CFBundleExecutable</key>
+	<string>Observer</string>
+	<key>CFBundleIconFile</key>
 	<string>Observer</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>

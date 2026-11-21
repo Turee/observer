@@ -6,7 +6,8 @@ import Observation
 public enum MenuBarState: String, Sendable {
     case recording, processing, attention, input, idle
 
-    /// The SF Symbol for the state.
+    /// The SF Symbol for the state. Idle shows Observer's own glyph instead
+    /// (`StateImage`); its symbol is the fallback.
     public var symbolName: String {
         switch self {
         case .idle: "waveform"
