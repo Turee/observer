@@ -69,6 +69,18 @@ public final class AppModel {
         public var deadline: Date?
     }
 
+    /// What a session row asks the user to confirm, in the row itself.
+    public struct RowRequest: Equatable, Sendable {
+        public enum Action: Equatable, Sendable { case deleteSession, deleteChat }
+        public var session: SessionID
+        public var action: Action
+
+        public init(session: SessionID, action: Action) {
+            self.session = session
+            self.action = action
+        }
+    }
+
     public let paths: ObserverPaths
     public private(set) var config: ObserverConfig
     /// Problems found while loading `config.json`; the app then runs on defaults.
@@ -78,6 +90,12 @@ public final class AppModel {
     public private(set) var notice: Notice?
     /// Recent meetings, in every profile, whose review asks the user something.
     public private(set) var inputRequests: [InputRequest] = []
+    /// The row that asks "delete this?" (one at a time); nil when none does.
+    public var rowRequest: RowRequest?
+    /// Sessions that are being deleted.
+    public private(set) var deleting: Set<SessionID> = []
+    /// Sessions deleted since launch; a window still open on one says so.
+    public private(set) var deleted: Set<SessionID> = []
 
     public let recording: RecordingModel
     public let queue: ProcessingQueue
@@ -263,6 +281,7 @@ public final class AppModel {
                 meta: meta, directory: directory, recordingID: recording.sessionID,
                 position: queue.position(of: meta.id), failure: queue.failures[meta.id],
                 notesTitle: (try? NotesFile.load(from: directory))?.notes.title, now: now, reviewWaits: waits,
+                deleting: deleting.contains(meta.id),
                 fileExists: { FileManager.default.fileExists(atPath: directory.appending(path: $0).path) })
         }
     }
@@ -284,6 +303,46 @@ public final class AppModel {
     }
 
     public func showInFinder(_ row: SessionRow) { services.system.revealInFinder(row.directory) }
+
+    /// Deletes a session: its folder goes to the Trash, and it leaves the queue
+    /// and the list. Its gbrain page, voice prints and glossary terms stay
+    /// (``SessionRemoval``). Refused while the session is recorded or processed.
+    /// The row says "Deleting…" until a run on another session has finished.
+    public func delete(_ row: SessionRow) async {
+        if rowRequest?.session == row.id { rowRequest = nil }
+        guard row.id != recording.sessionID, !deleting.contains(row.id) else { return }
+        guard queue.withdraw(row.id) else {
+            notice = Notice(kind: .warning, text: "“\(row.title)” is being processed. Delete it when that has finished.")
+            return
+        }
+        deleting.insert(row.id)
+        reloadSessions()
+        do {
+            try await SessionRemoval(paths: paths, discard: services.discard).remove(profile: row.profile, session: row.id)
+            deleted.insert(row.id)
+            clockQueued[row.id] = nil
+        } catch ObserverError.notFound {
+            // Already gone (deleted in the Finder or by the CLI).
+            deleted.insert(row.id)
+        } catch {
+            queue.readmit(row.id)
+            notice = Notice(kind: .error, text: "Could not delete “\(row.title)”: \(ProcessingQueue.describe(error))")
+        }
+        deleting.remove(row.id)
+        reloadSessions()
+        refreshReviewClock()
+    }
+
+    /// Deletes a meeting's review chat from its row; corrections and answers stay.
+    public func deleteChat(_ row: SessionRow) async {
+        if rowRequest?.session == row.id { rowRequest = nil }
+        do {
+            _ = try await services.reviewChat.delete(profile: row.profile, session: row.id, config: config)
+        } catch {
+            notice = Notice(kind: .error, text: "Could not delete the chat of “\(row.title)”: \(ProcessingQueue.describe(error))")
+        }
+        reloadSessions()
+    }
 
     // MARK: Profiles and configuration
 

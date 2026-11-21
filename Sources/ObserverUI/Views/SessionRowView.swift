@@ -9,6 +9,18 @@ struct SessionRowView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            content
+            if let request = app.rowRequest, request.session == row.id {
+                RowConfirmation(row: row, action: request.action, app: app)
+            }
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { open(row.defaultTab) }
+    }
+
+    private var content: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: kindSymbol)
                 .font(.body)
@@ -53,9 +65,6 @@ struct SessionRowView: View {
             }
             actions
         }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { open(row.defaultTab) }
     }
 
     private var actions: some View {
@@ -80,6 +89,15 @@ struct SessionRowView: View {
                 Divider()
                 Button("Show in Finder") { app.showInFinder(row) }
                 Button("Retry Processing") { app.retry(row) }.disabled(!row.canRetry)
+                Divider()
+                if row.kind == .meeting {
+                    Button("Delete Review Chat…") { app.rowRequest = .init(session: row.id, action: .deleteChat) }
+                        .disabled(!row.hasConversation || !row.canDelete)
+                }
+                Button("Delete Session…", role: .destructive) {
+                    app.rowRequest = .init(session: row.id, action: .deleteSession)
+                }
+                .disabled(!row.canDelete)
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -112,6 +130,61 @@ struct SessionRowView: View {
     }
 }
 
+/// "Delete this?", asked in the row: the panel closes when a dialog opens, so
+/// the question stays where the click was.
+struct RowConfirmation: View {
+    let row: SessionRow
+    let action: AppModel.RowRequest.Action
+    let app: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(question).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel") { app.rowRequest = nil }
+                Button(confirm, role: .destructive) {
+                    Task {
+                        switch action {
+                        case .deleteSession: await app.delete(row)
+                        case .deleteChat: await app.deleteChat(row)
+                        }
+                    }
+                }
+            }
+            .controlSize(.small)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var question: String {
+        switch action {
+        case .deleteSession: "Delete “\(row.title)”?"
+        case .deleteChat: "Delete the review chat of “\(row.title)”?"
+        }
+    }
+
+    private var detail: String {
+        switch action {
+        case .deleteSession:
+            row.kind.isText
+                ? "The saved text and its summary go to the Trash. A page already sent to gbrain stays there."
+                : "The recording, transcript and summary go to the Trash. A page already sent to gbrain stays there."
+        case .deleteChat: "The conversation is removed. Corrections already made and answers already given stay."
+        }
+    }
+
+    private var confirm: String {
+        switch action {
+        case .deleteSession: "Move to Trash"
+        case .deleteChat: "Delete Chat"
+        }
+    }
+}
+
 /// The coloured status label of a session row.
 struct StatusPill: View {
     let row: SessionRow
@@ -129,7 +202,7 @@ struct StatusPill: View {
     private var color: Color {
         switch row.status {
         case .recording: .red
-        case .queued, .waiting, .done: .secondary
+        case .queued, .waiting, .deleting, .done: .secondary
         case .processing: .accentColor
         case .failed: .red
         case .notConnected: .orange

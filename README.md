@@ -53,8 +53,12 @@ gbrain), the `observer` CLI and the menu bar app.
    it is unsure about, so some echo can remain in the transcript as your own
    words (see Processing pipeline).
 4. **Results.** Each session row has *Open Summary*, *Open Transcript*, *Name
-   Speakers…*, *Open Review Chat*, *Show in Finder* and *Retry Processing* in
-   its ⋯ menu. The
+   Speakers…*, *Open Review Chat*, *Show in Finder*, *Retry Processing*,
+   *Delete Review Chat…* and *Delete Session…* in its ⋯ menu. *Delete
+   Session…* asks in the row, then moves the session's folder (recording,
+   transcript, summary, review and chat) to the Trash; the page it sent to
+   gbrain, voice prints enrolled from it and glossary terms learned from it
+   stay. A session cannot be deleted while it is recorded or processed. The
    session window shows the summary, decisions, action items and open
    questions (written in English, under English section headings) and the
    transcript. On the *Speakers* tab each speaker has up to three audio samples
@@ -223,6 +227,7 @@ swift run observer profiles set <id> <name|gbrainURL|gbrainCredentials> <value>
 swift run observer profiles check [<id>]
 swift run observer sessions list [--profile <id>]
 swift run observer sessions show <session> [--profile <id>]
+swift run observer sessions delete <session> [--yes] [--permanently] [--profile <id>]
 swift run observer import-audio --mic F --system F [--title T] [--started-at ISO8601] [--profile <id>]
 swift run observer capture-text --kind slackThread|note [--title T] (--file F | --stdin | --clipboard)
 swift run observer process <session> [--profile <id>] [--from transcribed|reviewed|summarized|ingested]
@@ -408,8 +413,8 @@ empty `review.json` for the corrections to go into; they update the summary
 and the gbrain page as above. A meeting whose review has not run yet has no
 chat until it has.
 
-The trash button beside the answer field (*Delete Chat*; `observer chat
-<session> --delete`) removes the conversation and starts the thread again with
+The trash button beside the answer field (*Delete Chat*; also *Delete Review
+Chat…* in the session's ⋯ menu, and `observer chat <session> --delete`) removes the conversation and starts the thread again with
 the review's first message. Corrections made and answers given stay.
 
 ```sh

@@ -13,7 +13,10 @@ public struct SessionWindowHost: View {
 
     public var body: some View {
         Group {
-            if let model {
+            if let model, app.deleted.contains(model.session) {
+                Placeholder(symbol: "trash", text: "This session was deleted. Its folder is in the Trash.")
+                    .frame(minWidth: 400, minHeight: 300)
+            } else if let model {
                 SessionWindow(model: model, app: app).navigationTitle(model.title)
             } else {
                 Placeholder(symbol: "questionmark.folder", text: "This session could not be found.")

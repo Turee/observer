@@ -19,6 +19,8 @@ public enum SnapshotRenderer {
         var name: String
         var view: AnyView
         var size: CGSize?
+        /// Run before each rendering, for state a view resets when it goes away.
+        var prepare: (@MainActor () -> Void)?
     }
 
     /// Renders every snapshot into `directory`; returns the file names written.
@@ -30,6 +32,7 @@ public enum SnapshotRenderer {
         for shot in try await shots(data: data) {
             for dark in [false, true] {
                 let name = "\(shot.name)-\(dark ? "dark" : "light").png"
+                shot.prepare?()
                 guard let png = render(shot, dark: dark, engine: engine) else {
                     throw ObserverError.io("could not render \(name)")
                 }
@@ -50,6 +53,18 @@ public enum SnapshotRenderer {
         let idle = try model(data.appending(path: "idle"), contents: [.done])
         idle.launch()
         shots.append(panel("panel-idle", idle))
+
+        // Panel, a row asking whether to delete its session.
+        let deleting = try model(data.appending(path: "delete"), contents: [.done])
+        deleting.launch()
+        var deleteShot = panel("panel-delete", deleting)
+        // The panel drops the question when it closes, so it is asked again for each rendering.
+        deleteShot.prepare = {
+            if let first = deleting.sessions.first {
+                deleting.rowRequest = .init(session: first.id, action: .deleteSession)
+            }
+        }
+        shots.append(deleteShot)
 
         // Panel, recording: elapsed time, live levels and the quiet system-audio hint.
         let recordingRoot = data.appending(path: "recording")

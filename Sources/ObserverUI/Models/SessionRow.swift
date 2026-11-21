@@ -17,6 +17,8 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         case notConnected(message: String)
         /// Recorded but not processed, and not queued (for example, waiting for a retry).
         case waiting
+        /// Being moved to the Trash (it may wait for a run on another session to finish).
+        case deleting
         case done
     }
 
@@ -35,6 +37,8 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     /// The meeting has a review chat: it has a review, or it went past the
     /// review without one and has a transcript (see `ReviewActions.unreviewed`).
     public var hasChat: Bool
+    /// The review chat has a saved conversation (`review-chat.json`) that can be deleted.
+    public var hasConversation: Bool
     public var directory: URL
 
     /// Builds a row from a session's `meta.json` and the app's live state.
@@ -43,10 +47,11 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     ///   - fileExists: whether a file of the session directory exists (injected for tests).
     ///   - now: the time, for whether a review still waits.
     ///   - reviewWaits: `review.autoIngestHours` is not 0 (``ReviewConfig/waitSeconds``).
+    ///   - deleting: the session is being deleted.
     public static func make(
         meta: SessionMeta, directory: URL, recordingID: SessionID?, position: ProcessingQueue.Position?,
         failure: ProcessingQueue.Failure?, notesTitle: String?, now: Date = Date(), reviewWaits: Bool = true,
-        fileExists: (String) -> Bool
+        deleting: Bool = false, fileExists: (String) -> Bool
     ) -> SessionRow {
         SessionRow(
             id: meta.id, profile: meta.profileID, kind: meta.kind,
@@ -54,13 +59,14 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
             duration: meta.kind.isText ? nil : duration(meta),
             status: status(
                 meta: meta, recordingID: recordingID, position: position, failure: failure, now: now,
-                reviewWaits: reviewWaits),
+                reviewWaits: reviewWaits, deleting: deleting),
             hasSummary: fileExists(NotesFile.fileName),
             hasTranscript: fileExists(meta.kind.isText ? Pipeline.sourceFileName : Transcript.fileName),
             hasReview: meta.kind == .meeting && fileExists(SessionReview.fileName),
             hasChat: meta.kind == .meeting
                 && (fileExists(SessionReview.fileName)
                     || (meta.status.reviewed.state == .done && fileExists(Transcript.fileName))),
+            hasConversation: meta.kind == .meeting && fileExists(ReviewFiles.chatFileName),
             directory: directory)
     }
 
@@ -82,9 +88,10 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
 
     static func status(
         meta: SessionMeta, recordingID: SessionID?, position: ProcessingQueue.Position?,
-        failure: ProcessingQueue.Failure?, now: Date = Date(), reviewWaits: Bool = true
+        failure: ProcessingQueue.Failure?, now: Date = Date(), reviewWaits: Bool = true, deleting: Bool = false
     ) -> Status {
         if meta.id == recordingID { return .recording }
+        if deleting { return .deleting }
         switch position {
         case .running(let progress)?: return .processing(stage: progress.stage, fraction: progress.fraction)
         case .queued(let ahead)?: return .queued(ahead: ahead)
@@ -121,6 +128,7 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         case .needsInput(_, let deadline): deadline == nil ? "Questions open" : "Needs your answers"
         case .notConnected: "Not sent to gbrain"
         case .waiting: "Not processed yet"
+        case .deleting: "Deleting…"
         case .done: "Done"
         }
     }
@@ -143,6 +151,15 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     public var defaultTab: SessionDetailModel.Tab { needsInput && hasReview ? .review : .summary }
 
     public var isFailed: Bool { if case .failed = status { true } else { false } }
+
+    /// Whether the session can be deleted now: not while it is recorded or
+    /// processed (a queued one is taken out of the queue), and not twice.
+    public var canDelete: Bool {
+        switch status {
+        case .recording, .processing, .deleting: false
+        default: true
+        }
+    }
     public var canRetry: Bool {
         switch status {
         // A recording that failed has nothing to process.

@@ -65,6 +65,8 @@ public final class ProcessingQueue {
     @ObservationIgnored private let config: @MainActor () -> ObserverConfig
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var token: ActivityToken?
+    /// Sessions that are being deleted: they are not queued.
+    @ObservationIgnored private var withdrawn: Set<SessionID> = []
 
     public init(
         processor: any SessionProcessing, activity: any ActivityService, config: @escaping @MainActor () -> ObserverConfig
@@ -78,6 +80,7 @@ public final class ProcessingQueue {
 
     /// Adds a job unless the same session is already waiting or running.
     public func enqueue(_ job: ProcessingJob) {
+        guard !withdrawn.contains(job.session) else { return }
         guard current?.job.session != job.session, !pending.contains(where: { $0.session == job.session }) else { return }
         failures[job.session] = nil
         warnings[job.session] = nil
@@ -90,6 +93,25 @@ public final class ProcessingQueue {
         if let current, current.job.session == session { return .running(current) }
         guard let index = pending.firstIndex(where: { $0.session == session }) else { return nil }
         return .queued(ahead: index + (current == nil ? 0 : 1))
+    }
+
+    /// Takes a session that is being deleted out of the queue: its waiting job
+    /// is dropped, its failure and warnings are forgotten, and it is not queued
+    /// again. A run in progress is not stopped: returns false, and nothing changes.
+    @discardableResult
+    public func withdraw(_ session: SessionID) -> Bool {
+        guard current?.job.session != session else { return false }
+        withdrawn.insert(session)
+        pending.removeAll { $0.session == session }
+        failures[session] = nil
+        warnings[session] = nil
+        onChange?(session)
+        return true
+    }
+
+    /// Lets a withdrawn session be queued again (its deletion failed).
+    public func readmit(_ session: SessionID) {
+        withdrawn.remove(session)
     }
 
     /// Waits until every queued job has finished (used by tests and the headless checks).

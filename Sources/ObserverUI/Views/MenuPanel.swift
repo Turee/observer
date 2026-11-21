@@ -47,6 +47,7 @@ public struct MenuPanel: View {
             app.reloadSessions()
             app.clipboard.refresh()
         }
+        .onDisappear { app.rowRequest = nil }
     }
 
     private var recentSessions: some View {

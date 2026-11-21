@@ -166,6 +166,8 @@ public struct AppServices {
     public var loginItem: any LoginItemService
     public var notifications: any NotificationService
     public var health: HealthChecker
+    /// What happens to a deleted session's folder: the Trash, unless a test says otherwise.
+    public var discard: SessionRemoval.Discard
     public var now: @MainActor () -> Date
 
     public init(
@@ -173,8 +175,10 @@ public struct AppServices {
         speakerNaming: any SpeakerNamingService, reviewChat: any ReviewChatService, clipPlayer: any ClipPlayerService,
         clipboard: any ClipboardService, system: any SystemActions,
         activity: any ActivityService, loginItem: any LoginItemService, notifications: any NotificationService,
-        health: HealthChecker, now: @escaping @MainActor () -> Date = { Date() }
+        health: HealthChecker, discard: @escaping SessionRemoval.Discard = SessionRemoval.moveToTrash,
+        now: @escaping @MainActor () -> Date = { Date() }
     ) {
+        self.discard = discard
         self.recorder = recorder
         self.microphone = microphone
         self.processor = processor

@@ -196,10 +196,49 @@ struct Profiles: AsyncParsableCommand {
 
 // MARK: sessions
 
-struct Sessions: ParsableCommand {
+struct Sessions: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "sessions", abstract: "Inspect recorded sessions.",
-        subcommands: [List.self, Show.self], defaultSubcommand: List.self)
+        commandName: "sessions", abstract: "Inspect and delete recorded sessions.",
+        subcommands: [List.self, Show.self, Delete.self], defaultSubcommand: List.self)
+
+    struct Delete: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Delete a session: its folder goes to the Trash.",
+            discussion: """
+                The recording, transcript, summary, review and chat of the session go to the Trash. The page it \
+                sent to gbrain, the voice prints enrolled from it and the glossary terms learned from it stay. \
+                It waits while the app or another command processes a session, and refuses a session that is \
+                still being recorded. To delete only the review chat, use `observer chat <session> --delete`.
+                """)
+        @Argument(help: "Session id, \"latest\" or a unique part of the id.") var session: String
+        @Option(help: "Profile id (default: the active profile).") var profile: String?
+        @Flag(name: [.customShort("y"), .long], help: "Do not ask before deleting.") var yes = false
+        @Flag(help: "Remove the folder for good instead of moving it to the Trash.") var permanently = false
+
+        func run() async throws {
+            let (_, config) = try loadConfig()
+            let profile = try resolveProfile(profile, in: config)
+            let paths = paths()
+            let meta = try resolveSession(session, profile: profile.id, store: SessionStore(paths: paths))
+            if !yes {
+                let title = meta.title.isEmpty ? "" : " (\(meta.title))"
+                print("Delete \(meta.id)\(title)\(permanently ? " for good" : "")? [y/N] ", terminator: "")
+                fflush(stdout)
+                guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased(), ["y", "yes"].contains(answer)
+                else {
+                    print("not deleted")
+                    return
+                }
+            }
+            do {
+                try await SessionRemoval(paths: paths, discard: permanently ? SessionRemoval.erase : SessionRemoval.moveToTrash)
+                    .remove(profile: profile.id, session: meta.id)
+            } catch {
+                throw CLIError("\(error)")
+            }
+            print(permanently ? "deleted \(meta.id)" : "moved \(meta.id) to the Trash")
+        }
+    }
 
     struct List: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "List sessions of a profile.")

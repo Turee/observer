@@ -21,7 +21,7 @@ enum PreviewServices {
                 transport: URLSessionTransport(),
                 gbrainConnection: { SampleData.connection(for: $0) },
                 diarizationModels: { _, _ in (false, "") }, prompts: { "" }),
-            now: { now })
+            discard: SessionRemoval.erase, now: { now })
     }
 }
 

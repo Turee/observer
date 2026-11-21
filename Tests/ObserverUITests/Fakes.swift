@@ -416,7 +416,7 @@ struct Harness {
             health: HealthChecker(
                 transport: transport, gbrainConnection: Harness.fakeConnection, diarizationModels: { _, _ in (true, "/models") },
                 prompts: { "/prompts" }),
-            now: { clock.now })
+            discard: SessionRemoval.erase, now: { clock.now })
     }
 
     func app() -> AppModel { AppModel(paths: paths, services: services, autoTick: false) }
