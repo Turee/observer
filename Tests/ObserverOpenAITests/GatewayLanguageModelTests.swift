@@ -1,6 +1,7 @@
 import Foundation
 import FoundationModels
 import ObserverCore
+import ObserverOpenAITestSupport
 import ObserverTestSupport
 import Synchronization
 import Testing

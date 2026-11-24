@@ -129,9 +129,10 @@ placeholders on macOS.
 | `Sources/ObserverApp` | Menu bar app entry point (`Observer.app`), the headless `--self-test`, `--resource-check`, `--diarization-check` and `--render-snapshots` |
 | `Sources/ObserverAgent` | The transcript reviewer and the review chat, on any FoundationModels language model |
 | `Sources/ObserverAgent/Resources/review` | The reviewer's and the chat's prompts |
-| `Sources/ObserverLive` | The composition root: the live pipeline services, reviewer and review chat, wired from the adapters |
+| `Sources/ObserverLive` | The composition root: the live memory backend, pipeline services, reviewer and review chat, wired from the adapters |
 | `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `review`, `chat`, `speakers`, `import-audio`, `capture-text`, `config`, `doctor` |
 | `Tests/ObserverTestSupport` | Fakes and fixtures the test targets share |
+| `Tests/ObserverOpenAITestSupport` | `ScriptedTransport`, the chat stream fake the agent and OpenAI tests share |
 | `eval/review` | The review evaluation (synthetic meetings, a fake gbrain, the real chat model) |
 | `scripts/build-app.sh` | Release build, bundle and signing (`[output-dir]`, default `build/`) |
 | `scripts/verify-capture.sh` | Morning check of both tracks (plays sound) |

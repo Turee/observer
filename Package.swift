@@ -62,8 +62,9 @@ let package = Package(
             dependencies: ["ObserverCore"],
             resources: [.copy("Resources/review")]
         ),
-        // The composition root: the live PipelineServices, reviewer and review chat,
-        // wired from the adapters above. Only the CLI and the app's live wiring use it.
+        // The composition root: the live memory backend, PipelineServices, reviewer and
+        // review chat, wired from the adapters above. Only the CLI and the app's live
+        // wiring use it; they reach the adapters only through it.
         .target(
             name: "ObserverLive",
             dependencies: ["ObserverCore", "ObserverGbrain", "ObserverOpenAI", "ObserverDiarization", "ObserverAgent"]
@@ -74,20 +75,19 @@ let package = Package(
                 "ObserverCore",
                 "ObserverDiarization",
                 "ObserverAgent",
-                "ObserverGbrain",
                 "ObserverLive",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
         // The menu bar app's view models, views and headless snapshot renderer.
         // A library so the logic can be unit-tested; ObserverApp is only the entry point.
-        // Only its live wiring (Services/LiveServices.swift) imports the adapters.
+        // Only its live wiring (Services/LiveServices.swift) imports the composition root.
+        // MemberImportVisibility keeps the composition root's extension members (the
+        // `live` factories) out of files that do not import it.
         .target(
             name: "ObserverUI",
-            dependencies: [
-                "ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverAgent", "ObserverGbrain",
-                "ObserverOpenAI", "ObserverLive",
-            ]
+            dependencies: ["ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverAgent", "ObserverLive"],
+            swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
         ),
         .executableTarget(
             name: "ObserverApp",
@@ -101,11 +101,18 @@ let package = Package(
             path: "eval/review/Sources"
         ),
         // Fakes and fixtures the test targets share (TempRoot, StubTransport, the
-        // pipeline fakes, ScriptedTransport). Not part of the app or the CLI.
+        // pipeline fakes). Not part of the app or the CLI.
         .target(
             name: "ObserverTestSupport",
-            dependencies: ["ObserverCore", "ObserverOpenAI"],
+            dependencies: ["ObserverCore"],
             path: "Tests/ObserverTestSupport"
+        ),
+        // ScriptedTransport, the chat stream fake the agent and OpenAI tests share; apart
+        // from ObserverTestSupport so the core and gbrain tests cannot reach ObserverOpenAI.
+        .target(
+            name: "ObserverOpenAITestSupport",
+            dependencies: ["ObserverOpenAI"],
+            path: "Tests/ObserverOpenAITestSupport"
         ),
         .testTarget(
             name: "ObserverCoreTests",
@@ -117,11 +124,13 @@ let package = Package(
         ),
         .testTarget(
             name: "ObserverOpenAITests",
-            dependencies: ["ObserverOpenAI", "ObserverCore", "ObserverTestSupport"]
+            dependencies: ["ObserverOpenAI", "ObserverCore", "ObserverTestSupport", "ObserverOpenAITestSupport"]
         ),
         .testTarget(
             name: "ObserverAgentTests",
-            dependencies: ["ObserverAgent", "ObserverCore", "ObserverOpenAI", "ObserverTestSupport"]
+            dependencies: [
+                "ObserverAgent", "ObserverCore", "ObserverOpenAI", "ObserverTestSupport", "ObserverOpenAITestSupport",
+            ]
         ),
         .testTarget(
             name: "ObserverDiarizationTests",

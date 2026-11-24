@@ -22,13 +22,13 @@ public protocol SpeechTranscribing: Sendable {
 
 /// Request bodies an HTTP transcriber stages inside the session directory,
 /// next to the audio it sends.
-public enum SpeechUploads {
+package enum SpeechUploads {
     /// Name prefix of the staged request bodies (removed after each request;
     /// ``removeStale(in:)`` clears any a crash left behind).
-    public static let filePrefix = ".stt-upload-"
+    package static let filePrefix = ".stt-upload-"
 
     /// Removes request bodies left in `directory` by an interrupted run.
-    public static func removeStale(in directory: URL) {
+    package static func removeStale(in directory: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         for name in names where name.hasPrefix(filePrefix) {
             try? FileManager.default.removeItem(at: directory.appending(path: name))

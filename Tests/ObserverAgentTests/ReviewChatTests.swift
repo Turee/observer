@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import ObserverCore
 import ObserverOpenAI
+import ObserverOpenAITestSupport
 import ObserverTestSupport
 import Testing
 

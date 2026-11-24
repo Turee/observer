@@ -4,9 +4,7 @@ import ObserverAgent
 import ObserverCapture
 import ObserverCore
 import ObserverDiarization
-import ObserverGbrain
 import ObserverLive
-import ObserverOpenAI
 import ServiceManagement
 import Synchronization
 import AVFAudio
@@ -29,7 +27,7 @@ extension HealthChecker {
     public static var live: HealthChecker {
         HealthChecker(
             transport: URLSessionTransport(),
-            brain: GbrainBackend(),
+            brain: LiveBrain.backend(),
             diarizationModels: { config, paths in
                 let store = DiarizationModelStore(directory: config.diarization.resolvedModelDirectory(paths: paths))
                 return (store.isInstalled, store.repositoryURL.path)
@@ -144,14 +142,14 @@ struct LiveSpeakerNaming: SpeakerNamingService {
 /// "send it as it is" goes straight to ``ReviewActions`` under the pipeline lock.
 final class LiveReviewChat: ReviewChatService {
     private let paths: ObserverPaths
-    private let cache = Mutex<(config: ObserverConfig, chat: ReviewChat<GatewayLanguageModel>)?>(nil)
+    private let cache = Mutex<(config: ObserverConfig, chat: any ReviewChatting)?>(nil)
 
     init(paths: ObserverPaths) { self.paths = paths }
 
-    private func chat(_ config: ObserverConfig) -> ReviewChat<GatewayLanguageModel> {
+    private func chat(_ config: ObserverConfig) -> any ReviewChatting {
         cache.withLock { cached in
             if let cached, cached.config == config { return cached.chat }
-            let chat = ReviewChat.live(paths: paths, config: config)
+            let chat: any ReviewChatting = ReviewChat.live(paths: paths, config: config)
             cached = (config, chat)
             return chat
         }

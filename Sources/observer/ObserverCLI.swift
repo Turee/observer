@@ -1,7 +1,7 @@
 import ArgumentParser
 import Foundation
 import ObserverCore
-import ObserverGbrain
+import ObserverLive
 
 // There is deliberately no `record` command: a process started from a terminal
 // would have its microphone and system-audio permissions attributed to the
@@ -24,8 +24,9 @@ struct Observer: AsyncParsableCommand {
 
 func paths() -> ObserverPaths { ObserverPaths.fromEnvironment() }
 
-/// The knowledge base the commands write to, search and check: each profile's gbrain server.
-func brainBackend() -> any BrainBackend { GbrainBackend() }
+/// The knowledge base the commands write to, search and check: the same one
+/// the live pipeline uses (``LiveBrain/backend()``).
+func brainBackend() -> any BrainBackend { LiveBrain.backend() }
 
 func loadConfig() throws -> (ConfigStore, ObserverConfig) {
     let store = ConfigStore(paths: paths())

@@ -1,7 +1,6 @@
 import Foundation
 import ObserverAgent
 import ObserverCore
-import ObserverGbrain
 import ObserverOpenAI
 
 extension PipelineServices {
@@ -24,8 +23,8 @@ extension TranscriptReviewer where Model == GatewayLanguageModel {
 }
 
 extension ReviewChat where Model == GatewayLanguageModel {
-    /// The chat on the configured chat model, searching each profile's gbrain server (``GbrainBackend``).
+    /// The chat on the configured chat model, searching each profile's knowledge base (``LiveBrain/backend()``).
     public static func live(paths: ObserverPaths, config: ObserverConfig) -> ReviewChat<GatewayLanguageModel> {
-        ReviewChat(paths: paths, config: config, model: GatewayLanguageModel(config: config.llm), brain: GbrainBackend())
+        ReviewChat(paths: paths, config: config, model: GatewayLanguageModel(config: config.llm), brain: LiveBrain.backend())
     }
 }

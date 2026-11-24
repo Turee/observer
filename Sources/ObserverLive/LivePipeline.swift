@@ -1,18 +1,17 @@
 import Foundation
 import ObserverCore
 import ObserverDiarization
-import ObserverGbrain
 import ObserverOpenAI
 
 extension PipelineServices {
     /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts,
-    /// ``GbrainBackend`` as the knowledge base (``BrainNotConnected`` for a
+    /// ``LiveBrain/backend()`` as the knowledge base (``BrainNotConnected`` for a
     /// profile without a server), without a diarizer (``liveWithDiarization(config:paths:)``
     /// adds one) and without a reviewer (``withReviewer(config:)`` adds one).
     public static func live(config: ObserverConfig, paths: ObserverPaths) -> PipelineServices {
         PipelineServices(
             stt: STTClient(config: config.stt), chat: ChatClient(config: config.llm), prompts: { try PromptLibrary.load() },
-            brain: GbrainBackend())
+            brain: LiveBrain.backend())
     }
 
     /// ``live(config:paths:)`` plus the local FluidAudio diarizer
