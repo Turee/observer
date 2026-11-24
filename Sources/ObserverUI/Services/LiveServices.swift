@@ -211,13 +211,16 @@ final class LiveClipPlayer: ClipPlayerService {
 
 /// The general pasteboard. Only the list of types is inspected unless the user
 /// has set Observer to "always allow" pasting, so opening the panel never shows
-/// macOS's pasteboard-access alert; the text itself is read when the user saves it.
+/// macOS's pasteboard-access alert; the text or image itself is read when the user saves it.
 @MainActor
 final class LiveClipboard: ClipboardService {
+    private let pasteboard: NSPasteboard
     private var cached: (changeCount: Int, contents: ClipboardContents)?
 
+    /// - Parameter pasteboard: the general pasteboard; tests pass a private one.
+    init(pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
+
     func peek() -> ClipboardContents {
-        let pasteboard = NSPasteboard.general
         if let cached, cached.changeCount == pasteboard.changeCount { return cached.contents }
         let contents: ClipboardContents
         if !(pasteboard.types ?? []).contains(.string) {
@@ -231,7 +234,29 @@ final class LiveClipboard: ClipboardService {
         return contents
     }
 
-    func readText() -> String? { NSPasteboard.general.string(forType: .string) }
+    func readText() -> String? { pasteboard.string(forType: .string) }
+
+    func peekImage() -> ClipboardImage {
+        let types = pasteboard.types ?? []
+        if types.contains(.fileURL) { return .file }
+        return types.contains { SessionImage.isImageType($0.rawValue) } ? .image : .none
+    }
+
+    func readImage() -> Data? {
+        let types = pasteboard.types ?? []
+        if types.contains(.fileURL) {
+            // Finder also puts the file's icon on the pasteboard as an image:
+            // a copied file is saved only when the file itself is an image.
+            guard let value = pasteboard.string(forType: .fileURL), let url = URL(string: value), url.isFileURL,
+                SessionImage.size(of: url) != nil
+            else { return nil }
+            return FileManager.default.contents(atPath: url.path)
+        }
+        for type in types where SessionImage.isImageType(type.rawValue) {
+            if let data = pasteboard.data(forType: type), SessionImage.size(of: data) != nil { return data }
+        }
+        return nil
+    }
 }
 
 @MainActor

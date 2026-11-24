@@ -82,6 +82,26 @@ import UniformTypeIdentifiers
         #expect(try SessionImage.normalizedPNG(tiff).size == SessionImage.Size(width: 30, height: 10))
     }
 
+    @Test func sizeAndThumbnailOfDataAndFiles() throws {
+        let jpeg = try TestImages.data(width: 400, height: 200, type: .jpeg, orientation: 6)
+        #expect(SessionImage.size(of: jpeg) == SessionImage.Size(width: 200, height: 400))
+        #expect(SessionImage.size(of: Data("ei kuva".utf8)) == nil)
+        #expect(SessionImage.size(of: Data()) == nil)
+
+        let small = try #require(SessionImage.thumbnail(of: jpeg, maxPixelSize: 100))
+        #expect(small.width == 50 && small.height == 100)  // upright, longer side 100
+        let full = try #require(SessionImage.thumbnail(of: jpeg, maxPixelSize: 4_000))
+        #expect(full.width == 200 && full.height == 400)  // never enlarged
+        #expect(SessionImage.thumbnail(of: Data("ei kuva".utf8), maxPixelSize: 100) == nil)
+
+        let root = TempRoot()
+        let url = root.url.appending(path: "x.png")
+        try TestImages.data(width: 40, height: 20).write(to: url)
+        let fromFile = try #require(SessionImage.thumbnail(of: url, maxPixelSize: 20))
+        #expect(fromFile.width == 20 && fromFile.height == 10)
+        #expect(SessionImage.thumbnail(of: root.url.appending(path: "missing.png"), maxPixelSize: 20) == nil)
+    }
+
     @Test func imageTypesAreRecognisedByIdentifierOnly() {
         #expect(SessionImage.isImageType("public.png"))
         #expect(SessionImage.isImageType("public.tiff"))

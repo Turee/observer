@@ -103,12 +103,34 @@ public enum ClipboardContents: Sendable, Equatable {
     case textNotInspected
 }
 
-/// Clipboard access. `peek` must never trigger the pasteboard privacy alert;
-/// `readText` may, and is called only after the user clicks Save.
+/// Whether the clipboard holds an image, seen from its list of types only.
+public enum ClipboardImage: Sendable, Equatable {
+    /// No image and no copied file.
+    case none
+    /// Image data (a screenshot, an image copied in an app), in a format
+    /// ``SessionImage/isImageType(_:)`` accepts.
+    case image
+    /// A copied file (from Finder, for example). Whether it is an image is
+    /// known only once it is read, after the user clicks.
+    case file
+}
+
+/// Clipboard access. `peek` and `peekImage` must never trigger the pasteboard
+/// privacy alert; `readText` and `readImage` may, and are called only after
+/// the user clicks.
 @MainActor
 public protocol ClipboardService: AnyObject {
+    /// The text on the clipboard, without reading it unless macOS allows that silently.
     func peek() -> ClipboardContents
+    /// The text on the clipboard; may show the pasteboard-access alert.
     func readText() -> String?
+    /// Whether the clipboard holds an image or a copied file, from the list of
+    /// types alone (no contents are read).
+    func peekImage() -> ClipboardImage
+    /// The image's bytes in any format ImageIO reads: a copied file's contents
+    /// when a file was copied and it is an image, otherwise the first image
+    /// type's data; nil when there is no image. May show the pasteboard-access alert.
+    func readImage() -> Data?
 }
 
 /// Things the app asks the system to do: open files and settings, reveal in Finder.

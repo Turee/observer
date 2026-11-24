@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import ObserverCore
 import Observation
@@ -44,8 +45,19 @@ public final class SessionDetailModel {
     public private(set) var meta: SessionMeta?
     public private(set) var notes: Notes?
     public private(set) var lines: [TranscriptLine] = []
-    /// The saved text of a thread or note session.
+    /// The saved text of a thread or note session (for one saved from an image,
+    /// the record the chat model made of it).
     public private(set) var sourceText: String?
+    /// The image a text session was saved from (`source.png`), or nil.
+    public private(set) var imageURL: URL?
+    /// A preview of ``imageURL``.
+    public private(set) var imagePreview: CGImage?
+    /// The image's pixel size.
+    public private(set) var imageSize: SessionImage.Size?
+    /// The user's note about the image (`source-note.txt`).
+    public private(set) var imageNote: String?
+    /// The text recognised in the image (`source-ocr.txt`), once it was read.
+    public private(set) var recognizedText: String?
     public private(set) var speakers: [SessionSpeaker] = []
     /// Why there is no speaker list (not a meeting, not diarized yet, …).
     public private(set) var speakersUnavailable: String?
@@ -133,8 +145,44 @@ public final class SessionDetailModel {
         sourceText = FileManager.default.contents(atPath: directory.appending(path: Pipeline.sourceFileName).path)
             .map { String(decoding: $0, as: UTF8.self) }
         diarizationWarning = (try? DiarizationRecord.load(from: directory))?.warning
+        loadImage(directory)
         loadSpeakers()
     }
+
+    /// How the image was read: the `transcribed` stage's note once it is done
+    /// ("7 word(s) recognised by Apple Vision; read by …").
+    public var imageReading: String? {
+        guard imageURL != nil, let status = meta?.status.transcribed, status.state == .done else { return nil }
+        return status.error
+    }
+
+    /// Opens the image in the default viewer.
+    public func openImage() {
+        if let imageURL { app.services.system.open(imageURL) }
+    }
+
+    private func loadImage(_ directory: URL) {
+        guard meta?.kind.isText == true, SessionImage.exists(in: directory) else {
+            imageURL = nil
+            imagePreview = nil
+            imageSize = nil
+            imageNote = nil
+            recognizedText = nil
+            return
+        }
+        let url = directory.appending(path: SessionImage.fileName)
+        // The image never changes after it was saved; the preview is made once.
+        if imageURL != url || imagePreview == nil {
+            imagePreview = SessionImage.thumbnail(of: url, maxPixelSize: Self.imagePreviewPixels)
+            imageSize = SessionImage.size(of: url)
+        }
+        imageURL = url
+        imageNote = SessionImage.note(in: directory)
+        recognizedText = SessionImage.recognizedText(in: directory)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The longer side of the window's image preview in pixels.
+    static let imagePreviewPixels = 800
 
     private func loadSpeakers() {
         guard meta?.kind == .meeting else {

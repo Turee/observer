@@ -70,12 +70,17 @@ gbrain), the `observer` CLI and the menu bar app.
    Layout below).
 5. **Threads.** Copy a chat thread and press *Save as Thread* in the panel; it
    is summarised and saved to gbrain like a meeting. An image (a screenshot of
-   a thread or a document, a diagram, a photo of a whiteboard) can be saved
-   the same way from the CLI, with an optional note for context
-   (`observer capture-text --image F --note "…"`): its text is recognised on
-   this Mac, the chat model puts it in order and describes what is not text,
-   and the result is summarised like a pasted thread (see
-   [Saved images](#saved-images)).
+   a thread or a document, a diagram, a photo of a whiteboard) is saved the
+   same way: when the clipboard holds one, the panel offers *Save Image…*,
+   which opens a window with a preview, an optional title and an optional note
+   for context (what the screenshot shows, who is in the thread, what to pay
+   attention to). From the CLI: `observer capture-text --image F --note "…"`.
+   Its text is recognised on this Mac, the chat model puts it in order and
+   describes what is not text, and the result is summarised like a pasted
+   thread (see [Saved images](#saved-images)). The panel looks only at the
+   clipboard's list of types; the text or image itself is read when you click,
+   so opening the panel never shows macOS's pasteboard alert. With both text
+   and an image on the clipboard, each has its own row and either can be saved.
 6. **Profiles.** Settings › Profiles › *Add a profile*: a name, and
    optionally the gbrain server URL and credentials file (see
    [gbrain](#gbrain)). Profiles are isolated: separate sessions, voice prints
@@ -113,9 +118,11 @@ build/Observer.app/Contents/MacOS/Observer --render-snapshots /tmp/observer-snap
 ```
 
 This writes PNGs of the panel (idle, recording, processing, failed, a meeting
-that needs answers, microphone denied), each Settings section and a session
-window's tabs, including the review chat (an answer typed, a reply streaming, a
-reply that failed), in light and dark. From a source checkout,
+that needs answers, microphone denied, an image on the clipboard, text and an
+image on the clipboard), each Settings section, the *Save Image* window (filled
+in, empty, no image) and a session window's tabs, including the review chat (an
+answer typed, a reply streaming, a reply that failed) and a thread saved from
+an image (read, and being read), in light and dark. From a source checkout,
 `swift build && .build/debug/ObserverApp --render-snapshots DIR` does the same.
 It draws an off-screen `NSHostingView`; `--renderer image` uses SwiftUI's
 `ImageRenderer` instead, which shows text fields, menus and toggles as
@@ -132,7 +139,7 @@ placeholders on macOS.
 | `Sources/ObserverVision` | Text recognition in a saved image with Apple Vision, on this Mac (`VisionTextRecognizer`) |
 | `Sources/ObserverDiarization` | FluidAudio-backed diarizer (`LocalSpeakerDiarizer`) and its model store |
 | `Sources/ObserverCapture` | `MeetingRecorder`: mic + system audio to 16 kHz mono WAV, crash recovery |
-| `Sources/ObserverUI` | The app's view models (testable, with fakes), SwiftUI views and the snapshot renderer |
+| `Sources/ObserverUI` | The app's view models (testable, with fakes), SwiftUI views (the panel, Settings, session windows, the *Save Image* window) and the snapshot renderer |
 | `Sources/ObserverApp` | Menu bar app entry point (`Observer.app`), the headless `--self-test`, `--resource-check`, `--diarization-check` and `--render-snapshots` |
 | `Sources/ObserverAgent` | The transcript reviewer and the review chat, on any FoundationModels language model |
 | `Sources/ObserverAgent/Resources/review` | The reviewer's and the chat's prompts |
@@ -352,8 +359,9 @@ the other finished.
 
 ## Saved images
 
-`observer capture-text --image F` (or `--clipboard-image`, which reads an image
-or a copied image file from the pasteboard) creates a saved thread
+The panel's *Save Image…* (see [First run](#first-run), step 5), `observer
+capture-text --image F` or `--clipboard-image` (which reads an image or a
+copied image file from the pasteboard) creates a saved thread
 (`--kind slackThread`) or note from an image. The image is stored upright as
 `source.png` (any format macOS reads), and `--note`, when given, as
 `source-note.txt`. One image per session. `observer process` then reads it in
@@ -379,6 +387,12 @@ reading off that fails the stage. If the chat model fails or does not accept
 images, the stage fails with the model's name and the reason, and nothing
 falls back to the recognised text; fix the cause and run `observer process`
 again. `--from transcribed` reads the image again.
+
+In the app, a thread saved from an image has a photo icon; while it is read
+its row says *Reading the image*, and a failure *Reading the image failed*
+with the reason. The session window's *Transcript* tab shows the image (click
+it to open the file) and your note beside the text read from it, with the
+stage note and the recognised text under it.
 
 ## Transcript review
 

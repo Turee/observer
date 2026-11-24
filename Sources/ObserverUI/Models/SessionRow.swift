@@ -40,6 +40,8 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     /// The review chat has a saved conversation (`review-chat.json`) that can be deleted.
     public var hasConversation: Bool
     public var directory: URL
+    /// A text session saved from an image (`source.png`): its `transcribed` stage reads the image.
+    public var hasImage = false
 
     /// Builds a row from a session's `meta.json` and the app's live state.
     /// - Parameters:
@@ -67,7 +69,8 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
                 && (fileExists(SessionReview.fileName)
                     || (meta.status.reviewed.state == .done && fileExists(Transcript.fileName))),
             hasConversation: meta.kind == .meeting && fileExists(ReviewFiles.chatFileName),
-            directory: directory)
+            directory: directory,
+            hasImage: meta.kind.isText && fileExists(SessionImage.fileName))
     }
 
     static func title(meta: SessionMeta, notesTitle: String?) -> String {
@@ -123,8 +126,8 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         case .recording: "Recording"
         case .queued(let ahead): ahead == 0 ? "Queued" : "Queued (\(ahead) ahead)"
         case .processing(let stage, let fraction):
-            StageText.running(stage) + (fraction.map { " \(Int(($0 * 100).rounded())) %" } ?? "…")
-        case .failed(let stage, _): StageText.failed(stage)
+            StageText.running(stage, image: hasImage) + (fraction.map { " \(Int(($0 * 100).rounded())) %" } ?? "…")
+        case .failed(let stage, _): StageText.failed(stage, image: hasImage)
         case .needsInput(_, let deadline): deadline == nil ? "Questions open" : "Needs your answers"
         case .notConnected: "Not sent to gbrain"
         case .waiting: "Not processed yet"

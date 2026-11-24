@@ -71,6 +71,38 @@ public enum SessionImage {
         return displayedSize(source)
     }
 
+    /// The pixel size of the image in `data` as it is displayed (after its
+    /// orientation), or nil when it is not an image. Reads only the header.
+    public static func size(of data: Data) -> Size? {
+        guard !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return displayedSize(source)
+    }
+
+    /// A preview of the image file at `url`, upright, at most `maxPixelSize`
+    /// pixels on its longer side (never enlarged), or nil when it is not an image.
+    public static func thumbnail(of url: URL, maxPixelSize: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return thumbnail(source, maxPixelSize: maxPixelSize)
+    }
+
+    /// A preview of the image in `data`, upright, at most `maxPixelSize`
+    /// pixels on its longer side (never enlarged), or nil when it is not an image.
+    public static func thumbnail(of data: Data, maxPixelSize: Int) -> CGImage? {
+        guard !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return thumbnail(source, maxPixelSize: maxPixelSize)
+    }
+
+    private static func thumbnail(_ source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        guard let size = displayedSize(source) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, min(maxPixelSize, max(size.width, size.height))),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
     /// `data` as PNG, upright: an image in any format ImageIO reads (PNG,
     /// TIFF, JPEG, HEIC, ...). A PNG without a rotation is kept byte for byte;
     /// anything else is decoded (the first frame), turned upright by its

@@ -115,7 +115,8 @@ struct SessionRowView: View {
     }
 
     private var kindSymbol: String {
-        switch row.kind {
+        if row.hasImage { return "photo" }
+        return switch row.kind {
         case .meeting: "person.2.wave.2"
         case .slackThread: "bubble.left.and.bubble.right"
         case .note: "note.text"
@@ -169,6 +170,8 @@ struct RowConfirmation: View {
 
     private var detail: String {
         switch action {
+        case .deleteSession where row.hasImage:
+            "The image, the text read from it and its summary go to the Trash. A page already sent to gbrain stays there."
         case .deleteSession:
             row.kind.isText
                 ? "The saved text and its summary go to the Trash. A page already sent to gbrain stays there."

@@ -127,7 +127,9 @@ public final class AppModel {
         var active: (@MainActor () -> ProfileID)?
         queue = ProcessingQueue(processor: services.processor, activity: services.activity) { current?() ?? config }
         recording = RecordingModel(services: services, paths: paths, profile: { active?() ?? config.activeProfileID }, autoTick: autoTick)
-        clipboard = ClipboardModel(services: services, paths: paths, profile: { active?() ?? config.activeProfileID })
+        clipboard = ClipboardModel(
+            services: services, paths: paths, profile: { active?() ?? config.activeProfileID },
+            config: { current?() ?? config })
         current = { [unowned self] in self.config }
         active = { [unowned self] in self.config.activeProfileID }
         wire()
@@ -421,11 +423,12 @@ public final class AppModel {
             let title = meta.title.isEmpty ? ((try? NotesFile.load(from: SessionStore(paths: paths).directory(for: meta)))?.notes.title ?? "") : meta.title
             services.notifications.post(title: "Processed", body: title.isEmpty ? "A session is ready" : title)
         }
-        queue.onFailed = { [unowned self] _, failure in
+        queue.onFailed = { [unowned self] job, failure in
             refreshReviewClock()
             if let hint = FailureHint.notice(for: failure.message) { notice = hint }
             guard preferences.notifyWhenProcessed else { return }
-            services.notifications.post(title: StageText.failed(failure.stage), body: failure.message)
+            let image = sessions.first { $0.id == job.session }?.hasImage ?? false
+            services.notifications.post(title: StageText.failed(failure.stage, image: image), body: failure.message)
         }
         clipboard.onSaved = { [unowned self] meta in
             queue.enqueue(ProcessingJob(profile: meta.profileID, session: meta.id))

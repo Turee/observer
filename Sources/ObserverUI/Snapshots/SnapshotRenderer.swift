@@ -19,6 +19,8 @@ public enum SnapshotRenderer {
         var name: String
         var view: AnyView
         var size: CGSize?
+        /// The width when `size` is nil (the height then fits the content); the panel's by default.
+        var width: CGFloat = 360
         /// Run before each rendering, for state a view resets when it goes away.
         var prepare: (@MainActor () -> Void)?
     }
@@ -111,6 +113,52 @@ public enum SnapshotRenderer {
         await denied.recording.start()
         shots.append(panel("panel-mic-denied", denied))
 
+        // Panel, a screenshot on the clipboard (no text) while an earlier one is being read.
+        let imageRoot = data.appending(path: "image")
+        try SampleData.write(root: imageRoot, contents: [.done, .imagePending])
+        let imagePaths = ObserverPaths(root: imageRoot)
+        let imageApp = AppModel(
+            paths: imagePaths,
+            services: PreviewServices.make(
+                paths: imagePaths, now: now, clipboard: PreviewClipboard(text: .empty, image: SampleImage.png())),
+            autoTick: false)
+        imageApp.launch()
+        try await Task.sleep(for: .milliseconds(200))
+        imageApp.reloadSessions()
+        imageApp.clipboard.refresh()
+        shots.append(panel("panel-clipboard-image", imageApp))
+
+        // Panel, text and an image on the clipboard; a read screenshot among the sessions.
+        let bothRoot = data.appending(path: "both")
+        try SampleData.write(root: bothRoot, contents: [.done, .image])
+        let bothPaths = ObserverPaths(root: bothRoot)
+        let both = AppModel(
+            paths: bothPaths,
+            services: PreviewServices.make(
+                paths: bothPaths, now: now, clipboard: PreviewClipboard(image: SampleImage.png())),
+            autoTick: false)
+        both.launch()
+        both.clipboard.refresh()
+        shots.append(panel("panel-clipboard-both", both))
+
+        // The "Save Image" dialog: filled in, empty (the note's placeholder), and with nothing to save.
+        // The dialog forgets its image when it goes away, so it is read again for each rendering.
+        let dialog = imageApp.clipboard.imageCapture
+        for (name, title, note) in [("image-dialog", "Mökin vesivuoto", SampleImage.note), ("image-dialog-empty", "", "")] {
+            shots.append(
+                Shot(
+                    name: name, view: AnyView(ImageCaptureView(model: dialog)), width: 480,
+                    prepare: {
+                        imageApp.clipboard.startImageCapture()
+                        dialog.title = title
+                        dialog.note = note
+                    }))
+        }
+        shots.append(
+            Shot(
+                name: "image-dialog-no-image", view: AnyView(ImageCaptureView(model: idle.clipboard.imageCapture)),
+                width: 480, prepare: { idle.clipboard.startImageCapture() }))
+
         // Settings sections.
         for section in SettingsModel.Section.allCases {
             let settings = SettingsModel(app: idle)
@@ -142,6 +190,19 @@ public enum SnapshotRenderer {
                     name: "session-\(tab.rawValue.lowercased())",
                     view: AnyView(SessionWindow(model: detail, app: meetingApp)),
                     size: CGSize(width: 720, height: 680)))
+        }
+
+        // A thread saved from a screenshot: read, and still being read.
+        for (name, app) in [("session-image", both), ("session-image-reading", imageApp)] {
+            guard let row = app.sessions.first(where: { $0.hasImage }) else {
+                throw ObserverError.notFound("the sample image thread")
+            }
+            let detail = SessionDetailModel(app: app, profile: row.profile, session: row.id, tab: .transcript)
+            detail.load()
+            shots.append(
+                Shot(
+                    name: name, view: AnyView(SessionWindow(model: detail, app: app)),
+                    size: CGSize(width: 760, height: 600)))
         }
 
         // The chat of a meeting that was sent to gbrain without a review.
@@ -206,7 +267,7 @@ public enum SnapshotRenderer {
         let view = shot.view.background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, dark ? .dark : .light)
         switch engine {
         case .image:
-            let renderer = ImageRenderer(content: view.frame(width: shot.size?.width ?? MenuPanel.width, height: shot.size?.height))
+            let renderer = ImageRenderer(content: view.frame(width: shot.size?.width ?? shot.width, height: shot.size?.height))
             renderer.scale = 2
             guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
                 let bitmap = NSBitmapImageRep(data: tiff)
@@ -215,7 +276,7 @@ public enum SnapshotRenderer {
         case .hosting:
             let hosting = NSHostingView(rootView: view)
             hosting.appearance = appearance
-            var size = shot.size ?? CGSize(width: MenuPanel.width, height: 100)
+            var size = shot.size ?? CGSize(width: shot.width, height: 100)
             if shot.size == nil {
                 hosting.frame = NSRect(origin: .zero, size: size)
                 size.height = hosting.fittingSize.height

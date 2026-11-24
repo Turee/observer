@@ -200,20 +200,22 @@ public final class ProcessingQueue {
 
 /// English names of the pipeline stages for the UI.
 public enum StageText {
-    public static func running(_ stage: PipelineStage) -> String {
+    /// "Transcribing"; "Reading the image" for the `transcribed` stage of a session saved from an image.
+    public static func running(_ stage: PipelineStage, image: Bool = false) -> String {
         switch stage {
         case .recorded: "Recording"
-        case .transcribed: "Transcribing"
+        case .transcribed: image ? "Reading the image" : "Transcribing"
         case .reviewed: "Reviewing the transcript"
         case .summarized: "Summarising"
         case .ingested: "Saving to gbrain"
         }
     }
 
-    public static func failed(_ stage: PipelineStage?) -> String {
+    /// "Transcription failed"; "Reading the image failed" for a session saved from an image.
+    public static func failed(_ stage: PipelineStage?, image: Bool = false) -> String {
         switch stage {
         case .recorded?: "Recording failed"
-        case .transcribed?: "Transcription failed"
+        case .transcribed?: image ? "Reading the image failed" : "Transcription failed"
         case .reviewed?: "Review failed"
         case .summarized?: "Summary failed"
         case .ingested?: "Saving to gbrain failed"

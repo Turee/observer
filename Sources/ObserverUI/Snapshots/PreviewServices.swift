@@ -8,13 +8,13 @@ import ObserverCore
 enum PreviewServices {
     static func make(
         paths: ObserverPaths, now: Date, levels: RecordingLevels = RecordingLevels(),
-        chat: PreviewReviewChat.Mode = .streams
+        chat: PreviewReviewChat.Mode = .streams, clipboard: PreviewClipboard = PreviewClipboard()
     ) -> AppServices {
         AppServices(
             recorder: PreviewRecorder(paths: paths, now: now, levels: levels), microphone: PreviewMicrophone(),
             processor: PreviewProcessor(), speakerNaming: PreviewSpeakerNaming(),
             reviewChat: PreviewReviewChat(paths: paths, mode: chat), clipPlayer: PreviewClipPlayer(),
-            clipboard: PreviewClipboard(),
+            clipboard: clipboard,
             system: PreviewSystem(), activity: PreviewActivity(), loginItem: PreviewLoginItem(),
             notifications: PreviewNotifications(),
             health: HealthChecker(
@@ -177,8 +177,18 @@ final class PreviewClipPlayer: ClipPlayerService {
 
 @MainActor
 final class PreviewClipboard: ClipboardService {
-    func peek() -> ClipboardContents { .text(characters: 1_843, words: 287) }
+    var text: ClipboardContents
+    var image: Data?
+
+    init(text: ClipboardContents = .text(characters: 1_843, words: 287), image: Data? = nil) {
+        self.text = text
+        self.image = image
+    }
+
+    func peek() -> ClipboardContents { text }
     func readText() -> String? { nil }
+    func peekImage() -> ClipboardImage { image == nil ? .none : .image }
+    func readImage() -> Data? { image }
 }
 
 @MainActor

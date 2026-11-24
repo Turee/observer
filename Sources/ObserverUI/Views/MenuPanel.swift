@@ -209,9 +209,12 @@ struct MicrophoneDeniedBanner: View {
     }
 }
 
-/// "Save clipboard as thread".
+/// "Save clipboard as thread", and "Save Image…" when the clipboard holds an
+/// image. Text alone looks as it always did; an image alone replaces the text
+/// row; with both, each has its row.
 struct ClipboardSection: View {
     @Bindable var model: ClipboardModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -220,11 +223,31 @@ struct ClipboardSection: View {
                 Spacer()
                 Text(model.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            HStack(spacing: 8) {
-                TextField("Thread title (optional)", text: $model.title)
-                    .textFieldStyle(.roundedBorder)
-                Button("Save as Thread") { model.save() }
-                    .disabled(!model.hasText)
+            if model.hasText || !model.hasImage {
+                HStack(spacing: 8) {
+                    TextField("Thread title (optional)", text: $model.title)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Save as Thread") { model.save() }
+                        .disabled(!model.hasText)
+                }
+            }
+            if model.hasImage {
+                HStack(spacing: 8) {
+                    Label(model.imageLine, systemImage: "photo")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Button("Save Image…") {
+                        // The dialog is a window of its own, so it stays when the panel
+                        // closes; the image is read only now, after the click.
+                        openWindow(id: ImageCaptureView.windowID)
+                        NSApplication.shared.activate()
+                        Task { @MainActor in model.startImageCapture() }
+                    }
+                    .help("Preview the image, add a title and a note, and save it as a thread")
+                }
             }
             if let message = model.message {
                 Hint(

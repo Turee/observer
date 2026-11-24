@@ -303,8 +303,19 @@ final class FakeClipPlayer: ClipPlayerService {
 @MainActor
 final class FakeClipboard: ClipboardService {
     var text: String?
+    /// Image bytes on the clipboard.
+    var image: Data?
+    /// A file was copied (its bytes, if any, are ``image``).
+    var fileCopied = false
+    /// How often the image was read (peeking must not read it).
+    var imageReads = 0
     func peek() -> ClipboardContents { text.map(ClipboardModel.measure) ?? .empty }
     func readText() -> String? { text }
+    func peekImage() -> ClipboardImage { fileCopied ? .file : image == nil ? .none : .image }
+    func readImage() -> Data? {
+        imageReads += 1
+        return image
+    }
 }
 
 @MainActor

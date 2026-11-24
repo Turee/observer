@@ -3,7 +3,8 @@ import ObserverCore
 import ObserverUI
 import SwiftUI
 
-/// The menu bar app: the panel, the Settings window and one window per opened session.
+/// The menu bar app: the panel, the Settings window, the "Save Image" dialog
+/// and one window per opened session.
 struct ObserverMenuBarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let runtime = AppRuntime.shared
@@ -21,6 +22,13 @@ struct ObserverMenuBarApp: App {
         }
         .windowResizability(.contentMinSize)
         .defaultLaunchBehavior(.suppressed)
+
+        Window("Save Image", id: ImageCaptureView.windowID) {
+            ImageCaptureView(model: runtime.model.clipboard.imageCapture)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         WindowGroup("Session", for: SessionRef.self) { $ref in
             SessionWindowHost(app: runtime.model, ref: ref)

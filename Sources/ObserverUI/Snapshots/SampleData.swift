@@ -21,6 +21,10 @@ enum SampleData {
         static let pending = Contents(rawValue: 4)
         /// A meeting whose review waits for answers.
         static let review = Contents(rawValue: 8)
+        /// A thread saved from a screenshot, read and summarised.
+        static let image = Contents(rawValue: 16)
+        /// A thread saved from a screenshot, not read yet.
+        static let imagePending = Contents(rawValue: 32)
         static let all: Contents = [.done, .failed, .pending, .review]
     }
 
@@ -69,6 +73,8 @@ enum SampleData {
             try store.update(blocked)
         }
         if contents.contains(.review) { try writeReviewedMeeting(store: store) }
+        if contents.contains(.image) { try writeImageThread(store: store, read: true) }
+        if contents.contains(.imagePending) { try writeImageThread(store: store, read: false) }
         if contents.contains(.pending) {
             for (title, minutes, ago) in [("Sprintin suunnittelu", 58, 1.5), ("", 12, 0.6)] {
                 var pending = try store.create(
@@ -114,6 +120,43 @@ enum SampleData {
         meta.mark(.summarized, .done)
         meta.mark(.ingested, .done)
         try store.update(meta)
+    }
+
+    /// A thread saved from ``SampleImage``, with its note; `read`: the image was
+    /// read and the thread summarised and sent to gbrain.
+    @discardableResult
+    static func writeImageThread(store: SessionStore, read: Bool) throws -> SessionMeta {
+        var meta = try SessionImport.captureImage(
+            store: store, profile: work, kind: .slackThread, title: read ? "" : "Mökin vesivuoto",
+            data: SampleImage.png(), note: SampleImage.note, startedAt: now.addingTimeInterval(read ? -50 * 60 : -4 * 60))
+        guard read else { return meta }
+        let directory = store.directory(for: meta)
+        try writeAtomically(
+            Data((SampleImage.recognizedText + "\n").utf8), to: directory.appending(path: SessionImage.recognizedTextFileName))
+        try writeAtomically(Data((SampleImage.record + "\n").utf8), to: directory.appending(path: Pipeline.sourceFileName))
+        meta.mark(
+            .transcribed, .done,
+            error: "\(SampleImage.recognizedText.split(whereSeparator: \.isWhitespace).count) word(s) recognised by Apple Vision; read by qwen3.8-flash-next (1412+164 tokens, 2.1 s)")
+        meta.mark(.summarized, .done)
+        meta.mark(.ingested, .done)
+        meta.pageSlug = "slack/saved/2026-11-20-mokin-vesivuoto-7c2e10"
+        try store.update(meta)
+        let notes = Notes(
+            title: "Mökin vesivuoto",
+            summary: "Liisa huomasi keittiön lattialla vettä tiskipöydän alta. Ture pyysi sulkemaan pääventtiilin, ja Liisa sulki sen. Pallaksen LVI tulee korjaamaan vuodon huomenna, ja Matti tuo kuivaimen perjantaina.",
+            decisions: [.init(decision: "Pallaksen LVI korjaa vuodon.")],
+            actionItems: [
+                .init(task: "Soita putkimiehelle", owner: "Liisa Nieminen"),
+                .init(task: "Tuo kuivain mökille", owner: "Matti Virtanen", dueText: "perjantaina"),
+            ],
+            openQuestions: [],
+            people: [.init(name: "Liisa Nieminen"), .init(name: "Matti Virtanen"), .init(name: "Minä")],
+            projects: [])
+        try NotesFile(
+            sessionID: meta.id, kind: .slackThread, mode: .single, model: "qwen3.8-flash-next", referenceDate: "2026-11-20",
+            parts: 1, promptTokens: 820, completionTokens: 210, wallSeconds: 6, notes: notes
+        ).write(to: directory, userDisplayName: "Ture")
+        return meta
     }
 
     private static func writeShortMeeting(store: SessionStore) throws {

@@ -126,12 +126,14 @@ struct SummaryTab: View {
     }
 }
 
-/// The transcript, or the saved text of a thread.
+/// The transcript, or the saved text of a thread (with its image, when it was saved from one).
 struct TranscriptTab: View {
     let model: SessionDetailModel
 
     var body: some View {
-        if !model.lines.isEmpty {
+        if model.imageURL != nil {
+            ImageRecordView(model: model)
+        } else if !model.lines.isEmpty {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if let warning = model.diarizationWarning {
                     Hint(symbol: "person.crop.circle.badge.questionmark", text: "Speaker diarization: \(warning)", color: .orange)
@@ -156,6 +158,75 @@ struct TranscriptTab: View {
         } else {
             Placeholder(symbol: "text.quote", text: "The transcript appears here when transcription finishes.")
         }
+    }
+}
+
+/// A session saved from an image: the image (click to open it) and the user's
+/// note beside the text record the chat model made of it.
+struct ImageRecordView: View {
+    let model: SessionDetailModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 14) {
+                if let preview = model.imagePreview {
+                    Button {
+                        model.openImage()
+                    } label: {
+                        Image(decorative: preview, scale: 1)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(maxWidth: 240, maxHeight: 320, alignment: .topLeading)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open the image")
+                }
+                Text(imageCaption).font(.caption).foregroundStyle(.secondary)
+                if let note = model.imageNote {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Your note").font(.callout.weight(.semibold))
+                        Text(note).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let reading = model.imageReading {
+                    Hint(symbol: "text.viewfinder", text: reading)
+                }
+            }
+            .frame(width: 240, alignment: .leading)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Read from the image").font(.title3.weight(.semibold))
+                if let text = model.sourceText {
+                    Text(text).font(.body.monospaced()).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Placeholder(
+                        symbol: "text.viewfinder",
+                        text: model.row.map { "The text appears here when the image has been read (\($0.statusText.lowercased()))." }
+                            ?? "The text appears here when the image has been read.")
+                }
+                if let recognized = model.recognizedText {
+                    DisclosureGroup("Text recognised on this Mac") {
+                        Text(recognized.isEmpty ? "No text was recognised in the image." : recognized)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 6)
+                    }
+                    .font(.callout)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var imageCaption: String {
+        let size = model.imageSize.map { "\($0.width) × \($0.height) pixels · " } ?? ""
+        return size + "click to open"
     }
 }
 
