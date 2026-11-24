@@ -48,6 +48,15 @@ extension Sessions {
                     )
                 }
             }
+            if SessionImage.exists(in: directory) {
+                let size = SessionImage.size(of: directory.appending(path: SessionImage.fileName))
+                var line = "image     \(SessionImage.fileName) \(size?.description ?? "(unreadable)")"
+                if SessionImage.note(in: directory) != nil { line += ", note in \(SessionImage.noteFileName)" }
+                if let recognized = SessionImage.recognizedText(in: directory) {
+                    line += ", \(recognized.split(whereSeparator: \.isWhitespace).count) word(s) recognised"
+                }
+                print(line)
+            }
             if let record = try? DiarizationRecord.load(from: directory) {
                 let speakers = record.speakers.map { "\($0.index + 1)=\($0.label)" }.joined(separator: ", ")
                 print(

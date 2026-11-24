@@ -1,0 +1,11 @@
+The user's note about the image:
+<note>
+{{NOTE}}
+</note>
+
+OCR text (exact spelling; the line order may be wrong):
+<ocr>
+{{OCR}}
+</ocr>
+
+The image follows.

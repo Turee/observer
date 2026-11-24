@@ -69,7 +69,13 @@ gbrain), the `observer` CLI and the menu bar app.
    `~/Library/Application Support/Observer/profiles/<profile>/sessions/` (see
    Layout below).
 5. **Threads.** Copy a chat thread and press *Save as Thread* in the panel; it
-   is summarised and saved to gbrain like a meeting.
+   is summarised and saved to gbrain like a meeting. An image (a screenshot of
+   a thread or a document, a diagram, a photo of a whiteboard) can be saved
+   the same way from the CLI, with an optional note for context
+   (`observer capture-text --image F --note "…"`): its text is recognised on
+   this Mac, the chat model puts it in order and describes what is not text,
+   and the result is summarised like a pasted thread (see
+   [Saved images](#saved-images)).
 6. **Profiles.** Settings › Profiles › *Add a profile*: a name, and
    optionally the gbrain server URL and credentials file (see
    [gbrain](#gbrain)). Profiles are isolated: separate sessions, voice prints
@@ -119,10 +125,11 @@ placeholders on macOS.
 
 | Path | What |
 | --- | --- |
-| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline, and the ports the adapters implement (`SpeechTranscribing`, `ChatCompleting`, `BrainBackend`, `SpeakerDiarizing`, `TranscriptReviewing`); no UI frameworks, no adapter |
+| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline, and the ports the adapters implement (`SpeechTranscribing`, `ChatCompleting`, `BrainBackend`, `SpeakerDiarizing`, `TranscriptReviewing`, `TextRecognizing`, `ImageReading`); no UI frameworks, no adapter |
 | `Sources/ObserverCore/Resources/llm` | LLM prompts and schema (copies of `eval/llm`; a test keeps them identical) |
 | `Sources/ObserverGbrain` | The gbrain `BrainBackend` (`GbrainBackend`): server client, page writer, search and connection check |
-| `Sources/ObserverOpenAI` | OpenAI-compatible inference: `STTClient`, `ChatClient`, and the chat model as a FoundationModels language model (`GatewayLanguageModel`) |
+| `Sources/ObserverOpenAI` | OpenAI-compatible inference: `STTClient`, `ChatClient`, the image reader (`ChatImageReader`), and the chat model as a FoundationModels language model (`GatewayLanguageModel`) |
+| `Sources/ObserverVision` | Text recognition in a saved image with Apple Vision, on this Mac (`VisionTextRecognizer`) |
 | `Sources/ObserverDiarization` | FluidAudio-backed diarizer (`LocalSpeakerDiarizer`) and its model store |
 | `Sources/ObserverCapture` | `MeetingRecorder`: mic + system audio to 16 kHz mono WAV, crash recovery |
 | `Sources/ObserverUI` | The app's view models (testable, with fakes), SwiftUI views and the snapshot renderer |
@@ -150,7 +157,9 @@ profiles/<profile>/voiceprints/voiceprints.json             named voices of this
 profiles/<profile>/glossary.json                             corrected terms of this profile only (wrong -> right)
 profiles/<profile>/sessions/<yyyyMMdd-HHmmss>-<kind>-<id>/
     meta.json  mic.wav  system.wav  capture.log  capture-state.json   recording
-    source.txt                                                        text sessions
+    source.txt                                                        text sessions (from an image: written by transcribed)
+    source.png  source-note.txt                                       a text session saved from an image, and the user's note
+    source-ocr.txt                                                    the text recognised in source.png (transcribed)
     speaker-ranges.json                                               optional, hand-made speaker ranges
     diarization.json                                                  speakers found in system.wav
     transcript.json  transcript.md                                    transcribed
@@ -235,6 +244,7 @@ swift run observer sessions show <session> [--profile <id>]
 swift run observer sessions delete <session> [--yes] [--permanently] [--profile <id>]
 swift run observer import-audio --mic F --system F [--title T] [--started-at ISO8601] [--profile <id>]
 swift run observer capture-text --kind slackThread|note [--title T] (--file F | --stdin | --clipboard)
+swift run observer capture-text --kind slackThread|note [--title T] (--image F | --clipboard-image) [--note "<note>"]
 swift run observer process <session> [--profile <id>] [--from transcribed|reviewed|summarized|ingested]
 swift run observer review <session> [--send | --dry-run] [--profile <id>]
 swift run observer chat <session> [-m "<message>" | --delete] [--profile <id>]
@@ -312,6 +322,9 @@ the other finished.
    ranges (file time, seconds) and each range is transcribed on its own and
    labelled with its speaker.
    `transcript.md` uses gbrain's anchor format, `**Name** (HH:MM:SS): text`.
+   For a text session saved from an image, `transcribed` reads the image
+   into `source.txt` (see [Saved images](#saved-images)); for other text
+   sessions it does nothing.
 2. **reviewed** (meetings): see [Transcript review](#transcript-review).
    While the review waits for answers, `reviewed` is `blocked` and the later
    stages wait; `observer process` says so and exits 0.
@@ -336,6 +349,36 @@ the other finished.
    sent by the next run after the profile is connected (Retry, `observer
    process <session>`, or automatically when you save the connection in
    Settings or at the next launch).
+
+## Saved images
+
+`observer capture-text --image F` (or `--clipboard-image`, which reads an image
+or a copied image file from the pasteboard) creates a saved thread
+(`--kind slackThread`) or note from an image. The image is stored upright as
+`source.png` (any format macOS reads), and `--note`, when given, as
+`source-note.txt`. One image per session. `observer process` then reads it in
+the `transcribed` stage:
+
+1. Apple Vision recognises the text on this Mac, in `image.recognitionLanguages`
+   (default `fi-FI,en-US`), into `source-ocr.txt`. Its spelling is exact, but
+   its line order can be wrong and it sees nothing that is not text.
+2. The chat model (`llm.*`, the same endpoint as the summary; the model must
+   accept images) gets the image, the recognised text and the note, and writes
+   `source.txt`: the words as recognised, in reading order, a thread as
+   `[hh:mm] Name: text` lines (with the date only when the image shows it),
+   and what is not text (diagrams, charts, photos) on `[Image]` lines. A very
+   large image is scaled down before it is sent. The image goes nowhere but
+   the chat endpoint; the page in gbrain is built from `source.txt` as for a
+   pasted thread. The prompt is `eval/llm/prompts/image.*.txt`.
+3. With `observer config set image.modelReading false` (default true),
+   `source.txt` is the recognised text as it is.
+
+The stage note says how many words were recognised and which model read the
+image. If no text is recognised, the model reads the image alone; with model
+reading off that fails the stage. If the chat model fails or does not accept
+images, the stage fails with the model's name and the reason, and nothing
+falls back to the recognised text; fix the cause and run `observer process`
+again. `--from transcribed` reads the image again.
 
 ## Transcript review
 

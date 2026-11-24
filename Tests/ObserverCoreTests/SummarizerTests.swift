@@ -9,7 +9,7 @@ import Testing
     @Test func bundledPromptsMatchEvalFiles() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let library = try PromptLibrary.load()
-        let names = ["schema.json"] + ["meeting", "slack", "reduce"].flatMap { ["prompts/\($0).system.txt", "prompts/\($0).user.txt"] }
+        let names = ["schema.json"] + PromptLibrary.Kind.allCases.map(\.rawValue).flatMap { ["prompts/\($0).system.txt", "prompts/\($0).user.txt"] }
         for name in names {
             let bundled = try Data(contentsOf: library.directory.appending(path: name))
             let source = try Data(contentsOf: repo.appending(path: "eval/llm/\(name)"))

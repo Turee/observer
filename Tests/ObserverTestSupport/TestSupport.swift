@@ -2,7 +2,10 @@
 // visible to every target in this package, never to a client of it.
 
 import AVFoundation
+import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import Synchronization
 import Testing
 
@@ -272,9 +275,11 @@ package struct PipelineFixture {
         config.userDisplayName = "Ture"
     }
 
-    /// A pipeline on the fakes, with `reviewer` and `search` when given.
+    /// A pipeline on the fakes, with `reviewer`, `search`, `textRecognizer`
+    /// and `imageReader` when given.
     package func pipeline(
         reviewer: (any TranscriptReviewing)? = nil, search: (any BrainSearching)? = nil,
+        textRecognizer: (any TextRecognizing)? = nil, imageReader: (any ImageReading)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) throws -> Pipeline {
         let prompts = try PromptLibrary.load()
@@ -283,7 +288,7 @@ package struct PipelineFixture {
             paths: root.paths, config: config,
             services: PipelineServices(
                 stt: stt, chat: chat, prompts: { prompts }, brain: FakeBrainBackend(ingestor: brain, searcher: search),
-                reviewer: reviewer),
+                reviewer: reviewer, textRecognizer: textRecognizer, imageReader: imageReader),
             timeZone: TimeZone(identifier: "Europe/Helsinki") ?? .current, now: now)
     }
 
@@ -318,4 +323,108 @@ package final class EventLog: Sendable {
     package func append(_ event: PipelineEvent) { events.withLock { $0.append(event) } }
     /// The events so far, in order.
     package var all: [PipelineEvent] { events.withLock { $0 } }
+}
+
+/// Text recognition fake: answers with fixed lines (or fails) and records the calls.
+package final class FakeTextRecognizer: TextRecognizing {
+    private struct State {
+        var lines: [RecognizedLine]
+        var failing = false
+        var calls: [(image: URL, languages: [String])] = []
+    }
+
+    private let state: Mutex<State>
+    /// "Fake OCR".
+    package var engineName: String { "Fake OCR" }
+
+    /// A recogniser that finds `lines` (one recognised line each).
+    package init(lines: [String] = []) { state = Mutex(State(lines: lines.map { RecognizedLine(text: $0) })) }
+
+    /// The images and languages asked for, in order.
+    package var calls: [(image: URL, languages: [String])] { state.withLock { $0.calls } }
+    /// When true, every call fails.
+    package var failing: Bool {
+        get { state.withLock { $0.failing } }
+        set { state.withLock { $0.failing = newValue } }
+    }
+
+    /// Records the call and answers with the lines.
+    package func recognizeText(in image: URL, languages: [String]) async throws -> RecognizedText {
+        let (lines, fail) = state.withLock { state in
+            state.calls.append((image, languages))
+            return (state.lines, state.failing)
+        }
+        if fail { throw ObserverError.io("the recogniser broke") }
+        return RecognizedText(lines: lines)
+    }
+}
+
+/// Image reader fake: answers with a fixed record (or fails) and records the requests.
+package final class FakeImageReader: ImageReading {
+    private struct State: @unchecked Sendable {
+        var answer: String
+        var error: (any Error)?
+        var requests: [ImageReadingRequest] = []
+    }
+
+    private let state: Mutex<State>
+    /// "fake-vision-model".
+    package var modelName: String { "fake-vision-model" }
+
+    /// A reader answering with `answer`.
+    package init(answer: String = "Matti: moi") { state = Mutex(State(answer: answer)) }
+
+    /// The requests received, in order.
+    package var requests: [ImageReadingRequest] { state.withLock { $0.requests } }
+    /// When set, every call throws it.
+    package var error: (any Error)? {
+        get { state.withLock { $0.error } }
+        set { state.withLock { $0.error = newValue } }
+    }
+    /// The record's text.
+    package var answer: String {
+        get { state.withLock { $0.answer } }
+        set { state.withLock { $0.answer = newValue } }
+    }
+
+    /// Records the request and answers with ``answer``.
+    package func read(_ request: ImageReadingRequest) async throws -> ImageRecord {
+        let (answer, error) = state.withLock { state in
+            state.requests.append(request)
+            return (state.answer, state.error)
+        }
+        if let error { throw error }
+        return ImageRecord(text: answer, model: modelName, promptTokens: 100, completionTokens: 20, wallSeconds: 0.5)
+    }
+}
+
+/// Images for tests.
+package enum TestImages {
+    /// A `width`×`height` image of white with a dark bar, encoded as `type`
+    /// (PNG by default) with the EXIF `orientation` (1 = upright).
+    package static func data(width: Int = 40, height: Int = 20, type: UTType = .png, orientation: Int = 1) throws -> Data {
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(CGColor(red: 0.1, green: 0.1, blue: 0.1, alpha: 1))
+        context.fill(CGRect(x: 2, y: 2, width: max(1, width / 2), height: max(1, height / 4)))
+        let image = try #require(context.makeImage())
+        let output = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(output, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        return output as Data
+    }
+}
+
+extension PipelineFixture {
+    /// A slackThread saved from an image (40×20 PNG), started 2026-11-18 13:06 Helsinki, with `note` when given.
+    package func imageSession(note: String? = nil) throws -> SessionMeta {
+        try SessionImport.captureImage(
+            store: store, profile: config.activeProfileID, kind: .slackThread, title: "", data: try TestImages.data(),
+            note: note, startedAt: Date(timeIntervalSince1970: 1_795_000_000))
+    }
 }

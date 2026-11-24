@@ -12,7 +12,8 @@ struct ProcessCommand: AsyncParsableCommand {
         commandName: "process",
         abstract: "Transcribe, summarise and write a session to its profile's gbrain server.",
         discussion: """
-            Runs the stages that are not done yet, in order: transcribed (meetings), reviewed (meetings), \
+            Runs the stages that are not done yet, in order: transcribed (meetings, and saved images: see \
+            capture-text), reviewed (meetings), \
             summarized, ingested. Meetings are diarized first unless diarization.enabled is false; a diarization \
             problem only gives a warning, and diarization.json is reused on later runs (delete it to diarize again). \
             A review with open questions leaves reviewed=blocked until they are answered, `observer review \
@@ -105,23 +106,51 @@ struct CaptureText: ParsableCommand {
         discussion: """
             The text is stored as source.txt; `observer process` summarises it with the thread prompt and ingests it. \
             Thread lines in the form "[yyyy-mm-dd hh:mm] Name: text" give the best result. \
-            --clipboard reads the general pasteboard, which macOS may ask you to allow.
+            --clipboard reads the general pasteboard, which macOS may ask you to allow. \
+            An image (--image, or --clipboard-image for an image or image file on the pasteboard), for example a \
+            screenshot of a thread, is stored as source.png with the --note; `observer process` recognises its text \
+            on this Mac, lets the chat model (llm.*) put the text in order and describe what is not text, and saves \
+            the result as source.txt (image.modelReading false: the recognised text as it is).
             """)
     @Option(help: "slackThread or note.") var kind: Kind
     @Option(help: "Title (default: the summary's title).") var title: String = ""
     @Option(help: "Read the text from this file.") var file: String?
     @Flag(help: "Read the text from standard input.") var stdin = false
     @Flag(help: "Read the text from the clipboard.") var clipboard = false
+    @Option(help: "Read this image file (PNG, JPEG, HEIC, TIFF, ...) instead of text.") var image: String?
+    @Flag(help: "Read an image, or an image file, from the clipboard instead of text.") var clipboardImage = false
+    @Option(help: "A note about the image for the chat model, for example who is in the thread.") var note: String?
     @Option(help: "Profile id (default: the active profile).") var profile: String?
 
     func validate() throws {
-        let sources = [file != nil, stdin, clipboard].filter { $0 }.count
-        guard sources == 1 else { throw ValidationError("give exactly one of --file, --stdin and --clipboard") }
+        let sources = [file != nil, stdin, clipboard, image != nil, clipboardImage].filter { $0 }.count
+        guard sources == 1 else {
+            throw ValidationError(
+                image == nil && !clipboardImage
+                    ? "give exactly one of --file, --stdin and --clipboard"
+                    : "give exactly one of --file, --stdin, --clipboard, --image and --clipboard-image")
+        }
+        if note != nil, image == nil, !clipboardImage {
+            throw ValidationError("--note goes with --image or --clipboard-image")
+        }
     }
 
     func run() throws {
         let (_, config) = try loadConfig()
         let profile = try resolveProfile(profile, in: config)
+        let store = SessionStore(paths: paths())
+        let kind: SessionKind = kind == .slackThread ? .slackThread : .note
+        if image != nil || clipboardImage {
+            let data = try imageData()
+            do {
+                let meta = try SessionImport.captureImage(
+                    store: store, profile: profile.id, kind: kind, title: title, data: data, note: note)
+                print(meta.id)
+            } catch {
+                throw CLIError("\(error)")
+            }
+            return
+        }
         let text: String
         if let file {
             guard let data = FileManager.default.contents(atPath: expandTilde(file)) else {
@@ -139,11 +168,32 @@ struct CaptureText: ParsableCommand {
         }
         do {
             let meta = try SessionImport.captureText(
-                store: SessionStore(paths: paths()), profile: profile.id,
-                kind: kind == .slackThread ? .slackThread : .note, title: title, text: text)
+                store: store, profile: profile.id, kind: kind, title: title, text: text)
             print(meta.id)
         } catch {
             throw CLIError("\(error)")
         }
+    }
+
+    /// The image bytes from --image or, on the user's explicit --clipboard-image,
+    /// from the pasteboard: image data first, then a copied image file.
+    private func imageData() throws -> Data {
+        if let image {
+            guard let data = FileManager.default.contents(atPath: expandTilde(image)) else {
+                throw CLIError("cannot read \(image)")
+            }
+            return data
+        }
+        // Reading the pasteboard may show a privacy prompt; the type list alone does not.
+        let pasteboard = NSPasteboard.general
+        for type in pasteboard.types ?? [] where SessionImage.isImageType(type.rawValue) {
+            if let data = pasteboard.data(forType: type) { return data }
+        }
+        if let value = pasteboard.string(forType: .fileURL), let url = URL(string: value), url.isFileURL,
+            let data = FileManager.default.contents(atPath: url.path)
+        {
+            return data
+        }
+        throw CLIError("the clipboard holds no image")
     }
 }

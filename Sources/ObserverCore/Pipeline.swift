@@ -47,10 +47,19 @@ public struct PipelineServices: Sendable {
     /// The transcript reviewer; nil = none (`reviewed` applies only the
     /// glossary and is done with a note). Used only when `config.review.enabled`.
     public var reviewer: (any TranscriptReviewing)?
+    /// Text recognition for a text session saved from an image (see
+    /// ``ImageReadingStage``); nil = such a session fails `transcribed`.
+    public var textRecognizer: (any TextRecognizing)?
+    /// The chat model reading a saved image with its recognised text; nil =
+    /// such a session fails `transcribed` unless `config.image.modelReading`
+    /// is false.
+    public var imageReader: (any ImageReading)?
 
+    /// Services from their parts; the optional ones default to none.
     public init(
         stt: any SpeechTranscribing, chat: any ChatCompleting, prompts: @escaping @Sendable () throws -> PromptLibrary,
-        brain: any BrainBackend, diarizer: (any SpeakerDiarizing)? = nil, reviewer: (any TranscriptReviewing)? = nil
+        brain: any BrainBackend, diarizer: (any SpeakerDiarizing)? = nil, reviewer: (any TranscriptReviewing)? = nil,
+        textRecognizer: (any TextRecognizing)? = nil, imageReader: (any ImageReading)? = nil
     ) {
         self.stt = stt
         self.chat = chat
@@ -58,11 +67,14 @@ public struct PipelineServices: Sendable {
         self.brain = brain
         self.diarizer = diarizer
         self.reviewer = reviewer
+        self.textRecognizer = textRecognizer
+        self.imageReader = imageReader
     }
 }
 
-/// Runs a session's pending stages in order: `transcribed` (meetings only),
-/// `reviewed` (meetings only, see ``ReviewStage``), `summarized`, `ingested`.
+/// Runs a session's pending stages in order: `transcribed` (meetings, and
+/// text sessions saved from an image, see ``ImageReadingStage``), `reviewed`
+/// (meetings only, see ``ReviewStage``), `summarized`, `ingested`.
 ///
 /// For a meeting, `transcribed` first runs ``SessionDiarization`` on the system
 /// track when `config.diarization.enabled` and a diarizer is configured, unless
@@ -92,7 +104,8 @@ public struct PipelineServices: Sendable {
 ///   the same session. Further calls wait their turn, then reload the session
 ///   and skip what the other run finished.
 ///
-/// Outputs in the session directory: `transcript.json` and `transcript.md`;
+/// Outputs in the session directory: `transcript.json` and `transcript.md`
+/// (an image: `source-ocr.txt` and `source.txt`);
 /// `notes.json` and `summary.md`; `page.md` (the page as put) and `ingest.json`.
 public struct Pipeline: Sendable {
     public static let sourceFileName = "source.txt"
@@ -229,7 +242,10 @@ public struct Pipeline: Sendable {
         case .recorded:
             return nil
         case .transcribed:
-            guard meta.kind == .meeting else { return "text session: nothing to transcribe" }
+            if meta.kind.isText {
+                guard SessionImage.exists(in: directory) else { return "text session: nothing to transcribe" }
+                return try await ImageReadingStage(pipeline: self).run(meta: meta, directory: directory, report: report, warn: warn)
+            }
             // A new transcript makes the old review and its saved copy meaningless.
             try ReviewFiles.discard(in: directory)
             if meta.review != nil {
@@ -353,6 +369,7 @@ public struct Pipeline: Sendable {
         case let error as Summarizer.Failure: error.description
         case let error as PipelineError: error.message
         case let error as ReviewWorkspace.Refusal: error.message
+        case let error as ImageReadingStage.Failure: error.description
         default: error.localizedDescription
         }
     }

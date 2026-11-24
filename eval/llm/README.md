@@ -11,6 +11,7 @@ Files
 - `prompts/meeting.system.txt`, `prompts/meeting.user.txt` - meeting transcripts. Placeholders: `{{DATE}}` (ISO), `{{WEEKDAY}}` (Finnish, lower case), `{{TRANSCRIPT}}`, `{{PART_NOTE}}` (empty for a single call).
 - `prompts/slack.system.txt`, `prompts/slack.user.txt` - Slack threads. Placeholders: `{{DATE}}` (date of first message), `{{WEEKDAY}}`, `{{TRANSCRIPT}}`.
 - `prompts/reduce.system.txt`, `prompts/reduce.user.txt` - merge step for chunked meetings. Placeholders: `{{DATE}}`, `{{WEEKDAY}}`, `{{PARTS}}`.
+- `prompts/image.system.txt`, `prompts/image.user.txt` - reading a saved image into a text record (not run by `run_eval.py`; the image follows the user message as an `image_url` part). Placeholders: `{{NOTE}}` (the user's note, or "(no note)"), `{{OCR}}` (the recognised text, or "(no text was recognised)").
 - `schema.json` - the output schema (sent as `response_format`, strict).
 - `samples/` - `meeting_10min`, `meeting_60min` (synthetic), `slack_thread`, each with `.expected.json` (facts the output must contain).
 - `run_eval.py` - runs samples one request at a time, validates the schema, runs grounding heuristics and the expected-facts check. `python3 run_eval.py [sample] [--runs N] [--out DIR] [--chunk-words N] [--json-object]`.

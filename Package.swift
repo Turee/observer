@@ -21,8 +21,8 @@ let package = Package(
     ],
     targets: [
         // The ports (SpeechTranscribing, ChatCompleting, BrainBackend, SpeakerDiarizing,
-        // TranscriptReviewing), the domain, configuration, the session store and the
-        // pipeline. It names no adapter: those are the targets below.
+        // TranscriptReviewing, TextRecognizing, ImageReading), the domain, configuration,
+        // the session store and the pipeline. It names no adapter: those are the targets below.
         .target(
             name: "ObserverCore",
             // Copies of eval/llm/prompts and eval/llm/schema.json (a test keeps them identical).
@@ -36,10 +36,16 @@ let package = Package(
             dependencies: ["ObserverCore"]
         ),
         // The OpenAI-compatible inference adapters: the speech-to-text and chat
-        // completion clients, and the chat model as a FoundationModels language model
-        // (a system framework, so no package dependency).
+        // completion clients, the image reader, and the chat model as a FoundationModels
+        // language model (a system framework, so no package dependency).
         .target(
             name: "ObserverOpenAI",
+            dependencies: ["ObserverCore"]
+        ),
+        // The Apple Vision TextRecognizing implementation (a system framework, so no
+        // package dependency): text recognition in a saved image, on this Mac.
+        .target(
+            name: "ObserverVision",
             dependencies: ["ObserverCore"]
         ),
         .target(
@@ -67,7 +73,9 @@ let package = Package(
         // wiring use it; they reach the adapters only through it.
         .target(
             name: "ObserverLive",
-            dependencies: ["ObserverCore", "ObserverGbrain", "ObserverOpenAI", "ObserverDiarization", "ObserverAgent"]
+            dependencies: [
+                "ObserverCore", "ObserverGbrain", "ObserverOpenAI", "ObserverVision", "ObserverDiarization", "ObserverAgent",
+            ]
         ),
         .executableTarget(
             name: "observer",
@@ -131,6 +139,10 @@ let package = Package(
             dependencies: [
                 "ObserverAgent", "ObserverCore", "ObserverOpenAI", "ObserverTestSupport", "ObserverOpenAITestSupport",
             ]
+        ),
+        .testTarget(
+            name: "ObserverVisionTests",
+            dependencies: ["ObserverVision", "ObserverCore", "ObserverTestSupport"]
         ),
         .testTarget(
             name: "ObserverDiarizationTests",

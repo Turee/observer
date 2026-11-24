@@ -2,16 +2,19 @@ import Foundation
 import ObserverCore
 import ObserverDiarization
 import ObserverOpenAI
+import ObserverVision
 
 extension PipelineServices {
     /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts,
     /// ``LiveBrain/backend()`` as the knowledge base (``BrainNotConnected`` for a
-    /// profile without a server), without a diarizer (``liveWithDiarization(config:paths:)``
-    /// adds one) and without a reviewer (``withReviewer(config:)`` adds one).
+    /// profile without a server), Apple Vision text recognition (``VisionTextRecognizer``)
+    /// and the chat model as the image reader (``ChatImageReader``), without a
+    /// diarizer (``liveWithDiarization(config:paths:)`` adds one) and without a
+    /// reviewer (``withReviewer(config:)`` adds one).
     public static func live(config: ObserverConfig, paths: ObserverPaths) -> PipelineServices {
         PipelineServices(
             stt: STTClient(config: config.stt), chat: ChatClient(config: config.llm), prompts: { try PromptLibrary.load() },
-            brain: LiveBrain.backend())
+            brain: LiveBrain.backend(), textRecognizer: VisionTextRecognizer(), imageReader: ChatImageReader(config: config.llm))
     }
 
     /// ``live(config:paths:)`` plus the local FluidAudio diarizer

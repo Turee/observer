@@ -14,7 +14,9 @@ import Foundation
 public struct PromptLibrary: Sendable {
     public static let bundleName = "Observer_ObserverCore.bundle"
 
-    public enum Kind: String, Sendable { case meeting, slack, reduce }
+    /// The prompt pairs: a meeting's notes, a saved thread's notes, the
+    /// map-reduce merge, and reading a saved image (``ImageReadingRequest``).
+    public enum Kind: String, Sendable, CaseIterable { case meeting, slack, reduce, image }
 
     /// Directory holding `prompts/` and `schema.json`.
     public let directory: URL
@@ -45,7 +47,7 @@ public struct PromptLibrary: Sendable {
         }
         self.schema = schema
         var prompts: [String: String] = [:]
-        for kind in ["meeting", "slack", "reduce"] {
+        for kind in Kind.allCases.map(\.rawValue) {
             for role in ["system", "user"] {
                 let url = directory.appending(path: "prompts/\(kind).\(role).txt")
                 guard let data = FileManager.default.contents(atPath: url.path) else {
