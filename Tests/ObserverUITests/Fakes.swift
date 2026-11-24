@@ -414,24 +414,39 @@ struct Harness {
             clipPlayer: clipPlayer, clipboard: clipboard, system: system, activity: activity, loginItem: loginItem,
             notifications: notifications,
             health: HealthChecker(
-                transport: transport, gbrainConnection: Harness.fakeConnection, diarizationModels: { _, _ in (true, "/models") },
+                transport: transport, brain: FakeBrainBackend(), diarizationModels: { _, _ in (true, "/models") },
                 prompts: { "/prompts" }),
             discard: SessionRemoval.erase, now: { clock.now })
     }
 
     func app() -> AppModel { AppModel(paths: paths, services: services, autoTick: false) }
 
-    /// Connection checks without a network: a profile whose server URL contains
-    /// "broken" fails, any other configured one is connected.
-    static let fakeConnection: @Sendable (Profile) async -> GbrainConnectionCheck = { profile in
+}
+
+/// A knowledge base without a network: nothing is written or searched, and in
+/// connection checks a profile whose server URL contains "broken" fails, any
+/// other configured one is connected.
+struct FakeBrainBackend: BrainBackend {
+    let name = "fake"
+
+    func ingestor(for profile: Profile) throws -> any BrainIngesting {
+        throw BrainNotConnected(profile: profile.id, message: "not connected")
+    }
+
+    func searcher(for profile: Profile) throws -> any BrainSearching {
+        throw BrainNotConnected(profile: profile.id, message: "not connected")
+    }
+
+    func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
         guard let url = profile.gbrainURL else {
-            return GbrainConnectionCheck(profile: profile.id, server: nil, outcome: .notConfigured)
+            return BrainConnectionCheck(
+                profile: profile.id, server: nil, outcome: .notConfigured, summary: "Not connected to a gbrain server")
         }
         if url.contains("broken") {
-            return GbrainConnectionCheck(profile: profile.id, server: url, outcome: .failed("gbrain server \(url) is not reachable"))
+            let message = "gbrain server \(url) is not reachable"
+            return BrainConnectionCheck(profile: profile.id, server: url, outcome: .failed(message), summary: message)
         }
-        return GbrainConnectionCheck(
-            profile: profile.id, server: url, outcome: .connected,
-            identity: GbrainIdentity(clientID: "gbrain_cl_test", clientName: "observer", scopes: ["read", "write"]))
+        return BrainConnectionCheck(
+            profile: profile.id, server: url, outcome: .connected, summary: "Connected to \(url) as observer (read, write)")
     }
 }

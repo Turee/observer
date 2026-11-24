@@ -384,7 +384,6 @@ extension Pipeline {
     /// A short description of an error, as the pipeline stores it.
     static func describeError(_ error: any Error) -> String {
         switch error {
-        case let error as GbrainServerError: error.description
         case let error as ReviewWorkspace.Refusal: error.message
         case let error as ObserverError: error.description
         default: error.localizedDescription

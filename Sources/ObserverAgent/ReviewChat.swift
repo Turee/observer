@@ -208,25 +208,26 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
     public var toolCallsPerTurn = 30
     public var turnSeconds: TimeInterval = 240
     private let prompts: @Sendable () throws -> ReviewPrompts
-    private let search: @Sendable (Profile) throws -> any BrainSearching
+    private let brain: any BrainBackend
     private let now: @Sendable () -> Date
     private let gate = TurnGate()
 
     /// - Parameters:
-    ///   - search: the profile's knowledge base (``GbrainServerClient`` live);
-    ///     throwing means the chat has no search.
+    ///   - brain: the knowledge base the chat searches (read-only, through
+    ///     ``BrainBackend/searcher(for:)``); a profile it has no searcher for
+    ///     gets a chat without search.
     ///   - now: the clock for messages and the review's changes.
     public init(
         paths: ObserverPaths, config: ObserverConfig, model: Model,
         prompts: @escaping @Sendable () throws -> ReviewPrompts = { try ReviewPrompts.load() },
-        search: @escaping @Sendable (Profile) throws -> any BrainSearching = { try GbrainServerClient(profile: $0) },
+        brain: any BrainBackend,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.paths = paths
         self.config = config
         self.model = model
         self.prompts = prompts
-        self.search = search
+        self.brain = brain
         self.now = now
     }
 
@@ -410,7 +411,7 @@ public actor ReviewChat<Model: LanguageModel>: ReviewChatting {
         if readsTranscript {
             tools.append(ReadTranscriptTool(transcript: { try ObserverCore.Transcript.load(from: directory) }))
         }
-        if let searcher = try? search(profile) {
+        if let searcher = try? brain.searcher(for: profile) {
             let budget = TurnBudget(limit: searchesPerTurn, what: "searches")
             tools.append(
                 SearchKnowledgeBaseTool(

@@ -6,7 +6,7 @@ public struct PipelineEvent: Sendable, Equatable {
         /// `warning`: something degraded but the stage goes on (for example
         /// diarization fell back to transcribing the system track whole).
         /// `blocked`: the stage cannot go on yet: the profile is not connected
-        /// to a gbrain server (`ingested`), or the review waits for the user's
+        /// to its knowledge base (`ingested`), or the review waits for the user's
         /// answers (`reviewed`). The run ends without an error and the next run
         /// tries the stage again.
         case started, progress, warning, finished, skipped, failed, blocked
@@ -33,11 +33,12 @@ public struct PipelineServices: Sendable {
     public var stt: any SpeechTranscribing
     public var chat: any ChatCompleting
     public var prompts: @Sendable () throws -> PromptLibrary
-    public var brain: @Sendable (Profile) throws -> any BrainIngesting
-    /// Read-only search of the profile's knowledge base, for the reviewer.
-    /// Throwing (for example ``GbrainServerError/notConnected(profile:)``) means
-    /// the review runs without search.
-    public var search: @Sendable (Profile) throws -> any BrainSearching
+    /// The knowledge base: `ingested` writes the page through its
+    /// ``BrainBackend/ingestor(for:)`` (``BrainNotConnected`` blocks the
+    /// stage), and the reviewer searches it through
+    /// ``BrainBackend/searcher(for:)`` (throwing means the review runs without
+    /// search).
+    public var brain: any BrainBackend
     /// Speaker diarization for meetings' system track; nil = none (the track is
     /// transcribed whole as "Muut"). Used only when `config.diarization.enabled`.
     public var diarizer: (any SpeakerDiarizing)?
@@ -47,31 +48,24 @@ public struct PipelineServices: Sendable {
 
     public init(
         stt: any SpeechTranscribing, chat: any ChatCompleting, prompts: @escaping @Sendable () throws -> PromptLibrary,
-        brain: @escaping @Sendable (Profile) throws -> any BrainIngesting,
-        search: @escaping @Sendable (Profile) throws -> any BrainSearching = { profile in
-            throw GbrainServerError.notConnected(profile: profile.id)
-        },
-        diarizer: (any SpeakerDiarizing)? = nil, reviewer: (any TranscriptReviewing)? = nil
+        brain: any BrainBackend, diarizer: (any SpeakerDiarizing)? = nil, reviewer: (any TranscriptReviewing)? = nil
     ) {
         self.stt = stt
         self.chat = chat
         self.prompts = prompts
         self.brain = brain
-        self.search = search
         self.diarizer = diarizer
         self.reviewer = reviewer
     }
 
     /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts,
-    /// ``GbrainServerIngestor`` and ``GbrainServerClient`` as the search (both
-    /// throw ``GbrainServerError/notConnected(profile:)`` for a profile without a
-    /// server), without a diarizer (`PipelineServices.liveWithDiarization` in
+    /// ``GbrainBackend`` as the knowledge base (``BrainNotConnected`` for a
+    /// profile without a server), without a diarizer (`PipelineServices.liveWithDiarization` in
     /// ObserverDiarization adds one) and without a reviewer (set ``reviewer``).
     public static func live(config: ObserverConfig, paths: ObserverPaths) -> PipelineServices {
         PipelineServices(
             stt: STTClient(config: config.stt), chat: ChatClient(config: config.llm), prompts: { try PromptLibrary.load() },
-            brain: { profile in try GbrainServerIngestor(profile: profile) },
-            search: { profile in try GbrainServerClient(profile: profile) })
+            brain: GbrainBackend())
     }
 }
 
@@ -91,8 +85,8 @@ public struct PipelineServices: Sendable {
 ///   `failed` with the error message, in `meta.json`. A failure stops the run
 ///   and is rethrown; the next run resumes at the failed stage.
 /// - `from` forces that stage and every later one to run again.
-/// - When the profile is not connected to a gbrain server
-///   (``GbrainServerError/notConnected(profile:)``), `ingested` becomes
+/// - When the profile is not connected to a knowledge base
+///   (``BrainNotConnected``), `ingested` becomes
 ///   `blocked` with that explanation: the transcript, summary and `page.md`
 ///   stay, the run returns normally, and a later run (after connecting the
 ///   profile) writes the page.
@@ -215,8 +209,8 @@ public struct Pipeline: Sendable {
                     PipelineEvent(
                         sessionID: sessionID, stage: stage, kind: .finished, fraction: 1,
                         message: "\(stage.rawValue) done in \(seconds) s" + (note.map { " (\($0))" } ?? "")))
-            } catch GbrainServerError.notConnected(let profile) {
-                let message = GbrainServerError.notConnected(profile: profile).description
+            } catch let notConnected as BrainNotConnected {
+                let message = notConnected.message
                 meta = try store.update(profile: profileID, id: sessionID) { $0.mark(stage, .blocked, error: message) }
                 onEvent(PipelineEvent(sessionID: sessionID, stage: stage, kind: .blocked, message: message))
                 break
@@ -340,7 +334,7 @@ public struct Pipeline: Sendable {
             page = renderer.textPage(meta: meta, notes: notes, source: try Self.readSource(directory), slug: slug)
         }
         try writeAtomically(Data(page.markdown.utf8), to: directory.appending(path: Self.pageFileName))
-        let ingestor = try services.brain(profile)
+        let ingestor = try services.brain.ingestor(for: profile)
         let result = try await ingestor.ingest(page) { report(nil, $0) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -364,7 +358,6 @@ public struct Pipeline: Sendable {
         case is CancellationError: "cancelled"
         case let error as ObserverError: error.description
         case let error as ModelClientError: error.description
-        case let error as GbrainServerError: error.description
         case let error as Summarizer.Failure: error.description
         case let error as PipelineError: error.message
         case let error as ReviewWorkspace.Refusal: error.message

@@ -19,7 +19,6 @@ func refusal(_ error: any Error) -> String {
     switch error {
     case let error as ReviewWorkspace.Refusal: message = error.message
     case let error as ObserverError: message = error.description
-    case let error as GbrainServerError: message = error.description
     default: message = error.localizedDescription
     }
     return "Refused: \(message)"

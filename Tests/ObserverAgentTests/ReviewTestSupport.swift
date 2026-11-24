@@ -127,3 +127,25 @@ func makeTranscript(_ lines: [(String, String)], session: SessionID = testSessio
                 track: line.0 == "Ture" ? .mic : .system, text: line.1)
         })
 }
+
+/// A knowledge base backend that searches `searcher` (when given) for every
+/// profile; anything else throws ``BrainNotConnected``.
+struct FakeBrainBackend: BrainBackend {
+    let name = "fake"
+    var searcher: (any BrainSearching)?
+
+    init(searcher: (any BrainSearching)? = nil) { self.searcher = searcher }
+
+    func ingestor(for profile: Profile) throws -> any BrainIngesting {
+        throw BrainNotConnected(profile: profile.id, message: "the review never writes")
+    }
+
+    func searcher(for profile: Profile) throws -> any BrainSearching {
+        guard let searcher else { throw BrainNotConnected(profile: profile.id, message: "no search") }
+        return searcher
+    }
+
+    func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
+        BrainConnectionCheck(profile: profile.id, server: nil, outcome: .notConfigured, summary: "not configured")
+    }
+}

@@ -38,7 +38,7 @@ public struct IngestReport: Codable, Sendable, Equatable {
     }
 }
 
-/// Puts a page into a profile's knowledge base. ``GbrainServerIngestor`` is the gbrain implementation.
+/// Puts a page into a profile's knowledge base. A ``BrainBackend`` gives a profile's (``BrainBackend/ingestor(for:)``).
 public protocol BrainIngesting: Sendable {
     func ingest(_ page: BrainPage, progress: @Sendable (String) -> Void) async throws -> IngestReport
 }

@@ -65,7 +65,7 @@ enum SampleData {
             blocked.setTrack(track(.mic, minutes: 25))
             for stage in [PipelineStage.recorded, .transcribed, .summarized] { blocked.mark(stage, .done) }
             blocked.mark(
-                .ingested, .blocked, error: GbrainServerError.notConnected(profile: work).description)
+                .ingested, .blocked, error: notConnected(work))
             try store.update(blocked)
         }
         if contents.contains(.review) { try writeReviewedMeeting(store: store) }
@@ -248,18 +248,30 @@ enum SampleData {
             clips: [SpeakerClip(track: .system, start: 30, end: 33)]),
     ]
 
-    /// A connection check result for the snapshot's profiles (nothing is contacted).
-    static func connection(for profile: Profile) -> GbrainConnectionCheck {
+    /// What the pipeline stores for a profile without a gbrain server (the
+    /// text of ``BrainNotConnected/message`` from the gbrain backend).
+    static func notConnected(_ profile: ProfileID) -> String {
+        "profile \(profile) is not connected to a gbrain server: set its server URL and credentials file "
+            + "(observer profiles set \(profile) --gbrain-url URL --gbrain-credentials FILE, or Settings › Profiles), "
+            + "then retry"
+    }
+
+    /// A connection check result for the snapshot's profiles (nothing is
+    /// contacted), as the gbrain backend words it.
+    static func connection(for profile: Profile) -> BrainConnectionCheck {
         guard profile.isConnected else {
-            return GbrainConnectionCheck(profile: profile.id, server: nil, outcome: .notConfigured)
+            return BrainConnectionCheck(
+                profile: profile.id, server: nil, outcome: .notConfigured, summary: "Not connected to a gbrain server")
         }
-        return GbrainConnectionCheck(
+        let server = profile.gbrainURL ?? "?"
+        return BrainConnectionCheck(
             profile: profile.id, server: profile.gbrainURL, outcome: .connected,
-            health: GbrainHealth(status: "ok", version: "0.60.740.0", engine: "postgres"),
-            identity: GbrainIdentity(
-                clientID: "gbrain_cl_3fa9", clientName: "observer", grantProfile: "memory-writer", scopes: ["read", "write"],
-                surface: "starter", writeSource: "default", readSources: ["default"],
-                availableOperations: ["put_page", "get_page", "whoami"]))
+            summary: "Connected to \(server) (gbrain 0.60.740.0) as observer (read, write)",
+            details: [
+                "client: observer (gbrain_cl_3fa9)", "grant profile: memory-writer", "scopes: read, write",
+                "server surface: starter", "writes to source: default; reads from: default", "can write pages: yes",
+                "slug restriction: none", "operations: get_page, put_page, whoami",
+            ])
     }
 
     static let health: [HealthCheck] = [

@@ -62,7 +62,7 @@ extension PipelineFixture {
         let brain = brain
         return Pipeline(
             paths: root.paths, config: config,
-            services: PipelineServices(stt: stt, chat: chat, prompts: { prompts }, brain: { _ in brain }, diarizer: diarizer),
+            services: PipelineServices(stt: stt, chat: chat, prompts: { prompts }, brain: FakeBrainBackend(ingestor: brain), diarizer: diarizer),
             timeZone: TimeZone(identifier: "Europe/Helsinki") ?? .current)
     }
 

@@ -304,7 +304,7 @@ struct ConnectionStatusView: View {
         .font(.callout)
     }
 
-    private var check: GbrainConnectionCheck? {
+    private var check: BrainConnectionCheck? {
         if case .checked(let check)? = state { return check }
         return nil
     }

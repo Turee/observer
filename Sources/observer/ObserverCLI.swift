@@ -23,6 +23,9 @@ struct Observer: AsyncParsableCommand {
 
 func paths() -> ObserverPaths { ObserverPaths.fromEnvironment() }
 
+/// The knowledge base the commands write to, search and check: each profile's gbrain server.
+func brainBackend() -> any BrainBackend { GbrainBackend() }
+
 func loadConfig() throws -> (ConfigStore, ObserverConfig) {
     let store = ConfigStore(paths: paths())
     let result = try store.loadWithWarnings()
@@ -158,8 +161,9 @@ struct Profiles: AsyncParsableCommand {
             let (_, config) = try loadConfig()
             let profiles = try id.map { [try resolveProfile($0, in: config)] } ?? config.profiles
             var failed = false
+            let brain = brainBackend()
             for profile in profiles {
-                let check = await GbrainConnectionCheck.run(profile: profile)
+                let check = await brain.check(profile, timeout: BrainConnectionCheck.defaultTimeout)
                 let mark: String
                 switch check.outcome {
                 case .connected: mark = "ok  "

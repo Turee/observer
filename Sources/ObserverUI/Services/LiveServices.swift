@@ -26,7 +26,7 @@ extension HealthChecker {
     public static var live: HealthChecker {
         HealthChecker(
             transport: URLSessionTransport(),
-            gbrainConnection: { await GbrainConnectionCheck.run(profile: $0, timeout: GbrainConnectionCheck.defaultTimeout) },
+            brain: GbrainBackend(),
             diarizationModels: { config, paths in
                 let store = DiarizationModelStore(directory: config.diarization.resolvedModelDirectory(paths: paths))
                 return (store.isInstalled, store.repositoryURL.path)

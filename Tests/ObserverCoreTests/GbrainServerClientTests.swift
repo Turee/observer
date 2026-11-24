@@ -461,6 +461,13 @@ func writeCredentials(
         #expect(partial.outcome == .connected)
         #expect(partial.identity?.fencedKinds == [.slackThread, .note])
         #expect(partial.details.contains { $0.hasPrefix("refused by the slug restriction: slack/saved/, notes/") })
+        let neutral = await GbrainBackend(transport: server).check(profile, timeout: 10)
+        #expect(neutral == partial.connectionCheck && neutral.summary == partial.summary && neutral.details == partial.details)
+        #expect(
+            neutral.notices == [
+                "restricted to meetings/; the server skips fact and event extraction for its pages",
+                "pages under slack/saved/, notes/ will be refused by that restriction",
+            ])
         server.state.withLock { $0.slugPrefixes = ["slack/"] }  // a broader prefix covers slack/saved/
         #expect(await GbrainConnectionCheck.run(profile: profile, transport: server).identity?.fencedKinds == [.meeting, .note])
     }
@@ -470,6 +477,12 @@ func writeCredentials(
         #expect(throws: GbrainServerError.notConnected(profile: profile.id)) {
             try GbrainServerIngestor(profile: profile, transport: FakeGbrainServer())
         }
+        // The backend hands the core signal on, with the same text.
+        let expected = BrainNotConnected(
+            profile: profile.id, message: GbrainServerError.notConnected(profile: profile.id).description)
+        let backend = GbrainBackend(transport: FakeGbrainServer())
+        #expect(throws: expected) { try backend.ingestor(for: profile) }
+        #expect(throws: expected) { try backend.searcher(for: profile) }
     }
 }
 
@@ -487,7 +500,7 @@ func writeCredentials(
                 paths: fixture.root.paths, config: fixture.config,
                 services: PipelineServices(
                     stt: fixture.stt, chat: fixture.chat, prompts: { prompts },
-                    brain: { profile in try GbrainServerIngestor(profile: profile, transport: server) }),
+                    brain: GbrainBackend(transport: server)),
                 timeZone: TimeZone(identifier: "Europe/Helsinki") ?? .current)
         }
         let events = EventLog()

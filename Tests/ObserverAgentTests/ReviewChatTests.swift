@@ -50,7 +50,7 @@ import Testing
         let brain = brain
         return ReviewChat(
             paths: root.paths, config: config, model: GatewayLanguageModel(config: config.llm, transport: transport),
-            prompts: { prompts }, search: { _ in brain }, now: { Self.now })
+            prompts: { prompts }, brain: FakeBrainBackend(searcher: brain), now: { Self.now })
     }
 
     func run(_ chat: ReviewChat<GatewayLanguageModel>, _ text: String) async throws -> [ReviewChatEvent] {

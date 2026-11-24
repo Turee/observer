@@ -39,8 +39,9 @@ public struct HealthChecker: Sendable {
 
     public var transport: any HTTPTransport
     public var timeout: TimeInterval
-    /// Checks one profile's gbrain server connection (``GbrainConnectionCheck/run(profile:transport:timeout:)`` in production, with a short timeout); profiles are checked concurrently.
-    public var gbrainConnection: @Sendable (Profile) async -> GbrainConnectionCheck
+    /// The knowledge base whose connections are checked (``BrainBackend/check(_:timeout:)``, with
+    /// ``BrainConnectionCheck/defaultTimeout``); profiles are checked concurrently.
+    public var brain: any BrainBackend
     /// Whether the diarization models are installed, and where they are expected.
     public var diarizationModels: @Sendable (ObserverConfig, ObserverPaths) -> (installed: Bool, location: String)
     /// Loads the bundled prompts; returns their directory.
@@ -48,15 +49,20 @@ public struct HealthChecker: Sendable {
 
     public init(
         transport: any HTTPTransport, timeout: TimeInterval = 3,
-        gbrainConnection: @escaping @Sendable (Profile) async -> GbrainConnectionCheck,
+        brain: any BrainBackend,
         diarizationModels: @escaping @Sendable (ObserverConfig, ObserverPaths) -> (installed: Bool, location: String),
         prompts: @escaping @Sendable () throws -> String
     ) {
         self.transport = transport
         self.timeout = timeout
-        self.gbrainConnection = gbrainConnection
+        self.brain = brain
         self.diarizationModels = diarizationModels
         self.prompts = prompts
+    }
+
+    /// Checks one profile's knowledge base connection.
+    public func brainConnection(_ profile: Profile) async -> BrainConnectionCheck {
+        await brain.check(profile, timeout: BrainConnectionCheck.defaultTimeout)
     }
 
     /// The title shown while a check is running.
@@ -94,12 +100,11 @@ public struct HealthChecker: Sendable {
             return await endpoint(title: title, id: id, baseURL: config.llm.baseURL, keyFile: config.llm.apiKeyFile)
         case .gbrain:
             // Each profile has its own server: check them concurrently, report in profile order.
-            let check = gbrainConnection
-            let checks = await withTaskGroup(of: (Int, GbrainConnectionCheck).self) { group in
+            let checks = await withTaskGroup(of: (Int, BrainConnectionCheck).self) { group in
                 for (index, profile) in config.profiles.enumerated() {
-                    group.addTask { (index, await check(profile)) }
+                    group.addTask { (index, await brainConnection(profile)) }
                 }
-                var results: [(Int, GbrainConnectionCheck)] = []
+                var results: [(Int, BrainConnectionCheck)] = []
                 for await result in group { results.append(result) }
                 return results.sorted { $0.0 < $1.0 }.map(\.1)
             }
@@ -141,7 +146,7 @@ public struct HealthChecker: Sendable {
 
     /// One health row for every profile's connection: failed when a configured
     /// server does not work, info when the active profile is not connected.
-    static func gbrainResult(_ checks: [GbrainConnectionCheck], config: ObserverConfig) -> HealthCheck {
+    static func gbrainResult(_ checks: [BrainConnectionCheck], config: ObserverConfig) -> HealthCheck {
         let lines = checks.map { check in
             "\(config.profile(check.profile)?.name ?? check.profile.rawValue): \(check.summary)"
         }

@@ -24,8 +24,9 @@ public struct BrainSearchHit: Codable, Sendable, Equatable {
     }
 }
 
-/// Read-only search of a profile's knowledge base. ``GbrainServerClient``
-/// implements it with gbrain's `search` operation; tests use fakes.
+/// Read-only search of a profile's knowledge base. A ``BrainBackend`` gives a
+/// profile's (``BrainBackend/searcher(for:)``); the gbrain one uses gbrain's
+/// `search` operation. Tests use fakes.
 public protocol BrainSearching: Sendable {
     /// At most `limit` pages matching `query` (names or exact words work best), best first.
     func search(_ query: String, limit: Int) async throws -> [BrainSearchHit]

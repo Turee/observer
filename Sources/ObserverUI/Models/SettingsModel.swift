@@ -101,7 +101,7 @@ public final class SettingsModel {
     /// The connection status shown on a profile card.
     public enum ConnectionState: Equatable, Sendable {
         case checking
-        case checked(GbrainConnectionCheck)
+        case checked(BrainConnectionCheck)
     }
 
     /// Connection edits being typed, by profile (absent = the saved values).
@@ -254,7 +254,7 @@ public final class SettingsModel {
     public func checkConnection(_ id: ProfileID) async {
         guard let profile = app.config.profile(id) else { return }
         connections[id] = .checking
-        connections[id] = .checked(await health.checker.gbrainConnection(profile))
+        connections[id] = .checked(await health.checker.brainConnection(profile))
     }
 
     public func renameProfile(_ id: ProfileID) {

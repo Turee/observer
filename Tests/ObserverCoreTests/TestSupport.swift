@@ -137,6 +137,34 @@ final class FakeBrain: BrainIngesting {
     }
 }
 
+/// A knowledge base backend made of closures. By default a profile is not
+/// connected: the ingestor and the searcher throw ``BrainNotConnected`` and the
+/// check says `notConfigured`.
+struct FakeBrainBackend: BrainBackend {
+    var name = "fake"
+    var makeIngestor: @Sendable (Profile) throws -> any BrainIngesting = { throw FakeBrainBackend.notConnected($0) }
+    var makeSearcher: @Sendable (Profile) throws -> any BrainSearching = { throw FakeBrainBackend.notConnected($0) }
+    var runCheck: @Sendable (Profile, TimeInterval) async -> BrainConnectionCheck = { profile, _ in
+        BrainConnectionCheck(profile: profile.id, server: nil, outcome: .notConfigured, summary: "not configured")
+    }
+
+    /// Every profile writes to `ingestor` (when given) and searches `searcher` (when given).
+    init(ingestor: (any BrainIngesting)? = nil, searcher: (any BrainSearching)? = nil) {
+        if let ingestor { makeIngestor = { _ in ingestor } }
+        if let searcher { makeSearcher = { _ in searcher } }
+    }
+
+    static func notConnected(_ profile: Profile) -> BrainNotConnected {
+        BrainNotConnected(profile: profile.id, message: "profile \(profile.id) is not connected")
+    }
+
+    func ingestor(for profile: Profile) throws -> any BrainIngesting { try makeIngestor(profile) }
+    func searcher(for profile: Profile) throws -> any BrainSearching { try makeSearcher(profile) }
+    func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
+        await runCheck(profile, timeout)
+    }
+}
+
 enum TestAudio {
     /// Writes a 16 kHz mono 16-bit WAV of `seconds` (a quiet sine).
     static func writeWAV(_ url: URL, seconds: Double, sampleRate: Int = 16_000) throws {
@@ -195,11 +223,8 @@ struct PipelineFixture {
         return Pipeline(
             paths: root.paths, config: config,
             services: PipelineServices(
-                stt: stt, chat: chat, prompts: { prompts }, brain: { _ in brain },
-                search: { profile in
-                    guard let search else { throw GbrainServerError.notConnected(profile: profile.id) }
-                    return search
-                }, reviewer: reviewer),
+                stt: stt, chat: chat, prompts: { prompts }, brain: FakeBrainBackend(ingestor: brain, searcher: search),
+                reviewer: reviewer),
             timeZone: TimeZone(identifier: "Europe/Helsinki") ?? .current, now: now)
     }
 

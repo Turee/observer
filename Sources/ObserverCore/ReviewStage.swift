@@ -35,7 +35,7 @@ struct ReviewStage {
         guard !transcript.segments.isEmpty else { return "empty transcript: nothing to review" }
 
         let glossary = try TermGlossary(paths: pipeline.paths, profile: meta.profileID).entries()
-        let search: (any BrainSearching)? = try? pipeline.services.search(profile)
+        let search: (any BrainSearching)? = try? pipeline.services.brain.searcher(for: profile)
         let workspace = ReviewWorkspace(
             transcript: transcript, limits: ReviewWorkspace.Limits(maxQuestions: config.maxQuestions), search: search,
             now: pipeline.now)

@@ -106,7 +106,7 @@ struct ReviewCommand: AsyncParsableCommand {
             throw CLIError("\(meta.id) has no transcript yet: \(error)")
         }
         let glossary = try TermGlossary(paths: paths, profile: profile.id).entries()
-        let search: (any BrainSearching)? = try? GbrainServerClient(profile: profile)
+        let search: (any BrainSearching)? = try? brainBackend().searcher(for: profile)
         let workspace = ReviewWorkspace(
             transcript: transcript, limits: ReviewWorkspace.Limits(maxQuestions: config.review.maxQuestions),
             search: search)

@@ -585,18 +585,15 @@ public struct GbrainServerClient: Sendable {
     }
 }
 
-/// The result of checking a profile's gbrain connection, for `observer profiles
-/// check`, `observer doctor`, the Settings window and the health panel.
+/// The result of checking a profile's gbrain connection, with the server's
+/// health and the credential's identity. ``GbrainBackend`` hands it to
+/// `observer profiles check`, `observer doctor`, the Settings window and the
+/// health panel as a ``BrainConnectionCheck`` (``connectionCheck``).
 public struct GbrainConnectionCheck: Sendable, Equatable {
-    public enum Outcome: Sendable, Equatable {
-        /// No server URL or credentials file is configured.
-        case notConfigured
-        /// The credential works and may write pages.
-        case connected
-        /// The credential works but cannot write pages on this server.
-        case limited(String)
-        case failed(String)
-    }
+    /// How the check ended: ``BrainConnectionCheck/Outcome/notConfigured`` when
+    /// no server URL or credentials file is configured, `limited` when the
+    /// credential works but cannot write pages on this server.
+    public typealias Outcome = BrainConnectionCheck.Outcome
 
     public var profile: ProfileID
     public var server: String?
@@ -663,6 +660,26 @@ public struct GbrainConnectionCheck: Sendable, Equatable {
         return lines
     }
 
+    /// What `observer doctor` reports even when the check passed: the
+    /// credential's slug restriction, and the kinds of page it refuses.
+    public var notices: [String] {
+        guard let identity, let prefixes = identity.slugPrefixes else { return [] }
+        var lines = [
+            "restricted to \(prefixes.joined(separator: ", ")); the server skips fact and event extraction for its pages"
+        ]
+        let fenced = identity.fencedKinds.map { PageRenderer.slugRoot(for: $0) }
+        if !fenced.isEmpty, identity.canWritePages {
+            lines.append("pages under \(fenced.joined(separator: ", ")) will be refused by that restriction")
+        }
+        return lines
+    }
+
+    /// This result as plain values, for the backend-neutral consumers.
+    public var connectionCheck: BrainConnectionCheck {
+        BrainConnectionCheck(
+            profile: profile, server: server, outcome: outcome, summary: summary, details: details, notices: notices)
+    }
+
     /// Why the credential cannot write Observer's pages, completing "this credential …".
     static func writeBlocker(_ identity: GbrainIdentity) -> String {
         if !identity.missingOperations.isEmpty {
@@ -674,9 +691,8 @@ public struct GbrainConnectionCheck: Sendable, Equatable {
             + "and Observer writes under \(roots) (grant it without --bound-slug-prefixes, or with prefixes that cover these)"
     }
 
-    /// Seconds a connection check allows each request: a check should answer
-    /// quickly, unlike a page write.
-    public static let defaultTimeout: TimeInterval = 10
+    /// Seconds a connection check allows each request (``BrainConnectionCheck/defaultTimeout``).
+    public static let defaultTimeout: TimeInterval = BrainConnectionCheck.defaultTimeout
 
     /// Checks a profile's connection: health, then `whoami` with the credential.
     /// - Parameter timeout: seconds allowed for each HTTP request (the token request and `whoami` each get it).

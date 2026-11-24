@@ -19,9 +19,27 @@ enum PreviewServices {
             notifications: PreviewNotifications(),
             health: HealthChecker(
                 transport: URLSessionTransport(),
-                gbrainConnection: { SampleData.connection(for: $0) },
+                brain: PreviewBrain(),
                 diarizationModels: { _, _ in (false, "") }, prompts: { "" }),
             discard: SessionRemoval.erase, now: { now })
+    }
+}
+
+/// A knowledge base nothing is written to or searched in; its connection
+/// checks are the sample results.
+struct PreviewBrain: BrainBackend {
+    let name = "gbrain"
+
+    func ingestor(for profile: Profile) throws -> any BrainIngesting {
+        throw BrainNotConnected(profile: profile.id, message: SampleData.notConnected(profile.id))
+    }
+
+    func searcher(for profile: Profile) throws -> any BrainSearching {
+        throw BrainNotConnected(profile: profile.id, message: SampleData.notConnected(profile.id))
+    }
+
+    func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
+        SampleData.connection(for: profile)
     }
 }
 

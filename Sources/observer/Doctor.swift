@@ -54,23 +54,18 @@ struct Doctor: AsyncParsableCommand {
                 : "run `observer speakers models --download`"
             info("diarization models: missing in \(models.repositoryURL.path) (\(action))")
         }
-        let gbrainTimeout = max(timeout, GbrainConnectionCheck.defaultTimeout)
+        let brain = brainBackend()
+        let brainTimeout = max(timeout, BrainConnectionCheck.defaultTimeout)
         for profile in config.profiles {
-            let check = await GbrainConnectionCheck.run(profile: profile, timeout: gbrainTimeout)
-            let label = "profile \(profile.id) gbrain"
+            let check = await brain.check(profile, timeout: brainTimeout)
+            let label = "profile \(profile.id) \(brain.name)"
             switch check.outcome {
             case .notConfigured:
                 info("\(label): not connected (observer profiles set \(profile.id) --gbrain-url URL --gbrain-credentials FILE)")
             case .connected: report(true, "\(label): \(check.summary)")
             case .limited, .failed: report(false, "\(label): \(check.summary)")
             }
-            if let identity = check.identity, let prefixes = identity.slugPrefixes {
-                info("\(label): restricted to \(prefixes.joined(separator: ", ")); the server skips fact and event extraction for its pages")
-                let fenced = identity.fencedKinds.map { PageRenderer.slugRoot(for: $0) }
-                if !fenced.isEmpty, identity.canWritePages {
-                    info("\(label): pages under \(fenced.joined(separator: ", ")) will be refused by that restriction")
-                }
-            }
+            for notice in check.notices { info("\(label): \(notice)") }
         }
 
         let llmKey = checkKeyFile(label: "llm.apiKeyFile", config.llm.apiKeyFile, report: report)
