@@ -24,6 +24,8 @@ import Testing
         #expect(user.contains("[00:00:01] Minä: moi"))
         #expect(!user.contains("{{"))
         #expect(PromptLibrary.render("{{A}} {{B}}", ["A": "x"]) == "x {{B}}")
+        // A placeholder inside a value is text, not a placeholder.
+        #expect(PromptLibrary.render("{{A}} {{B}}", ["A": "{{B}}", "B": "y"]) == "{{B}} y")
     }
 }
 

@@ -67,8 +67,23 @@ public struct PromptLibrary: Sendable {
     }
 
     /// Replaces `{{KEY}}` placeholders; unknown placeholders are left as they are.
+    /// One pass over the template: a placeholder that appears inside a value
+    /// (for example in text read from an image) is not filled.
     public static func render(_ template: String, _ values: [String: String]) -> String {
-        values.reduce(template) { $0.replacingOccurrences(of: "{{\($1.key)}}", with: $1.value) }
+        var result = ""
+        var rest = template[...]
+        while let open = rest.range(of: "{{") {
+            result += rest[..<open.lowerBound]
+            let after = rest[open.upperBound...]
+            if let close = after.range(of: "}}"), let value = values[String(after[..<close.lowerBound])] {
+                result += value
+                rest = after[close.upperBound...]
+            } else {
+                result += "{{"
+                rest = after
+            }
+        }
+        return result + rest
     }
 
     static func candidateBundleURLs() -> [URL] { resourceBundleCandidates(named: bundleName) }
