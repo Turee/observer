@@ -427,7 +427,7 @@ struct Harness {
 /// connection checks a profile whose server URL contains "broken" fails, any
 /// other configured one is connected.
 struct FakeBrainBackend: BrainBackend {
-    let name = "fake"
+    func name(for profile: Profile) -> String { "fake" }
 
     func ingestor(for profile: Profile) throws -> any BrainIngesting {
         throw BrainNotConnected(profile: profile.id, message: "not connected")

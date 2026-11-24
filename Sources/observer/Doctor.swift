@@ -58,7 +58,7 @@ struct Doctor: AsyncParsableCommand {
         let brainTimeout = max(timeout, BrainConnectionCheck.defaultTimeout)
         for profile in config.profiles {
             let check = await brain.check(profile, timeout: brainTimeout)
-            let label = "profile \(profile.id) \(brain.name)"
+            let label = "profile \(profile.id) \(brain.name(for: profile))"
             switch check.outcome {
             case .notConfigured:
                 info("\(label): not connected (observer profiles set \(profile.id) --gbrain-url URL --gbrain-credentials FILE)")

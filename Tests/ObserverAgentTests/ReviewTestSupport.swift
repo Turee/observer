@@ -134,7 +134,7 @@ func makeTranscript(_ lines: [(String, String)], session: SessionID = testSessio
 /// A knowledge base backend that searches `searcher` (when given) for every
 /// profile; anything else throws ``BrainNotConnected``.
 struct FakeBrainBackend: BrainBackend {
-    let name = "fake"
+    func name(for profile: Profile) -> String { "fake" }
     var searcher: (any BrainSearching)?
 
     init(searcher: (any BrainSearching)? = nil) { self.searcher = searcher }

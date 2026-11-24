@@ -28,7 +28,7 @@ enum PreviewServices {
 /// A knowledge base nothing is written to or searched in; its connection
 /// checks are the sample results.
 struct PreviewBrain: BrainBackend {
-    let name = "gbrain"
+    func name(for profile: Profile) -> String { "gbrain" }
 
     func ingestor(for profile: Profile) throws -> any BrainIngesting {
         throw BrainNotConnected(profile: profile.id, message: SampleData.notConnected(profile.id))

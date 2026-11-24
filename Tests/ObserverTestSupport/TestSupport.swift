@@ -184,7 +184,7 @@ package final class FakeBrain: BrainIngesting {
 /// check says `notConfigured`.
 package struct FakeBrainBackend: BrainBackend {
     /// `fake`.
-    package var name = "fake"
+    package func name(for profile: Profile) -> String { "fake" }
     /// The ingestor for a profile.
     package var makeIngestor: @Sendable (Profile) throws -> any BrainIngesting = { throw FakeBrainBackend.notConnected($0) }
     /// The searcher for a profile.

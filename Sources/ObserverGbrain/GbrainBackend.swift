@@ -9,7 +9,6 @@ import ObserverCore
 /// A profile without a server URL or credentials file gets
 /// ``BrainNotConnected`` with the text of ``GbrainServerError/notConnected(profile:)``.
 public struct GbrainBackend: BrainBackend {
-    public let name = "gbrain"
     private let transport: (any HTTPTransport)?
 
     /// - Parameter transport: the HTTP transport for every client; nil (the
@@ -17,6 +16,9 @@ public struct GbrainBackend: BrainBackend {
     public init(transport: (any HTTPTransport)? = nil) {
         self.transport = transport
     }
+
+    /// `gbrain`, for every profile.
+    public func name(for profile: Profile) -> String { "gbrain" }
 
     /// ``GbrainServerIngestor`` for the profile's server.
     public func ingestor(for profile: Profile) throws -> any BrainIngesting {

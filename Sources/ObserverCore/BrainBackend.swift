@@ -9,8 +9,9 @@ import Foundation
 /// composition code (the `live` factories and the CLI's command wiring) names
 /// a concrete one.
 public protocol BrainBackend: Sendable {
-    /// A short name for the backend, for example `gbrain`.
-    var name: String { get }
+    /// A short name for the backend `profile` uses, for example `gbrain`. Per
+    /// profile, so a backend that routes each profile to its own kind can answer.
+    func name(for profile: Profile) -> String
     /// The writer for a profile's pages. Throws ``BrainNotConnected`` when the
     /// profile is not connected to this backend; other errors mean its
     /// configuration is wrong.
