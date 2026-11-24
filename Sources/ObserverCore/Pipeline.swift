@@ -28,7 +28,9 @@ public struct PipelineEvent: Sendable, Equatable {
     }
 }
 
-/// The model servers and knowledge base the pipeline talks to (fakes in tests).
+/// The model servers and knowledge base the pipeline talks to: the configured
+/// adapters in the app and the CLI (`PipelineServices.live` in ObserverLive),
+/// fakes in tests.
 public struct PipelineServices: Sendable {
     public var stt: any SpeechTranscribing
     public var chat: any ChatCompleting
@@ -56,16 +58,6 @@ public struct PipelineServices: Sendable {
         self.brain = brain
         self.diarizer = diarizer
         self.reviewer = reviewer
-    }
-
-    /// The configured endpoints: ``STTClient``, ``ChatClient``, the bundled prompts,
-    /// ``GbrainBackend`` as the knowledge base (``BrainNotConnected`` for a
-    /// profile without a server), without a diarizer (`PipelineServices.liveWithDiarization` in
-    /// ObserverDiarization adds one) and without a reviewer (set ``reviewer``).
-    public static func live(config: ObserverConfig, paths: ObserverPaths) -> PipelineServices {
-        PipelineServices(
-            stt: STTClient(config: config.stt), chat: ChatClient(config: config.llm), prompts: { try PromptLibrary.load() },
-            brain: GbrainBackend())
     }
 }
 

@@ -49,7 +49,7 @@ public struct TranscriptAssembler: Sendable {
         var done = 0.0
         var perTrack: [TrackRole: [TranscriptSegment]] = [:]
         var summaries: [TrackTranscription] = []
-        STTClient.removeStaleUploads(in: directory)
+        SpeechUploads.removeStale(in: directory)
         for track in tracks {
             let started = Date()
             let file = directory.appending(path: track.file)

@@ -59,7 +59,7 @@ public struct Profile: Codable, Sendable, Equatable {
         switch key {
         case "name": name = value.isEmpty ? id.rawValue : value
         case "gbrainURL":
-            gbrainURL = value.isEmpty ? nil : try GbrainServer(value).description
+            gbrainURL = value.isEmpty ? nil : try BrainServerAddress(value).description
         case "gbrainCredentials", "gbrainCredentialsFile":
             guard !value.isEmpty else {
                 gbrainCredentialsFile = nil
@@ -356,7 +356,7 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         for profile in profiles {
             if let url = profile.gbrainURL {
                 do {
-                    let server = try GbrainServer(url)
+                    let server = try BrainServerAddress(url)
                     for (other, key) in servers where key == server.identityKey {
                         issues.append(
                             "profiles \(other) and \(profile.id) use the same gbrain server \(server); "

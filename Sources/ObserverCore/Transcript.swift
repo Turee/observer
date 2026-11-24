@@ -114,7 +114,8 @@ public struct Transcript: Codable, Sendable, Equatable {
         return collapsed.isEmpty ? "Puhuja" : collapsed
     }
 
-    static func oneLine(_ text: String) -> String {
+    /// `text` on one line: line breaks become spaces, outer spaces are trimmed.
+    package static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
     }
 

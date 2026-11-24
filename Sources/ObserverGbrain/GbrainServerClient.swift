@@ -1,51 +1,20 @@
 import Foundation
+import ObserverCore
 import Synchronization
 
-/// The address of a gbrain server (`gbrain serve --http`) a profile writes to.
-///
-/// Built from what the user types: `http://127.0.0.1:7433`, with or without a
-/// trailing `/` or `/mcp`. Every endpoint Observer uses hangs off ``baseURL``:
-/// `/health` (no authentication), `/token` (OAuth client credentials) and
-/// `/mcp` (stateless MCP over HTTP).
-public struct GbrainServer: Sendable, Equatable, CustomStringConvertible {
-    /// The server's base URL, without a trailing `/` or `/mcp`.
-    public let baseURL: URL
+/// The address of a gbrain server (`gbrain serve --http`) a profile writes to:
+/// the configured ``BrainServerAddress``. Every endpoint Observer uses hangs
+/// off its `baseURL`: `/health` (no authentication), `/token` (OAuth client
+/// credentials) and `/mcp` (stateless MCP over HTTP).
+public typealias GbrainServer = BrainServerAddress
 
-    /// Parses a server URL. Throws ``ObserverError/invalidValue(_:)`` unless it
-    /// is an `http` or `https` URL with a host and no query or fragment.
-    public init(_ text: String) throws {
-        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        while trimmed.hasSuffix("/") { trimmed.removeLast() }
-        if trimmed.lowercased().hasSuffix("/mcp") { trimmed.removeLast(4) }
-        while trimmed.hasSuffix("/") { trimmed.removeLast() }
-        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-            let host = url.host(), !host.isEmpty, url.query() == nil, url.fragment() == nil
-        else {
-            throw ObserverError.invalidValue("gbrain server URL must be http(s)://host[:port]: \(text)")
-        }
-        baseURL = url
-    }
-
+extension BrainServerAddress {
+    /// The stateless MCP endpoint, `/mcp`.
     public var mcpURL: URL { baseURL.appending(path: "mcp") }
+    /// The OAuth token endpoint, `/token`.
     public var tokenURL: URL { baseURL.appending(path: "token") }
+    /// The unauthenticated health endpoint, `/health`.
     public var healthURL: URL { baseURL.appending(path: "health") }
-    public var description: String { baseURL.absoluteString }
-
-    /// Scheme, host and port, with the loopback names `localhost`, `127.0.0.1`
-    /// and `::1` treated as one host, so a credential granted for
-    /// `http://localhost:7433/mcp` matches a profile that says `http://127.0.0.1:7433`.
-    var originKey: String { Self.originKey(baseURL) }
-
-    static func originKey(_ url: URL) -> String {
-        let scheme = url.scheme?.lowercased() ?? ""
-        var host = (url.host() ?? "").lowercased()
-        if ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) { host = "loopback" }
-        let port = url.port ?? (scheme == "https" ? 443 : 80)
-        return "\(scheme)://\(host):\(port)"
-    }
-
-    /// A normalised form for comparing two configured server URLs.
-    public var identityKey: String { originKey + baseURL.path().lowercased() }
 }
 
 /// The machine credential a profile uses, read from the file that

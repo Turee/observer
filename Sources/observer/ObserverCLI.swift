@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import ObserverCore
+import ObserverGbrain
 
 // There is deliberately no `record` command: a process started from a terminal
 // would have its microphone and system-audio permissions attributed to the

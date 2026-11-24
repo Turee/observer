@@ -1,7 +1,9 @@
 import Foundation
+import ObserverTestSupport
 import Testing
 
 @testable import ObserverCore
+@testable import ObserverGbrain
 
 /// gbrain's `search` as the 0.60 server answers it (rows taken from the throwaway dev server).
 @Suite struct BrainSearchTests {

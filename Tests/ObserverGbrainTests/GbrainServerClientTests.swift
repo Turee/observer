@@ -1,8 +1,10 @@
 import Foundation
+import ObserverTestSupport
 import Synchronization
 import Testing
 
 @testable import ObserverCore
+@testable import ObserverGbrain
 
 /// An in-memory gbrain server speaking the same HTTP contract as `gbrain serve
 /// --http`: `/health`, `/token` (client credentials) and `/mcp` (SSE answers,
@@ -490,7 +492,7 @@ func writeCredentials(
     /// A profile without a gbrain server keeps the transcript and summary, leaves
     /// `ingested` blocked with a clear note, and a later run after connecting sends the page.
     @Test func blockedThenSentAfterConnecting() async throws {
-        var fixture = PipelineFixture(stt: FakeSTT(answer: PipelineTests.speech))
+        var fixture = PipelineFixture(stt: FakeSTT(answer: PipelineFixture.speech))
         let server = FakeGbrainServer()
         let credentials = try writeCredentials(in: fixture.root)
         let meta = try fixture.meeting()

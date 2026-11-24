@@ -1,15 +1,37 @@
+// Fakes and fixtures shared by the test targets. Declarations are `package`:
+// visible to every target in this package, never to a client of it.
+
 import AVFoundation
 import Foundation
 import Synchronization
 import Testing
 
-@testable import ObserverCore
+import ObserverCore
+
+/// A throwaway root under $TMPDIR, removed when the test ends.
+package final class TempRoot {
+    /// The root directory.
+    package let url: URL
+    /// Observer's paths under the root.
+    package var paths: ObserverPaths { ObserverPaths(root: url) }
+
+    /// Creates a fresh root.
+    package init() {
+        url = FileManager.default.temporaryDirectory.appending(path: "observer-tests-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
 
 /// Records requests and answers them with canned responses.
-final class StubTransport: HTTPTransport {
-    struct Recorded: @unchecked Sendable {
-        var request: URLRequest
-        var body: Data
+package final class StubTransport: HTTPTransport {
+    /// One request as sent, with its body.
+    package struct Recorded: @unchecked Sendable {
+        /// The request.
+        package var request: URLRequest
+        /// Its body (the uploaded file for an upload).
+        package var body: Data
     }
 
     private struct State: @unchecked Sendable {
@@ -19,15 +41,19 @@ final class StubTransport: HTTPTransport {
 
     private let state: Mutex<State>
 
-    init(responses: [(Int, Data)]) { state = Mutex(State(responses: responses)) }
+    /// Answers requests with `responses` (status, body) in order, then with HTTP 500.
+    package init(responses: [(Int, Data)]) { state = Mutex(State(responses: responses)) }
 
-    var recorded: [Recorded] { state.withLock { $0.recorded } }
+    /// The requests sent so far.
+    package var recorded: [Recorded] { state.withLock { $0.recorded } }
 
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    /// Records `request` and answers with the next response.
+    package func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         try answer(request, body: request.httpBody ?? Data())
     }
 
-    func upload(_ request: URLRequest, fromFile file: URL) async throws -> (Data, HTTPURLResponse) {
+    /// Records `request` with the file as its body and answers with the next response.
+    package func upload(_ request: URLRequest, fromFile file: URL) async throws -> (Data, HTTPURLResponse) {
         try answer(request, body: try Data(contentsOf: file))
     }
 
@@ -45,7 +71,7 @@ final class StubTransport: HTTPTransport {
 }
 
 /// Speech-to-text fake: answers from a closure, counts calls and the largest number in flight.
-final class FakeSTT: SpeechTranscribing {
+package final class FakeSTT: SpeechTranscribing {
     private struct State {
         var calls: [(file: String, duration: Double)] = []
         var inFlight = 0
@@ -55,22 +81,29 @@ final class FakeSTT: SpeechTranscribing {
     }
 
     private let state = Mutex(State())
-    let answer: @Sendable (URL, Double) -> [STTSegment]
+    /// The segments for a file and its duration.
+    package let answer: @Sendable (URL, Double) -> [STTSegment]
 
-    init(answer: @escaping @Sendable (URL, Double) -> [STTSegment]) { self.answer = answer }
+    /// A transcriber answering with `answer`.
+    package init(answer: @escaping @Sendable (URL, Double) -> [STTSegment]) { self.answer = answer }
 
-    var calls: [(file: String, duration: Double)] { state.withLock { $0.calls } }
-    var maxInFlight: Int { state.withLock { $0.maxInFlight } }
-    var failing: Bool {
+    /// The file names and durations transcribed, in order.
+    package var calls: [(file: String, duration: Double)] { state.withLock { $0.calls } }
+    /// The most calls that ran at once.
+    package var maxInFlight: Int { state.withLock { $0.maxInFlight } }
+    /// When true, every call fails as if the server were unreachable.
+    package var failing: Bool {
         get { state.withLock { $0.failing } }
         set { state.withLock { $0.failing = newValue } }
     }
-    var delay: Duration {
+    /// How long each call takes.
+    package var delay: Duration {
         get { state.withLock { $0.delay } }
         set { state.withLock { $0.delay = newValue } }
     }
 
-    func transcribe(file: URL, durationSeconds: Double) async throws -> [STTSegment] {
+    /// Records the call and answers with ``answer``.
+    package func transcribe(file: URL, durationSeconds: Double) async throws -> [STTSegment] {
         let (fail, wait) = state.withLock { state in
             state.calls.append((file.lastPathComponent, durationSeconds))
             state.inFlight += 1
@@ -85,23 +118,29 @@ final class FakeSTT: SpeechTranscribing {
 }
 
 /// Chat fake: returns queued responses (or a default notes JSON) and records requests.
-final class FakeChat: ChatCompleting {
+package final class FakeChat: ChatCompleting {
     private struct State: @unchecked Sendable {
         var queue: [ChatResponse]
         var requests: [ChatRequest] = []
     }
 
     private let state: Mutex<State>
-    var modelName: String { "fake-model" }
+    /// Always `fake-model`.
+    package var modelName: String { "fake-model" }
 
-    init(queue: [ChatResponse] = []) { state = Mutex(State(queue: queue)) }
+    /// A chat answering with `queue` first.
+    package init(queue: [ChatResponse] = []) { state = Mutex(State(queue: queue)) }
 
-    var requests: [ChatRequest] { state.withLock { $0.requests } }
-    var callCount: Int { state.withLock { $0.requests.count } }
+    /// The requests received, in order.
+    package var requests: [ChatRequest] { state.withLock { $0.requests } }
+    /// How many requests were received.
+    package var callCount: Int { state.withLock { $0.requests.count } }
 
-    func enqueue(_ response: ChatResponse) { state.withLock { $0.queue.append(response) } }
+    /// Queues an answer.
+    package func enqueue(_ response: ChatResponse) { state.withLock { $0.queue.append(response) } }
 
-    func complete(_ request: ChatRequest) async throws -> ChatResponse {
+    /// Records the request and answers with the next queued response, or with notes titled "Testikokous".
+    package func complete(_ request: ChatRequest) async throws -> ChatResponse {
         state.withLock { state in
             state.requests.append(request)
             if !state.queue.isEmpty { return state.queue.removeFirst() }
@@ -110,7 +149,8 @@ final class FakeChat: ChatCompleting {
         }
     }
 
-    static func notesJSON(title: String, owner: String? = "Minä") -> String {
+    /// Notes JSON as the summary prompt asks for, with `title` and an action item owned by `owner`.
+    package static func notesJSON(title: String, owner: String? = "Minä") -> String {
         let ownerValue = owner.map { "\"\($0)\"" } ?? "null"
         return """
             {"title":"\(title)","summary":"Sovittiin julkaisusta.","decisions":[{"decision":"Julkaistaan tiistaina.","rationale":null}],\
@@ -121,12 +161,14 @@ final class FakeChat: ChatCompleting {
 }
 
 /// Brain fake: records pages.
-final class FakeBrain: BrainIngesting {
+package final class FakeBrain: BrainIngesting {
     private let state = Mutex<[BrainPage]>([])
 
-    var pages: [BrainPage] { state.withLock { $0 } }
+    /// The pages written, in order.
+    package var pages: [BrainPage] { state.withLock { $0 } }
 
-    func ingest(_ page: BrainPage, progress: @Sendable (String) -> Void) async throws -> IngestReport {
+    /// Records the page; a repeat of the last page is a no-op.
+    package func ingest(_ page: BrainPage, progress: @Sendable (String) -> Void) async throws -> IngestReport {
         let noop = state.withLock { pages in
             defer { pages.append(page) }
             return pages.last == page
@@ -140,34 +182,43 @@ final class FakeBrain: BrainIngesting {
 /// A knowledge base backend made of closures. By default a profile is not
 /// connected: the ingestor and the searcher throw ``BrainNotConnected`` and the
 /// check says `notConfigured`.
-struct FakeBrainBackend: BrainBackend {
-    var name = "fake"
-    var makeIngestor: @Sendable (Profile) throws -> any BrainIngesting = { throw FakeBrainBackend.notConnected($0) }
-    var makeSearcher: @Sendable (Profile) throws -> any BrainSearching = { throw FakeBrainBackend.notConnected($0) }
-    var runCheck: @Sendable (Profile, TimeInterval) async -> BrainConnectionCheck = { profile, _ in
+package struct FakeBrainBackend: BrainBackend {
+    /// `fake`.
+    package var name = "fake"
+    /// The ingestor for a profile.
+    package var makeIngestor: @Sendable (Profile) throws -> any BrainIngesting = { throw FakeBrainBackend.notConnected($0) }
+    /// The searcher for a profile.
+    package var makeSearcher: @Sendable (Profile) throws -> any BrainSearching = { throw FakeBrainBackend.notConnected($0) }
+    /// The connection check.
+    package var runCheck: @Sendable (Profile, TimeInterval) async -> BrainConnectionCheck = { profile, _ in
         BrainConnectionCheck(profile: profile.id, server: nil, outcome: .notConfigured, summary: "not configured")
     }
 
     /// Every profile writes to `ingestor` (when given) and searches `searcher` (when given).
-    init(ingestor: (any BrainIngesting)? = nil, searcher: (any BrainSearching)? = nil) {
+    package init(ingestor: (any BrainIngesting)? = nil, searcher: (any BrainSearching)? = nil) {
         if let ingestor { makeIngestor = { _ in ingestor } }
         if let searcher { makeSearcher = { _ in searcher } }
     }
 
-    static func notConnected(_ profile: Profile) -> BrainNotConnected {
+    /// The fake's ``BrainNotConnected``.
+    package static func notConnected(_ profile: Profile) -> BrainNotConnected {
         BrainNotConnected(profile: profile.id, message: "profile \(profile.id) is not connected")
     }
 
-    func ingestor(for profile: Profile) throws -> any BrainIngesting { try makeIngestor(profile) }
-    func searcher(for profile: Profile) throws -> any BrainSearching { try makeSearcher(profile) }
-    func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
+    /// ``makeIngestor``.
+    package func ingestor(for profile: Profile) throws -> any BrainIngesting { try makeIngestor(profile) }
+    /// ``makeSearcher``.
+    package func searcher(for profile: Profile) throws -> any BrainSearching { try makeSearcher(profile) }
+    /// ``runCheck``.
+    package func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
         await runCheck(profile, timeout)
     }
 }
 
-enum TestAudio {
+/// Audio files for tests.
+package enum TestAudio {
     /// Writes a 16 kHz mono 16-bit WAV of `seconds` (a quiet sine).
-    static func writeWAV(_ url: URL, seconds: Double, sampleRate: Int = 16_000) throws {
+    package static func writeWAV(_ url: URL, seconds: Double, sampleRate: Int = 16_000) throws {
         let writer = try PCM16WAVFile(url: url, sampleRate: sampleRate)
         let samples = (0..<Int(seconds * Double(sampleRate))).map { Float(sin(Double($0) * 0.05) * 0.2) }
         try samples.withUnsafeBufferPointer { try writer.append($0) }
@@ -175,7 +226,7 @@ enum TestAudio {
     }
 
     /// Writes a 48 kHz stereo Float32 WAV, like the capture fixtures.
-    static func writeStereo48k(_ url: URL, seconds: Double) throws {
+    package static func writeStereo48k(_ url: URL, seconds: Double) throws {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
             AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
@@ -193,28 +244,36 @@ enum TestAudio {
 }
 
 /// A temporary key file holding a fake key.
-func makeKeyFile(in root: TempRoot, key: String = "test-key-123") throws -> String {
+package func makeKeyFile(in root: TempRoot, key: String = "test-key-123") throws -> String {
     let url = root.url.appending(path: "key-\(key).txt")
     try Data("\(key)\n".utf8).write(to: url)
     return url.path
 }
 
 /// A pipeline with fakes around a fresh root and default config.
-struct PipelineFixture {
-    let root = TempRoot()
-    let stt: FakeSTT
-    let chat = FakeChat()
-    let brain = FakeBrain()
-    var config: ObserverConfig
-    var store: SessionStore { SessionStore(paths: root.paths) }
+package struct PipelineFixture {
+    /// The fixture's root.
+    package let root = TempRoot()
+    /// The transcriber.
+    package let stt: FakeSTT
+    /// The chat model.
+    package let chat = FakeChat()
+    /// The knowledge base pages are written to.
+    package let brain = FakeBrain()
+    /// The configuration (defaults, user "Ture").
+    package var config: ObserverConfig
+    /// The session store under the root.
+    package var store: SessionStore { SessionStore(paths: root.paths) }
 
-    init(stt: FakeSTT) {
+    /// A fixture transcribing with `stt`.
+    package init(stt: FakeSTT) {
         self.stt = stt
         config = ObserverConfig.defaults(paths: root.paths)
         config.userDisplayName = "Ture"
     }
 
-    func pipeline(
+    /// A pipeline on the fakes, with `reviewer` and `search` when given.
+    package func pipeline(
         reviewer: (any TranscriptReviewing)? = nil, search: (any BrainSearching)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) throws -> Pipeline {
@@ -228,8 +287,15 @@ struct PipelineFixture {
             timeZone: TimeZone(identifier: "Europe/Helsinki") ?? .current, now: now)
     }
 
+    /// Speech for ``FakeSTT``: one line on the microphone track, one on the system track.
+    package static func speech(_ file: URL, _ duration: Double) -> [STTSegment] {
+        file.lastPathComponent == "mic.wav"
+            ? [STTSegment(start: 1, end: 3, text: "Minä testaan version maanantaina.")]
+            : [STTSegment(start: 4, end: 6, text: "Hyvä, julkaistaan tiistaina.")]
+    }
+
     /// A recorded meeting with two 10-second tracks, started 2026-11-18 13:06 Helsinki (a Wednesday).
-    func meeting() throws -> SessionMeta {
+    package func meeting() throws -> SessionMeta {
         let start = Date(timeIntervalSince1970: 1_795_000_000)
         var meta = try store.create(profile: config.activeProfileID, kind: .meeting, title: "", startedAt: start)
         let directory = store.directory(for: meta)
@@ -244,8 +310,12 @@ struct PipelineFixture {
 }
 
 /// Collects pipeline events.
-final class EventLog: Sendable {
+package final class EventLog: Sendable {
     private let events = Mutex<[PipelineEvent]>([])
-    func append(_ event: PipelineEvent) { events.withLock { $0.append(event) } }
-    var all: [PipelineEvent] { events.withLock { $0 } }
+    /// Creates an empty log.
+    package init() {}
+    /// Records an event.
+    package func append(_ event: PipelineEvent) { events.withLock { $0.append(event) } }
+    /// The events so far, in order.
+    package var all: [PipelineEvent] { events.withLock { $0 } }
 }

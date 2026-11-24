@@ -1,6 +1,7 @@
 import Foundation
 
 @testable import ObserverCore
+@testable import ObserverGbrain
 
 /// A page read back from the server. Observer itself never reads pages back;
 /// the tests use this to check what a write stored.

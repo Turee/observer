@@ -1,24 +1,5 @@
 import Foundation
-
-/// One recognised stretch of speech, in seconds from the start of the audio sent.
-public struct STTSegment: Codable, Sendable, Equatable {
-    public var start: Double
-    public var end: Double
-    public var text: String
-
-    public init(start: Double, end: Double, text: String) {
-        self.start = start
-        self.end = end
-        self.text = text
-    }
-}
-
-/// Turns an audio file into timed text. ``STTClient`` is the HTTP implementation.
-public protocol SpeechTranscribing: Sendable {
-    /// Transcribes `file`; `durationSeconds` is the audio length (used for the
-    /// timeout and for servers that return text without segments).
-    func transcribe(file: URL, durationSeconds: Double) async throws -> [STTSegment]
-}
+import ObserverCore
 
 /// Client for an OpenAI-compatible `POST <baseURL>/audio/transcriptions` endpoint.
 ///
@@ -34,7 +15,9 @@ public struct STTClient: SpeechTranscribing {
 
     /// - Parameter temporaryDirectory: where the request body is staged; nil (the
     ///   default) stages it next to the audio file, inside the session directory,
-    ///   so a copy of a recording never lands in the system temporary folder.
+    ///   so a copy of a recording never lands in the system temporary folder. Its
+    ///   name starts with ``SpeechUploads/filePrefix``, so the pipeline clears
+    ///   any a crash left behind.
     public init(
         config: STTConfig, transport: any HTTPTransport = URLSessionTransport(),
         temporaryDirectory: URL? = nil
@@ -42,18 +25,6 @@ public struct STTClient: SpeechTranscribing {
         self.config = config
         self.transport = transport
         self.temporaryDirectory = temporaryDirectory
-    }
-
-    /// Name prefix of the staged request bodies (removed after each request;
-    /// ``removeStaleUploads(in:)`` clears any a crash left behind).
-    public static let uploadFilePrefix = ".stt-upload-"
-
-    /// Removes request bodies left in `directory` by an interrupted run.
-    public static func removeStaleUploads(in directory: URL) {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        for name in names where name.hasPrefix(uploadFilePrefix) {
-            try? FileManager.default.removeItem(at: directory.appending(path: name))
-        }
     }
 
     /// Request timeout for `durationSeconds` of audio. The dev server needs about
@@ -77,7 +48,7 @@ public struct STTClient: SpeechTranscribing {
             request.setValue("Bearer \(try KeyFile.read(keyFile))", forHTTPHeaderField: "Authorization")
         }
         let staging = temporaryDirectory ?? file.deletingLastPathComponent()
-        let body = staging.appending(path: "\(Self.uploadFilePrefix)\(UUID().uuidString).multipart")
+        let body = staging.appending(path: "\(SpeechUploads.filePrefix)\(UUID().uuidString).multipart")
         defer { try? FileManager.default.removeItem(at: body) }
         try Self.writeMultipartBody(
             to: body, boundary: boundary, audio: file,

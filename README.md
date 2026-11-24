@@ -119,15 +119,19 @@ placeholders on macOS.
 
 | Path | What |
 | --- | --- |
-| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline (no UI frameworks) |
+| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline, and the ports the adapters implement (`SpeechTranscribing`, `ChatCompleting`, `BrainBackend`, `SpeakerDiarizing`, `TranscriptReviewing`); no UI frameworks, no adapter |
 | `Sources/ObserverCore/Resources/llm` | LLM prompts and schema (copies of `eval/llm`; a test keeps them identical) |
+| `Sources/ObserverGbrain` | The gbrain `BrainBackend` (`GbrainBackend`): server client, page writer, search and connection check |
+| `Sources/ObserverOpenAI` | OpenAI-compatible inference: `STTClient`, `ChatClient`, and the chat model as a FoundationModels language model (`GatewayLanguageModel`) |
 | `Sources/ObserverDiarization` | FluidAudio-backed diarizer (`LocalSpeakerDiarizer`) and its model store |
 | `Sources/ObserverCapture` | `MeetingRecorder`: mic + system audio to 16 kHz mono WAV, crash recovery |
 | `Sources/ObserverUI` | The app's view models (testable, with fakes), SwiftUI views and the snapshot renderer |
 | `Sources/ObserverApp` | Menu bar app entry point (`Observer.app`), the headless `--self-test`, `--resource-check`, `--diarization-check` and `--render-snapshots` |
-| `Sources/ObserverAgent` | The chat model as a FoundationModels language model, the transcript reviewer and the review chat |
+| `Sources/ObserverAgent` | The transcript reviewer and the review chat, on any FoundationModels language model |
 | `Sources/ObserverAgent/Resources/review` | The reviewer's and the chat's prompts |
+| `Sources/ObserverLive` | The composition root: the live pipeline services, reviewer and review chat, wired from the adapters |
 | `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `review`, `chat`, `speakers`, `import-audio`, `capture-text`, `config`, `doctor` |
+| `Tests/ObserverTestSupport` | Fakes and fixtures the test targets share |
 | `eval/review` | The review evaluation (synthetic meetings, a fake gbrain, the real chat model) |
 | `scripts/build-app.sh` | Release build, bundle and signing (`[output-dir]`, default `build/`) |
 | `scripts/verify-capture.sh` | Morning check of both tracks (plays sound) |

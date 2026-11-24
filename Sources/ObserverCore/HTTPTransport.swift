@@ -98,11 +98,12 @@ func withTotalTimeout<T: Sendable>(
 }
 
 extension HTTPURLResponse {
-    var isSuccess: Bool { (200..<300).contains(statusCode) }
+    /// True for a 2xx status.
+    package var isSuccess: Bool { (200..<300).contains(statusCode) }
 }
 
 /// Shortens a response body for an error message.
-func bodySnippet(_ data: Data, limit: Int = 500) -> String {
+package func bodySnippet(_ data: Data, limit: Int = 500) -> String {
     let text = String(decoding: data.prefix(limit * 4), as: UTF8.self)
     return text.count > limit ? String(text.prefix(limit)) + "…" : text
 }

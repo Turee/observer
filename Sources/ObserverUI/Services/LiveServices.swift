@@ -4,6 +4,9 @@ import ObserverAgent
 import ObserverCapture
 import ObserverCore
 import ObserverDiarization
+import ObserverGbrain
+import ObserverLive
+import ObserverOpenAI
 import ServiceManagement
 import Synchronization
 import AVFAudio

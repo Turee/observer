@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import ObserverAgent
 import ObserverCore
+import ObserverLive
 
 struct ReviewCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(

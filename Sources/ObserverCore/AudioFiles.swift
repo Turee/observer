@@ -113,12 +113,14 @@ public enum AudioFiles {
 }
 
 /// A minimal mono 16-bit PCM WAV writer; the header is completed by ``finish()``.
-final class PCM16WAVFile {
+package final class PCM16WAVFile {
     private let handle: FileHandle
     private let sampleRate: Int
-    private(set) var frames: Int64 = 0
+    /// Frames written so far.
+    package private(set) var frames: Int64 = 0
 
-    init(url: URL, sampleRate: Int) throws {
+    /// Creates the file (and its directory) with a header for no frames yet.
+    package init(url: URL, sampleRate: Int) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard FileManager.default.createFile(atPath: url.path, contents: Self.header(sampleRate: sampleRate, frames: 0))
         else {
@@ -129,7 +131,8 @@ final class PCM16WAVFile {
         self.sampleRate = sampleRate
     }
 
-    func append(_ samples: UnsafeBufferPointer<Float>) throws {
+    /// Appends samples in -1...1, clipped, as 16-bit PCM.
+    package func append(_ samples: UnsafeBufferPointer<Float>) throws {
         var data = Data(count: samples.count * 2)
         data.withUnsafeMutableBytes { raw in
             let out = raw.bindMemory(to: Int16.self)
@@ -141,7 +144,8 @@ final class PCM16WAVFile {
         frames += Int64(samples.count)
     }
 
-    func finish() throws {
+    /// Writes the final header and closes the file.
+    package func finish() throws {
         try handle.seek(toOffset: 0)
         try handle.write(contentsOf: Self.header(sampleRate: sampleRate, frames: frames))
         try handle.synchronize()

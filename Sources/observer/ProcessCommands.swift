@@ -3,7 +3,7 @@ import ArgumentParser
 import Foundation
 import ObserverAgent
 import ObserverCore
-import ObserverDiarization
+import ObserverLive
 
 extension PipelineStage: ExpressibleByArgument {}
 

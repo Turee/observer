@@ -1,4 +1,5 @@
 import Foundation
+import ObserverCore
 
 /// The gbrain ``BrainBackend``: each profile writes to its own gbrain server
 /// (``Profile/gbrainURL`` with the credential in ``Profile/gbrainCredentialsFile``)

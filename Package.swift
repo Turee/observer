@@ -20,11 +20,27 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.4", traits: ["Diarizer"]),
     ],
     targets: [
+        // The ports (SpeechTranscribing, ChatCompleting, BrainBackend, SpeakerDiarizing,
+        // TranscriptReviewing), the domain, configuration, the session store and the
+        // pipeline. It names no adapter: those are the targets below.
         .target(
             name: "ObserverCore",
             // Copies of eval/llm/prompts and eval/llm/schema.json (a test keeps them identical).
             // scripts/build-app.sh puts the resource bundle in Observer.app/Contents/Resources.
             resources: [.copy("Resources/llm")]
+        ),
+        // The gbrain BrainBackend: the server client (OAuth client credentials, MCP over
+        // HTTP), the page writer, search and the connection check.
+        .target(
+            name: "ObserverGbrain",
+            dependencies: ["ObserverCore"]
+        ),
+        // The OpenAI-compatible inference adapters: the speech-to-text and chat
+        // completion clients, and the chat model as a FoundationModels language model
+        // (a system framework, so no package dependency).
+        .target(
+            name: "ObserverOpenAI",
+            dependencies: ["ObserverCore"]
         ),
         .target(
             name: "ObserverCapture",
@@ -37,14 +53,20 @@ let package = Package(
             name: "ObserverDiarization",
             dependencies: ["ObserverCore", .product(name: "FluidAudio", package: "FluidAudio")]
         ),
-        // The chat agent: the configured chat model as a FoundationModels language
-        // model (a system framework, so no package dependency), the transcript
-        // reviewer and the review chat. Their prompts are in Resources/review;
-        // scripts/build-app.sh puts the resource bundle in Observer.app/Contents/Resources.
+        // The chat agent: the transcript reviewer and the review chat, generic over a
+        // FoundationModels language model (a system framework, so no package dependency).
+        // Their prompts are in Resources/review; scripts/build-app.sh puts the resource
+        // bundle in Observer.app/Contents/Resources.
         .target(
             name: "ObserverAgent",
             dependencies: ["ObserverCore"],
             resources: [.copy("Resources/review")]
+        ),
+        // The composition root: the live PipelineServices, reviewer and review chat,
+        // wired from the adapters above. Only the CLI and the app's live wiring use it.
+        .target(
+            name: "ObserverLive",
+            dependencies: ["ObserverCore", "ObserverGbrain", "ObserverOpenAI", "ObserverDiarization", "ObserverAgent"]
         ),
         .executableTarget(
             name: "observer",
@@ -52,14 +74,20 @@ let package = Package(
                 "ObserverCore",
                 "ObserverDiarization",
                 "ObserverAgent",
+                "ObserverGbrain",
+                "ObserverLive",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
         // The menu bar app's view models, views and headless snapshot renderer.
         // A library so the logic can be unit-tested; ObserverApp is only the entry point.
+        // Only its live wiring (Services/LiveServices.swift) imports the adapters.
         .target(
             name: "ObserverUI",
-            dependencies: ["ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverAgent"]
+            dependencies: [
+                "ObserverCore", "ObserverCapture", "ObserverDiarization", "ObserverAgent", "ObserverGbrain",
+                "ObserverOpenAI", "ObserverLive",
+            ]
         ),
         .executableTarget(
             name: "ObserverApp",
@@ -69,16 +97,31 @@ let package = Package(
         // gbrain and the real chat model. Not part of the app or the CLI.
         .executableTarget(
             name: "review-eval",
-            dependencies: ["ObserverAgent", "ObserverCore"],
+            dependencies: ["ObserverAgent", "ObserverCore", "ObserverOpenAI"],
             path: "eval/review/Sources"
+        ),
+        // Fakes and fixtures the test targets share (TempRoot, StubTransport, the
+        // pipeline fakes, ScriptedTransport). Not part of the app or the CLI.
+        .target(
+            name: "ObserverTestSupport",
+            dependencies: ["ObserverCore", "ObserverOpenAI"],
+            path: "Tests/ObserverTestSupport"
         ),
         .testTarget(
             name: "ObserverCoreTests",
-            dependencies: ["ObserverCore"]
+            dependencies: ["ObserverCore", "ObserverTestSupport"]
+        ),
+        .testTarget(
+            name: "ObserverGbrainTests",
+            dependencies: ["ObserverGbrain", "ObserverCore", "ObserverTestSupport"]
+        ),
+        .testTarget(
+            name: "ObserverOpenAITests",
+            dependencies: ["ObserverOpenAI", "ObserverCore", "ObserverTestSupport"]
         ),
         .testTarget(
             name: "ObserverAgentTests",
-            dependencies: ["ObserverAgent", "ObserverCore"]
+            dependencies: ["ObserverAgent", "ObserverCore", "ObserverOpenAI", "ObserverTestSupport"]
         ),
         .testTarget(
             name: "ObserverDiarizationTests",

@@ -11,6 +11,7 @@
 import Foundation
 import ObserverAgent
 import ObserverCore
+import ObserverOpenAI
 
 struct Cases: Decodable {
     struct Edit: Decodable {

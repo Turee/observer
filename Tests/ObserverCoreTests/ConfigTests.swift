@@ -1,20 +1,8 @@
 import Foundation
+import ObserverTestSupport
 import Testing
 
 @testable import ObserverCore
-
-/// A throwaway root under $TMPDIR, removed when the test ends.
-final class TempRoot {
-    let url: URL
-    var paths: ObserverPaths { ObserverPaths(root: url) }
-
-    init() {
-        url = FileManager.default.temporaryDirectory.appending(path: "observer-tests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-
-    deinit { try? FileManager.default.removeItem(at: url) }
-}
 
 @Suite struct ProfileIDTests {
     @Test(arguments: ["default", "work", "a-b-1", "x", String(repeating: "a", count: 64)])

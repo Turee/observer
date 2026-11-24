@@ -1,17 +1,12 @@
 import Foundation
+import ObserverTestSupport
 import Testing
 
 @testable import ObserverCore
 
 @Suite struct PipelineTests {
-    static func speech(_ file: URL, _ duration: Double) -> [STTSegment] {
-        file.lastPathComponent == "mic.wav"
-            ? [STTSegment(start: 1, end: 3, text: "Minä testaan version maanantaina.")]
-            : [STTSegment(start: 4, end: 6, text: "Hyvä, julkaistaan tiistaina.")]
-    }
-
     @Test func meetingRunsAllStagesThenIsANoOp() async throws {
-        let fixture = PipelineFixture(stt: FakeSTT(answer: Self.speech))
+        let fixture = PipelineFixture(stt: FakeSTT(answer: PipelineFixture.speech))
         let meta = try fixture.meeting()
         let events = EventLog()
         let pipeline = try fixture.pipeline()
@@ -41,7 +36,7 @@ import Testing
     }
 
     @Test func failedStageIsRecordedAndResumes() async throws {
-        let stt = FakeSTT(answer: Self.speech)
+        let stt = FakeSTT(answer: PipelineFixture.speech)
         stt.failing = true
         let fixture = PipelineFixture(stt: stt)
         let meta = try fixture.meeting()
@@ -61,7 +56,7 @@ import Testing
     }
 
     @Test func fromStageForcesItAndLaterStages() async throws {
-        let fixture = PipelineFixture(stt: FakeSTT(answer: Self.speech))
+        let fixture = PipelineFixture(stt: FakeSTT(answer: PipelineFixture.speech))
         let meta = try fixture.meeting()
         let pipeline = try fixture.pipeline()
         let first = try await pipeline.process(profile: meta.profileID, session: meta.id)
@@ -117,13 +112,13 @@ import Testing
     }
 
     @Test func unrecordedSessionIsRefused() async throws {
-        let fixture = PipelineFixture(stt: FakeSTT(answer: Self.speech))
+        let fixture = PipelineFixture(stt: FakeSTT(answer: PipelineFixture.speech))
         let meta = try fixture.store.create(profile: fixture.config.activeProfileID, kind: .meeting)
         await #expect(throws: ObserverError.self) { try await fixture.pipeline().process(profile: meta.profileID, session: meta.id) }
     }
 
     @Test func onlyOneRunAtATimePerProcess() async throws {
-        let stt = FakeSTT(answer: Self.speech)
+        let stt = FakeSTT(answer: PipelineFixture.speech)
         stt.delay = .milliseconds(150)
         let fixture = PipelineFixture(stt: stt)
         let first = try fixture.meeting()

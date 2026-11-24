@@ -1,11 +1,14 @@
 import Foundation
+import ObserverAgent
 import ObserverCore
+import ObserverGbrain
+import ObserverOpenAI
 
 extension PipelineServices {
     /// These services with the live reviewer (``TranscriptReviewer`` on the
     /// configured chat model, ``GatewayLanguageModel``) when
     /// `config.review.enabled` is true. The CLI and the app add it to
-    /// `PipelineServices.liveWithDiarization(config:paths:)`.
+    /// ``liveWithDiarization(config:paths:)``.
     public func withReviewer(config: ObserverConfig) -> PipelineServices {
         var services = self
         if config.review.enabled { services.reviewer = TranscriptReviewer.live(config: config) }

@@ -57,15 +57,3 @@ public actor LocalSpeakerDiarizer: SpeakerDiarizing {
         return diarizer
     }
 }
-
-extension PipelineServices {
-    /// ``PipelineServices/live(config:paths:)`` plus the local FluidAudio
-    /// diarizer when `config.diarization.enabled` is true.
-    public static func liveWithDiarization(config: ObserverConfig, paths: ObserverPaths) -> PipelineServices {
-        var services = PipelineServices.live(config: config, paths: paths)
-        if config.diarization.enabled {
-            services.diarizer = LocalSpeakerDiarizer(config: config.diarization, paths: paths)
-        }
-        return services
-    }
-}

@@ -1,52 +1,11 @@
 import Foundation
 import FoundationModels
 import ObserverCore
+import ObserverTestSupport
 import Synchronization
 import Testing
 
-@testable import ObserverAgent
-
-/// Replies to each request with the next scripted response and records what was sent.
-final class ScriptedTransport: ChatStreamTransport {
-    struct Reply {
-        var status = 200
-        var lines: [String]
-    }
-
-    private let state: Mutex<(replies: [Reply], requests: [URLRequest])>
-    /// How long each reply takes to start.
-    let delay: Duration
-
-    init(_ replies: [Reply], delay: Duration = .zero) {
-        state = Mutex((replies, []))
-        self.delay = delay
-    }
-
-    var requests: [URLRequest] { state.withLock { $0.requests } }
-
-    /// The JSON body of request `index`.
-    func body(_ index: Int) throws -> [String: Any] {
-        let data = try #require(requests[index].httpBody)
-        return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-    }
-
-    func open(_ request: URLRequest) async throws -> (HTTPURLResponse, AsyncThrowingStream<String, any Error>) {
-        let reply = state.withLock { state -> Reply in
-            state.requests.append(request)
-            return state.replies.isEmpty ? Reply(status: 500, lines: ["no reply scripted"]) : state.replies.removeFirst()
-        }
-        if delay > .zero { try await Task.sleep(for: delay) }
-        let url = try #require(request.url)
-        let response = try #require(HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: nil, headerFields: nil))
-        return (
-            response,
-            AsyncThrowingStream { continuation in
-                for line in reply.lines { continuation.yield(line) }
-                continuation.finish()
-            }
-        )
-    }
-}
+@testable import ObserverOpenAI
 
 /// One server-sent event with a content fragment.
 func textEvent(_ text: String) -> String {
