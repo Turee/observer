@@ -195,7 +195,9 @@ codesign --verify --deep --strict build/Observer.app
 The tests never touch `~/Library/Application Support/Observer`, `~/.gbrain` or
 any gbrain server: the server is replaced by an in-memory fake that speaks the
 same HTTP contract, and the model-backed diarizer test is opt-in through
-environment variables. One more opt-in test writes, reads back and rewrites a
+environment variables. The tests that run Apple Vision's text recognition are
+opt-in too (`OBSERVER_VISION_TESTS=1`), because Vision can take tens of
+seconds to start after an idle period. One more opt-in test writes, reads back and rewrites a
 page on a real throwaway server (never a brain you care about):
 
 ```sh

@@ -70,7 +70,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
         #expect(dialog.error == nil)
         dialog.title = "  Mökki "
         dialog.note = "  Mökkiporukan ketju. Ture olen minä.\n"
-        #expect(dialog.save())
+        #expect(await dialog.save())
         await app.queue.waitUntilIdle()
 
         let call = try #require(harness.processor.calls.first)
@@ -97,7 +97,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
         app.clipboard.refresh()
         app.clipboard.startImageCapture()
         app.clipboard.imageCapture.note = " \n "
-        #expect(app.clipboard.imageCapture.save())
+        #expect(await app.clipboard.imageCapture.save())
         await app.queue.waitUntilIdle()
 
         let call = try #require(harness.processor.calls.first)
@@ -109,7 +109,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
         #expect(meta.title.isEmpty)
     }
 
-    @Test func noImageIsReportedInTheDialog() throws {
+    @Test func noImageIsReportedInTheDialog() async throws {
         let harness = Harness(paths: try makeHome())
         let app = harness.app()
         app.clipboard.refresh()
@@ -117,7 +117,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
         let dialog = app.clipboard.imageCapture
         #expect(!dialog.canSave)
         #expect(dialog.error == "The clipboard holds no image. Copy a screenshot or an image, then try again.")
-        #expect(!dialog.save())
+        #expect(!(await dialog.save()))
         #expect(harness.processor.calls.isEmpty)
 
         // Data that is not an image, from a copied file.
@@ -130,7 +130,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
         #expect(try SessionStore(paths: harness.paths).list(profile: app.config.activeProfileID).isEmpty)
     }
 
-    @Test func aFailedSaveKeepsTheDialogAndSaysWhy() throws {
+    @Test func aFailedSaveKeepsTheDialogAndSaysWhy() async throws {
         let harness = Harness(paths: try makeHome())
         harness.clipboard.image = try testPNG()
         let app = harness.app()
@@ -143,7 +143,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
         try FileManager.default.createDirectory(at: sessions.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data().write(to: sessions)
 
-        #expect(!dialog.save())
+        #expect(!(await dialog.save()))
         #expect(dialog.error?.hasPrefix("Could not save: ") == true)
         #expect(dialog.canSave)
         #expect(dialog.note == "Muistiinpano")
@@ -166,7 +166,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
 
         #expect(app.clipboard.save())
         app.clipboard.startImageCapture()
-        #expect(app.clipboard.imageCapture.save())
+        #expect(await app.clipboard.imageCapture.save())
         await app.queue.waitUntilIdle()
         let store = SessionStore(paths: harness.paths)
         let saved = try harness.processor.calls.map { try store.load(profile: $0.profile, id: $0.session) }

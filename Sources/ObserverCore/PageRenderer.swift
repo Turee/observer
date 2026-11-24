@@ -190,11 +190,13 @@ public struct PageRenderer: Sendable {
         }
     }
 
-    /// Authors of `Name: text` lines (a thread pasted without timestamps); a
-    /// name is at most 40 characters and contains no digits, brackets or URL.
+    /// Authors of `Name: text` and `[hh:mm] Name: text` lines (a thread pasted
+    /// without dates, or read from a screenshot that shows only times); a name
+    /// is at most 40 characters and contains no digits, brackets or URL.
     static func untimedAuthors(_ source: String) -> [String] {
         source.split(separator: "\n").compactMap { line in
-            guard let match = line.wholeMatch(of: /\s*([^:\[\]\d\/]{1,40}):\s+\S.*/) else { return nil }
+            guard let match = line.wholeMatch(of: /\s*(?:\[\d{1,2}:\d{2}\]\s*)?([^:\[\]\d\/]{1,40}):\s+\S.*/)
+            else { return nil }
             let name = String(match.1).trimmingCharacters(in: .whitespaces)
             return name.isEmpty ? nil : name
         }

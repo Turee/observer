@@ -43,8 +43,9 @@ public struct ImageCaptureView: View {
                     dismissWindow(id: Self.windowID)
                 }
                 .keyboardShortcut(.cancelAction)
+                if model.isSaving { ProgressView().controlSize(.small) }
                 Button("Save") {
-                    if model.save() { dismissWindow(id: Self.windowID) }
+                    Task { if await model.save() { dismissWindow(id: Self.windowID) } }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!model.canSave)

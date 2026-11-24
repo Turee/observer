@@ -25,6 +25,8 @@ public final class ImageCaptureModel {
     public var note = ""
     /// Why the image could not be read or saved.
     public private(set) var error: String?
+    /// True while ``save()`` converts and stores the image off the main thread.
+    public private(set) var isSaving = false
 
     /// The preview's longer side in pixels (sharp at 2× in the dialog).
     public static let previewPixels = 1_000
@@ -48,8 +50,8 @@ public final class ImageCaptureModel {
         self.config = config
     }
 
-    /// True when there is an image to save.
-    public var canSave: Bool { image != nil }
+    /// True when there is an image to save and no save is running.
+    public var canSave: Bool { image != nil && !isSaving }
 
     /// "1280 × 720 pixels".
     public var sizeText: String? { size.map { "\($0.width) × \($0.height) pixels" } }
@@ -70,7 +72,10 @@ public final class ImageCaptureModel {
         image = nil
         size = nil
         preview = nil
-        guard let data = services.clipboard.readImage(), let size = SessionImage.size(of: data) else {
+        // The header alone can be valid while the pixels cannot be decoded: no preview means no image.
+        guard let data = services.clipboard.readImage(), let size = SessionImage.size(of: data),
+            let preview = SessionImage.thumbnail(of: data, maxPixelSize: Self.previewPixels)
+        else {
             error =
                 expected == .file
                 ? "The copied file is not an image. Copy a screenshot or an image file, then try again."
@@ -79,25 +84,35 @@ public final class ImageCaptureModel {
         }
         image = data
         self.size = size
-        preview = SessionImage.thumbnail(of: data, maxPixelSize: Self.previewPixels)
+        self.preview = preview
     }
 
-    /// Creates the session from the image, title and note. Returns true on
-    /// success; the dialog is then empty again. On failure ``error`` says why.
+    /// Creates the session from the image, title and note. Converting and
+    /// storing a large image runs off the main thread; meanwhile ``isSaving``
+    /// is true and a second call returns false. Returns true on success; the
+    /// dialog is then empty again. On failure ``error`` says why.
     @discardableResult
-    public func save() -> Bool {
+    public func save() async -> Bool {
+        guard !isSaving else { return false }
         guard let image else {
             error = "The clipboard holds no image. Copy a screenshot or an image, then try again."
             return false
         }
         error = nil
+        isSaving = true
+        defer { isSaving = false }
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let store = SessionStore(paths: paths)
+        let profile = profile()
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let startedAt = services.now()
+        let size = size ?? SessionImage.Size(width: 0, height: 0)
         do {
-            let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            let meta = try SessionImport.captureImage(
-                store: SessionStore(paths: paths), profile: profile(), kind: .slackThread,
-                title: title.trimmingCharacters(in: .whitespacesAndNewlines), data: image,
-                note: note.isEmpty ? nil : note, startedAt: services.now())
-            let size = size ?? SessionImage.Size(width: 0, height: 0)
+            let meta = try await Task.detached(priority: .userInitiated) {
+                try SessionImport.captureImage(
+                    store: store, profile: profile, kind: .slackThread, title: title, data: image,
+                    note: note.isEmpty ? nil : note, startedAt: startedAt)
+            }.value
             discard()
             onSaved?(meta, size)
             return true

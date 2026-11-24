@@ -111,6 +111,29 @@ import UniformTypeIdentifiers
         #expect(!SessionImage.isImageType("not a type"))
     }
 
+    /// Review finding: the CLI saved Finder's icon of a copied file instead of the file.
+    @Test func aCopiedFileWinsOverItsIconOnThePasteboard() throws {
+        let root = TempRoot()
+        let icon = try TestImages.data(width: 16, height: 16, type: .tiff)
+        let photo = root.url.appending(path: "kuva.png")
+        let png = try TestImages.data(width: 40, height: 20)
+        try png.write(to: photo)
+        let text = root.url.appending(path: "muistio.txt")
+        try Data("ei kuva".utf8).write(to: text)
+        func read(_ types: [String], file: URL?) -> Data? {
+            SessionImage.pasteboardImage(
+                types: types, string: { $0 == SessionImage.fileURLType ? file?.absoluteString : nil },
+                data: { $0 == "com.apple.icns" || $0 == "public.tiff" ? icon : nil })
+        }
+        let finder = [SessionImage.fileURLType, "com.apple.icns", "public.tiff"]
+        #expect(read(finder, file: photo) == png)
+        // A copied file that is not an image is refused, never replaced by its icon.
+        #expect(read(finder, file: text) == nil)
+        // Image data alone (a screenshot) is read as it is.
+        #expect(read(["public.tiff"], file: nil) == icon)
+        #expect(read(["public.utf8-plain-text"], file: nil) == nil)
+    }
+
     // MARK: The transcribed stage
 
     @Test func imageIsRecognisedThenReadByTheModelThenSummarised() async throws {
@@ -147,6 +170,20 @@ import UniformTypeIdentifiers
         #expect(summaryPrompt.contains("[10:42] Matti Virtanen: Pallastunturin mökin vesijohto vuotaa."))
         #expect(fixture.brain.pages.first?.markdown.contains("Pallastunturin mökin vesijohto vuotaa.") == true)
         #expect(result.pageSlug?.hasPrefix("slack/saved/") == true)
+        let page = try #require(fixture.brain.pages.first?.markdown)
+        #expect(page.contains("participants: [\"Matti Virtanen\"]") && page.contains("messages: 1"))
+
+        // The image stays local: the note, the OCR-only text and the image's files
+        // reach neither the summary prompt nor the page.
+        let summaryMessages = fixture.chat.requests.flatMap(\.messages).map(\.content).joined(separator: "\n")
+        for sent in [page, summaryMessages] {
+            for local in ["Mökkiporukka", "Matti Virtanen 10:42", SessionImage.fileName, SessionImage.recognizedTextFileName,
+                SessionImage.noteFileName]
+            {
+                #expect(!sent.contains(local), "\(local) was sent")
+            }
+        }
+        #expect(fixture.brain.pages.count == 1)
 
         let progress = events.all.filter { $0.stage == .transcribed && $0.kind == .progress }.map(\.message)
         #expect(progress == ["recognising text with Fake OCR", "7 word(s) recognised by Fake OCR; reading the image with fake-vision-model"])

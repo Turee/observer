@@ -176,7 +176,8 @@ struct CaptureText: ParsableCommand {
     }
 
     /// The image bytes from --image or, on the user's explicit --clipboard-image,
-    /// from the pasteboard: image data first, then a copied image file.
+    /// from the pasteboard: a copied file when it is an image (never Finder's
+    /// icon of it), otherwise image data (``SessionImage/pasteboardImage(types:string:data:)``).
     private func imageData() throws -> Data {
         if let image {
             guard let data = FileManager.default.contents(atPath: expandTilde(image)) else {
@@ -186,14 +187,14 @@ struct CaptureText: ParsableCommand {
         }
         // Reading the pasteboard may show a privacy prompt; the type list alone does not.
         let pasteboard = NSPasteboard.general
-        for type in pasteboard.types ?? [] where SessionImage.isImageType(type.rawValue) {
-            if let data = pasteboard.data(forType: type) { return data }
-        }
-        if let value = pasteboard.string(forType: .fileURL), let url = URL(string: value), url.isFileURL,
-            let data = FileManager.default.contents(atPath: url.path)
+        let types = (pasteboard.types ?? []).map(\.rawValue)
+        if let data = SessionImage.pasteboardImage(
+            types: types,
+            string: { pasteboard.string(forType: NSPasteboard.PasteboardType($0)) },
+            data: { pasteboard.data(forType: NSPasteboard.PasteboardType($0)) })
         {
             return data
         }
-        throw CLIError("the clipboard holds no image")
+        throw CLIError(types.contains(SessionImage.fileURLType) ? "the copied file is not an image" : "the clipboard holds no image")
     }
 }

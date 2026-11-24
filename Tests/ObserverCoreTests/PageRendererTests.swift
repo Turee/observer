@@ -110,6 +110,20 @@ import Testing
         #expect(!prose.markdown.contains("messages:"))
     }
 
+    /// Review finding: a thread read from a screenshot that shows only times
+    /// ("[hh:mm] Name: text") lost its participants and message count.
+    @Test func threadWithOnlyTimesCountsItsMessages() {
+        let renderer = PageRenderer(userDisplayName: "Ture", timeZone: helsinki)
+        let source = "Tiistai 24.11.\n[10:42] Matti Virtanen: Vesijohto vuotaa.\n[10:44] Liisa Korhonen: Soitan putkimiehelle.\n[9:05] Matti Virtanen: Kiitos!"
+        let page = renderer.textPage(
+            meta: meta(.slackThread), notes: Notes(title: "Vesijohto", summary: "Vuoto."), source: source,
+            slug: "slack/saved/x")
+        #expect(page.markdown.contains("messages: 3"))
+        #expect(page.markdown.contains("**Messages:** 3"))
+        #expect(page.markdown.contains("participants: [\"Matti Virtanen\", \"Liisa Korhonen\"]"))
+        #expect(page.markdown.contains("[10:42] Matti Virtanen: Vesijohto vuotaa."))
+    }
+
     /// Acceptance finding: "Ei kirjattuja päätöksiä." was stored as if it were a decision.
     @Test func noPlaceholderDecisions() {
         let renderer = NotesRenderer(userDisplayName: "Ture")

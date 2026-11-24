@@ -243,19 +243,10 @@ final class LiveClipboard: ClipboardService {
     }
 
     func readImage() -> Data? {
-        let types = pasteboard.types ?? []
-        if types.contains(.fileURL) {
-            // Finder also puts the file's icon on the pasteboard as an image:
-            // a copied file is saved only when the file itself is an image.
-            guard let value = pasteboard.string(forType: .fileURL), let url = URL(string: value), url.isFileURL,
-                SessionImage.size(of: url) != nil
-            else { return nil }
-            return FileManager.default.contents(atPath: url.path)
-        }
-        for type in types where SessionImage.isImageType(type.rawValue) {
-            if let data = pasteboard.data(forType: type), SessionImage.size(of: data) != nil { return data }
-        }
-        return nil
+        SessionImage.pasteboardImage(
+            types: (pasteboard.types ?? []).map(\.rawValue),
+            string: { pasteboard.string(forType: NSPasteboard.PasteboardType($0)) },
+            data: { pasteboard.data(forType: NSPasteboard.PasteboardType($0)) })
     }
 }
 

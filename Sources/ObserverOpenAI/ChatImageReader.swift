@@ -11,18 +11,25 @@ import UniformTypeIdentifiers
 /// 0.2, top_p 0.8, thinking off, no streaming) and a plain-text answer.
 ///
 /// An image larger than ``maxPixels`` is scaled down (keeping its aspect
-/// ratio) and sent as JPEG; a smaller PNG or JPEG is sent as it is. The image
+/// ratio) and sent as JPEG, but its shorter side never below
+/// ``minShortSide``, so the text of a tall scrolled capture stays legible; a
+/// smaller PNG or JPEG is sent as it is. The image
 /// goes only to `config.baseURL`. The Bearer key is read from
 /// `config.apiKeyFile` for each request and never stored or logged.
 public struct ChatImageReader: ImageReading {
     /// About four megapixels (2048 × 2048): enough for a full-screen
     /// screenshot's text, and a few thousand image tokens.
     public static let defaultMaxPixels = 2048 * 2048
+    /// The shorter side a scaled-down image keeps at least: a phone or chat
+    /// capture's full width, so its text stays readable.
+    public static let defaultMinShortSide = 1200
 
     /// The chat endpoint and model (`llm` in the configuration).
     public let config: LLMConfig
     /// The most pixels sent; a larger image is scaled down to fit.
     public let maxPixels: Int
+    /// The shorter side is never scaled below this; it wins over ``maxPixels``.
+    public let minShortSide: Int
     /// The longest record the model may write.
     public let maxTokens: Int
     /// Seconds a request may take.
@@ -32,11 +39,12 @@ public struct ChatImageReader: ImageReading {
     /// A reader on `config`'s endpoint.
     public init(
         config: LLMConfig, transport: any HTTPTransport = URLSessionTransport(), maxPixels: Int = defaultMaxPixels,
-        maxTokens: Int = 8192, timeout: TimeInterval = 600
+        minShortSide: Int = defaultMinShortSide, maxTokens: Int = 8192, timeout: TimeInterval = 600
     ) {
         self.config = config
         self.transport = transport
         self.maxPixels = maxPixels
+        self.minShortSide = minShortSide
         self.maxTokens = maxTokens
         self.timeout = timeout
     }
@@ -52,7 +60,7 @@ public struct ChatImageReader: ImageReading {
         guard let base = URL(string: config.baseURL) else {
             throw ObserverError.invalidValue("llm.baseURL is not a URL: \(config.baseURL)")
         }
-        let image = try Self.encodedImage(at: request.image, maxPixels: maxPixels)
+        let image = try Self.encodedImage(at: request.image, maxPixels: maxPixels, minShortSide: minShortSide)
         var urlRequest = URLRequest(url: base.appending(path: "chat/completions"), timeoutInterval: timeout)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -87,9 +95,12 @@ public struct ChatImageReader: ImageReading {
 
     /// The image at `url` as it is sent: as it is when it is a PNG or JPEG of
     /// at most `maxPixels` pixels; otherwise scaled down to fit `maxPixels`
-    /// (upright, by its orientation) and encoded as JPEG, or re-encoded as PNG
+    /// (upright, by its orientation), but its shorter side not below
+    /// `minShortSide` (nor enlarged), and encoded as JPEG; or re-encoded as PNG
     /// when it already fits.
-    public static func encodedImage(at url: URL, maxPixels: Int) throws -> EncodedImage {
+    public static func encodedImage(
+        at url: URL, maxPixels: Int, minShortSide: Int = defaultMinShortSide
+    ) throws -> EncodedImage {
         guard let data = FileManager.default.contents(atPath: url.path) else {
             throw ObserverError.notFound("cannot read the image \(url.path)")
         }
@@ -101,7 +112,8 @@ public struct ChatImageReader: ImageReading {
         if fits, let mediaType = [UTType.png.identifier: "image/png", UTType.jpeg.identifier: "image/jpeg"][type as String] {
             return EncodedImage(mediaType: mediaType, data: data, width: size.width, height: size.height)
         }
-        let scale = fits ? 1 : (Double(maxPixels) / Double(pixels)).squareRoot()
+        let shortSide = Double(min(size.width, size.height))
+        let scale = fits ? 1 : min(1, max((Double(maxPixels) / Double(pixels)).squareRoot(), Double(minShortSide) / shortSide))
         let longest = max(1, Int((Double(max(size.width, size.height)) * scale).rounded(.down)))
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

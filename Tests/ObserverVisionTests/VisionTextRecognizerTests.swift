@@ -10,6 +10,10 @@ import UniformTypeIdentifiers
 @testable import ObserverVision
 
 @Suite struct VisionTextRecognizerTests {
+    /// The tests that run the real recogniser are opt-in (`OBSERVER_VISION_TESTS=1`):
+    /// Vision's start-up after an idle period takes tens of seconds.
+    static let realVision = ProcessInfo.processInfo.environment["OBSERVER_VISION_TESTS"] != nil
+
     /// Black `lines` on white, one under the other, as a PNG file.
     private func writeText(_ lines: [String], to url: URL) throws {
         let width = 900, lineHeight = 60, height = lineHeight * (lines.count + 1)
@@ -36,7 +40,7 @@ import UniformTypeIdentifiers
         #expect(CGImageDestinationFinalize(destination))
     }
 
-    @Test func recognisesFinnishTextOnThisMac() async throws {
+    @Test(.enabled(if: realVision)) func recognisesFinnishTextOnThisMac() async throws {
         let root = TempRoot()
         let url = root.url.appending(path: "source.png")
         try writeText(["Matti Virtanen 10:42", "Pallastunturin mökin vesijohto vuotaa."], to: url)
@@ -49,7 +53,7 @@ import UniformTypeIdentifiers
         #expect(result.lines.allSatisfy { $0.confidence > 0 && $0.confidence <= 1 })
     }
 
-    @Test func anImageWithoutTextGivesNoLines() async throws {
+    @Test(.enabled(if: realVision)) func anImageWithoutTextGivesNoLines() async throws {
         let root = TempRoot()
         let url = root.url.appending(path: "blank.png")
         try writeText([], to: url)
@@ -57,9 +61,12 @@ import UniformTypeIdentifiers
         #expect(result.isEmpty)
     }
 
-    @Test func unsupportedLanguagesAreSkippedOrRefused() async throws {
+    @Test func unsupportedLanguagesAreSkipped() {
         let supported = [Locale.Language(identifier: "fi-FI"), Locale.Language(identifier: "en-US")]
         #expect(VisionTextRecognizer.supported(["xx-YY", "en-GB", "fi"], by: supported).map(\.languageCode) == ["en", "fi"])
+    }
+
+    @Test(.enabled(if: realVision)) func onlyUnsupportedLanguagesAreRefused() async throws {
         let root = TempRoot()
         let url = root.url.appending(path: "source.png")
         try writeText(["moi"], to: url)

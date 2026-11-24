@@ -47,6 +47,29 @@ public enum SessionImage {
         return (CGImageSourceCopyTypeIdentifiers() as? [String] ?? []).contains { UTType($0).map(type.conforms(to:)) ?? false }
     }
 
+    /// The pasteboard type of a copied file's URL (`public.file-url`).
+    public static let fileURLType = UTType.fileURL.identifier
+
+    /// The image bytes on a pasteboard whose type list is `types`, read only
+    /// through `string` and `data` (which read contents, so call this only after
+    /// the user asked). When a file was copied (`types` holds ``fileURLType``),
+    /// only that file counts, and only when it is an image: Finder also puts the
+    /// file's icon on the pasteboard as an image. Otherwise the first image type
+    /// whose data is an image. Nil when there is no image.
+    public static func pasteboardImage(
+        types: [String], string: (String) -> String?, data: (String) -> Data?
+    ) -> Data? {
+        if types.contains(fileURLType) {
+            guard let value = string(fileURLType), let url = URL(string: value), url.isFileURL, size(of: url) != nil
+            else { return nil }
+            return FileManager.default.contents(atPath: url.path)
+        }
+        for type in types where isImageType(type) {
+            if let bytes = data(type), size(of: bytes) != nil { return bytes }
+        }
+        return nil
+    }
+
     /// An image's pixel size.
     public struct Size: Sendable, Equatable, CustomStringConvertible {
         /// Width in pixels.

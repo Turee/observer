@@ -56,7 +56,7 @@ import Testing
         let root = TempRoot()
         let image = root.url.appending(path: "big.png")
         try TestImages.data(width: 400, height: 200).write(to: image)
-        let encoded = try ChatImageReader.encodedImage(at: image, maxPixels: 20_000)
+        let encoded = try ChatImageReader.encodedImage(at: image, maxPixels: 20_000, minShortSide: 50)
         #expect(encoded.mediaType == "image/jpeg")
         #expect(encoded.width == 200 && encoded.height == 100)
         #expect(encoded.dataURL.hasPrefix("data:image/jpeg;base64,"))
@@ -68,6 +68,19 @@ import Testing
         try TestImages.data(width: 30, height: 10, type: .tiff).write(to: tiff)
         let converted = try ChatImageReader.encodedImage(at: tiff, maxPixels: 1_000_000)
         #expect(converted.mediaType == "image/png" && converted.width == 30)
+    }
+
+    @Test func aTallImageKeepsItsWidthLegible() throws {
+        let root = TempRoot()
+        let image = root.url.appending(path: "tall.png")
+        try TestImages.data(width: 100, height: 2_000).write(to: image)
+        // The area budget alone would send it 31 pixels wide.
+        let encoded = try ChatImageReader.encodedImage(at: image, maxPixels: 20_000, minShortSide: 50)
+        #expect(encoded.mediaType == "image/jpeg")
+        #expect(encoded.width == 50 && encoded.height == 1_000)
+        // A short side already below the minimum is never enlarged.
+        let narrow = try ChatImageReader.encodedImage(at: image, maxPixels: 20_000, minShortSide: 400)
+        #expect(narrow.width == 100 && narrow.height == 2_000)
     }
 
     @Test func aModelWithoutImageSupportFailsWithTheServersReason() async throws {
