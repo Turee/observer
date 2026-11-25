@@ -76,8 +76,15 @@ public struct Notes: Codable, Sendable, Equatable {
     /// The prompts' label for the user.
     public static let userLabel = "Minä"
 
+    /// A speaker label that names nobody: "Muut", or an unnamed diarized voice ("Puhuja 3").
+    static func isAnonymousLabel(_ name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return name.caseInsensitiveCompare(othersLabel) == .orderedSame || name.wholeMatch(of: /(?i)puhuja\s*\d+/) != nil
+    }
+
     /// Applies the safety nets the evaluation showed are needed: an owner "Muut"
-    /// becomes nil, "Muut" and "Minä" are removed from people, empty strings
+    /// becomes nil (a "Puhuja N" owner stays, so naming that speaker names the
+    /// owner), anonymous labels and "Minä" are removed from people, empty strings
     /// become nil, and a `due_date` that is not `YYYY-MM-DD` is dropped.
     public func sanitized() -> Notes {
         func clean(_ value: String?) -> String? {
@@ -101,7 +108,7 @@ public struct Notes: Codable, Sendable, Equatable {
         copy.actionItems.removeAll { Self.isPlaceholder($0.task) }
         copy.people = people.filter {
             let name = $0.name.trimmingCharacters(in: .whitespaces)
-            return !name.isEmpty && ![Self.othersLabel, Self.userLabel].contains(name)
+            return !name.isEmpty && name != Self.userLabel && !Self.isAnonymousLabel(name)
         }.map { Person(name: $0.name.trimmingCharacters(in: .whitespaces), role: clean($0.role)) }
         copy.openQuestions = openQuestions.compactMap(clean)
         copy.projects = projects.compactMap(clean)
@@ -214,7 +221,7 @@ public struct NotesRenderer: Sendable {
         if !notes.decisions.isEmpty {
             lines.append("## Decisions")
             lines += notes.decisions.map { decision in
-                "- \(decision.decision)" + (decision.rationale.map { " (perustelu: \($0))" } ?? "")
+                "- \(decision.decision)" + (decision.rationale.map { " (rationale: \($0))" } ?? "")
             }
             lines.append("")
         }

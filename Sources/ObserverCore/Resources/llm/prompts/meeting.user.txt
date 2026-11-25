@@ -1,5 +1,5 @@
 Meeting date: {{DATE}} ({{WEEKDAY}})
-Source: recorded meeting, microphone track = "Minä", system audio = "Muut"
+Source: recorded meeting, microphone track = "Minä", system audio = everyone else
 {{PART_NOTE}}
 
 Transcript:

@@ -102,6 +102,15 @@ import Testing
         #expect(notes.people == [Notes.Person(name: "Aino", role: "PM")])
     }
 
+    @Test func unnamedSpeakerStaysAnOwnerButIsNotAPerson() {
+        let notes = Notes(
+            title: "T", summary: "S", actionItems: [Notes.ActionItem(task: "X", owner: "Puhuja 3")],
+            people: [Notes.Person(name: "Puhuja 3"), Notes.Person(name: "Muut"), Notes.Person(name: "Aino")]
+        ).sanitized()
+        #expect(notes.actionItems.first?.owner == "Puhuja 3")
+        #expect(notes.people == [Notes.Person(name: "Aino")])
+    }
+
     @Test func summaryMarkdownShowsTheUserByName() {
         let notes = Notes(
             title: "Palaveri", summary: "Sovittiin.", actionItems: [Notes.ActionItem(task: "Testata.", owner: "Minä", dueText: "tiistaina", dueDate: "2026-11-24")])

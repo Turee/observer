@@ -436,7 +436,7 @@ import Testing
         ])
         #expect(after.title == notes.title && after.summary == notes.summary)
         let markdown = try String(contentsOf: directory.appending(path: NotesFile.summaryFileName), encoding: .utf8)
-        #expect(markdown.contains("- Restart Billforge nightly (perustelu: it leaks)"))
+        #expect(markdown.contains("- Restart Billforge nightly (rationale: it leaks)"))
         #expect(markdown.contains("- [ ] Matti: Order more disk (due 2026-11-27)"))
         // The edit's answer shows the summary as it is now, with fresh anchors.
         let result = try #require(try transport.toolOutputs(2).last)
