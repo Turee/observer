@@ -10,10 +10,10 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         case failed(stage: PipelineStage?, message: String)
         /// The transcript review asks the user something (``ReviewSummary/needsInput``).
         /// `deadline` is set while the meeting waits for the answers: it is
-        /// summarised and sent to gbrain then. nil = it no longer waits, and
+        /// summarised and sent to the memory engine then. nil = it no longer waits, and
         /// answers update the page.
         case needsInput(questions: Int, deadline: Date?)
-        /// Transcribed and summarised, but the profile has no gbrain server, so the page was not sent.
+        /// Transcribed and summarised, but the profile is not connected to its memory engine, so the page was not sent.
         case notConnected(message: String)
         /// Recorded but not processed, and not queued (for example, waiting for a retry).
         case waiting
@@ -42,6 +42,8 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     public var directory: URL
     /// A text session saved from an image (`source.png`): its `transcribed` stage reads the image.
     public var hasImage = false
+    /// The name of the profile's memory engine (``BrainEngines/name(for:)``), for the status text.
+    public var brainName = StageText.genericBrain
 
     /// Builds a row from a session's `meta.json` and the app's live state.
     /// - Parameters:
@@ -50,10 +52,11 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     ///   - now: the time, for whether a review still waits.
     ///   - reviewWaits: `review.autoIngestHours` is not 0 (``ReviewConfig/waitSeconds``).
     ///   - deleting: the session is being deleted.
+    ///   - brainName: the name of the profile's memory engine.
     public static func make(
         meta: SessionMeta, directory: URL, recordingID: SessionID?, position: ProcessingQueue.Position?,
         failure: ProcessingQueue.Failure?, notesTitle: String?, now: Date = Date(), reviewWaits: Bool = true,
-        deleting: Bool = false, fileExists: (String) -> Bool
+        deleting: Bool = false, brainName: String = StageText.genericBrain, fileExists: (String) -> Bool
     ) -> SessionRow {
         SessionRow(
             id: meta.id, profile: meta.profileID, kind: meta.kind,
@@ -70,7 +73,7 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
                     || (meta.status.reviewed.state == .done && fileExists(Transcript.fileName))),
             hasConversation: meta.kind == .meeting && fileExists(ReviewFiles.chatFileName),
             directory: directory,
-            hasImage: meta.kind.isText && fileExists(SessionImage.fileName))
+            hasImage: meta.kind.isText && fileExists(SessionImage.fileName), brainName: brainName)
     }
 
     static func title(meta: SessionMeta, notesTitle: String?) -> String {
@@ -114,7 +117,7 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
             return .needsInput(questions: review.openQuestions, deadline: deadline)
         }
         if meta.status.ingested.state == .blocked {
-            return .notConnected(message: meta.status.ingested.error ?? "not connected to a gbrain server")
+            return .notConnected(message: meta.status.ingested.error ?? "not connected to its memory engine")
         }
         if allDone { return .done }
         return .waiting
@@ -126,10 +129,10 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         case .recording: "Recording"
         case .queued(let ahead): ahead == 0 ? "Queued" : "Queued (\(ahead) ahead)"
         case .processing(let stage, let fraction):
-            StageText.running(stage, image: hasImage) + (fraction.map { " \(Int(($0 * 100).rounded())) %" } ?? "…")
-        case .failed(let stage, _): StageText.failed(stage, image: hasImage)
+            StageText.running(stage, image: hasImage, brain: brainName) + (fraction.map { " \(Int(($0 * 100).rounded())) %" } ?? "…")
+        case .failed(let stage, _): StageText.failed(stage, image: hasImage, brain: brainName)
         case .needsInput(_, let deadline): deadline == nil ? "Questions open" : "Needs your answers"
-        case .notConnected: "Not sent to gbrain"
+        case .notConnected: "Not sent to \(brainName)"
         case .waiting: "Not processed yet"
         case .deleting: "Deleting…"
         case .done: "Done"
@@ -140,10 +143,10 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     public func statusDetail(now: Date) -> String? {
         switch status {
         case .needsInput(let questions, let deadline?):
-            "\(Formatting.count(questions, "question")) about the transcript. Sent to gbrain \(Formatting.moment(deadline, now: now)) unless you answer first."
+            "\(Formatting.count(questions, "question")) about the transcript. Sent to \(brainName) \(Formatting.moment(deadline, now: now)) unless you answer first."
         case .needsInput(let questions, nil):
-            "\(Formatting.count(questions, "question")) about the transcript still open; answers update the gbrain page."
-        case .notConnected: "Connect this profile to a gbrain server in Settings › Profiles, then retry."
+            "\(Formatting.count(questions, "question")) about the transcript still open; answers update the page in \(brainName)."
+        case .notConnected: "Connect this profile to \(brainName) in Settings › Profiles, then retry."
         default: nil
         }
     }

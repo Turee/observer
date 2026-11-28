@@ -9,11 +9,11 @@ struct ReviewCommand: AsyncParsableCommand {
         commandName: "review",
         abstract: "Show a meeting's transcript review: state, deadline, questions and corrections.",
         discussion: """
-            After transcription a reviewer corrects misrecognised terms (from the profile's glossary and its gbrain) \
+            After transcription a reviewer corrects misrecognised terms (from the profile's glossary and its memory engine) \
             and asks about the ones it cannot settle. While questions are open the session waits, until they are \
             answered, --send is given, or review.autoIngestHours pass. --send releases the session ("send it as it \
             is"); run `observer process <session>` afterwards (the app does this itself). Answers given later still \
-            correct the transcript and update the gbrain page. `observer process <session> --from reviewed` undoes \
+            correct the transcript and update the page in the memory engine. `observer process <session> --from reviewed` undoes \
             every correction and reviews again. Talk with the reviewer about its questions with `observer chat \
             <session>`. --dry-run runs the reviewer again on the transcript as transcribed and prints what it would \
             do, without saving anything; its first line is `suspects=N corrections.glossary=N corrections.gbrain=N \
@@ -130,12 +130,12 @@ struct ReviewCommand: AsyncParsableCommand {
                 + "questions=\(workspace.questions.count) seconds=\(String(format: "%.1f", report.seconds))")
         print("dry run of \(meta.id) with \(reviewer.modelName): \(transcript.wordCount) words in \(report.parts) part(s)"
             + (report.skippedParts > 0 ? ", \(report.skippedParts) part(s) skipped (no usable answer)" : "")
-            + (workspace.canSearch ? "" : ", no gbrain to search"))
+            + (workspace.canSearch ? "" : ", no memory engine to search"))
         print("suspects \(report.suspects.count)")
         for suspect in report.suspects {
             var line = "  \(suspect.heard) (\(suspect.kind), \(suspect.occurrences) place(s))"
             if !suspect.likely.isEmpty { line += " guess \(suspect.likely)" }
-            if suspect.known { line += " — a gbrain page title, left as it is" }
+            if suspect.known { line += " — a page title in the memory engine, left as it is" }
             print(line)
         }
         print("corrections \(corrections.count)")

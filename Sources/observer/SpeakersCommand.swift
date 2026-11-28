@@ -53,7 +53,7 @@ struct Speakers: AsyncParsableCommand {
     struct Name: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Name a speaker: enrol its voice print, relabel the transcript and notes, mark ingestion pending.",
-            discussion: "Run `observer process <session>` afterwards to update the gbrain page.")
+            discussion: "Run `observer process <session>` afterwards to update the page in the memory engine.")
         @Argument(help: "Session id, \"latest\" or a unique part of the id.") var session: String
         @Argument(help: "Speaker number as shown by `observer speakers list` (1 = Puhuja 1).") var number: Int
         @Argument(help: "The person's name.") var name: String

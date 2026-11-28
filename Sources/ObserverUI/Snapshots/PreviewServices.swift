@@ -19,16 +19,25 @@ enum PreviewServices {
             notifications: PreviewNotifications(),
             health: HealthChecker(
                 transport: URLSessionTransport(),
-                brain: PreviewBrain(),
+                brain: BrainEngines([PreviewBrain()]),
                 diarizationModels: { _, _ in (false, "") }, prompts: { "" }),
             discard: SessionRemoval.erase, now: { now })
     }
 }
 
-/// A knowledge base nothing is written to or searched in; its connection
-/// checks are the sample results.
-struct PreviewBrain: BrainBackend {
-    func name(for profile: Profile) -> String { "gbrain" }
+/// A memory engine described as gbrain describes itself, that nothing is
+/// written to or searched in; its connection checks are the sample results.
+struct PreviewBrain: BrainEngine {
+    var kind: String { "gbrain" }
+    var name: String { "gbrain" }
+    var settings: [BrainSetting] {
+        [
+            BrainSetting(key: SampleData.urlKey, label: "gbrain server", placeholder: "http://127.0.0.1:7433"),
+            BrainSetting(
+                key: "credentialsFile", label: "Credentials file", placeholder: "file from gbrain mcp grant --credentials-out",
+                help: "Create the credential on the brain's host with gbrain mcp grant (see the README).", isFilePath: true),
+        ]
+    }
 
     func ingestor(for profile: Profile) throws -> any BrainIngesting {
         throw BrainNotConnected(profile: profile.id, message: SampleData.notConnected(profile.id))

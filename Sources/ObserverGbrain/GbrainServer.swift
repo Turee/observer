@@ -1,13 +1,14 @@
 import Foundation
+import ObserverCore
 
-/// The address of the knowledge-base server a profile writes to, as the user
-/// types it in ``Profile/gbrainURL``: `http://127.0.0.1:7433`, with or without
-/// a trailing `/` or `/mcp`.
+/// The address of a gbrain server (`gbrain serve --http`) a profile writes to,
+/// as the user types it in the profile's `url` setting: `http://127.0.0.1:7433`,
+/// with or without a trailing `/` or `/mcp`.
 ///
-/// A plain value for validating and comparing configured server URLs; it knows
-/// no endpoints and sends nothing. The gbrain adapter (ObserverGbrain) builds
-/// its endpoints on ``baseURL``.
-public struct BrainServerAddress: Sendable, Equatable, CustomStringConvertible {
+/// Every endpoint Observer uses hangs off ``baseURL``: `/health` (no
+/// authentication), `/token` (OAuth client credentials) and `/mcp` (stateless
+/// MCP over HTTP).
+public struct GbrainServer: Sendable, Equatable, CustomStringConvertible {
     /// The server's base URL, without a trailing `/` or `/mcp`.
     public let baseURL: URL
 

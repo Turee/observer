@@ -22,7 +22,7 @@ struct ReviewTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         case .ready:
             VStack(spacing: 0) {
-                if let review = chat.review { ReviewStateBar(chat: chat, review: review, now: app.services.now()) }
+                if let review = chat.review { ReviewStateBar(chat: chat, review: review, now: app.services.now(), brain: app.brainName(for: chat.profile)) }
                 thread
                 Divider()
                 composer.padding(.horizontal, 24).padding(.vertical, 12)
@@ -35,7 +35,7 @@ struct ReviewTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let review = chat.review, !review.corrections.isEmpty || !review.questions.isEmpty {
-                        ReviewOverview(review: review)
+                        ReviewOverview(review: review, brain: app.brainName(for: chat.profile))
                     }
                     ForEach(chat.messages) { message in
                         ChatBubble(
@@ -106,6 +106,8 @@ struct ReviewStateBar: View {
     let chat: ReviewChatModel
     let review: SessionReview
     let now: Date
+    /// The name of the profile's memory engine.
+    let brain: String
 
     var body: some View {
         if let text {
@@ -116,7 +118,7 @@ struct ReviewStateBar: View {
                 if chat.waitingUntil != nil {
                     Button(chat.isReleasing ? "Sending…" : "Send as It Is") { Task { await chat.sendAsItIs() } }
                         .disabled(chat.isReleasing || chat.isSending)
-                        .help("Summarise the meeting and send it to gbrain now; the questions stay answerable")
+                        .help("Summarise the meeting and send it to \(brain) now; the questions stay answerable")
                 }
             }
             .padding(.horizontal, 24)
@@ -131,14 +133,14 @@ struct ReviewStateBar: View {
 
     private var text: String? {
         if let deadline = chat.waitingUntil {
-            return "Waiting for your answers. It will be summarised and sent to gbrain \(Formatting.moment(deadline, now: now))."
+            return "Waiting for your answers. It will be summarised and sent to \(brain) \(Formatting.moment(deadline, now: now))."
         }
         guard open > 0 else { return nil }
         let questions = Formatting.count(open, "question")
         switch review.release?.reason {
-        case .sentAsIs?: return "Sent as it is. Answers to the \(questions) still update the gbrain page."
-        case .deadlinePassed?: return "The wait ran out, so it was sent as it is. Answers to the \(questions) still update the gbrain page."
-        case nil: return "It does not wait for answers (Settings › General). Answers to the \(questions) update the gbrain page."
+        case .sentAsIs?: return "Sent as it is. Answers to the \(questions) still update the page in \(brain)."
+        case .deadlinePassed?: return "The wait ran out, so it was sent as it is. Answers to the \(questions) still update the page in \(brain)."
+        case nil: return "It does not wait for answers (Settings › General). Answers to the \(questions) update the page in \(brain)."
         }
     }
 
@@ -149,6 +151,8 @@ struct ReviewStateBar: View {
 /// The corrections made (wrong → right) and the questions asked, from `review.json`.
 struct ReviewOverview: View {
     let review: SessionReview
+    /// The name of the profile's memory engine, where a `gbrain` correction was found.
+    let brain: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -191,7 +195,7 @@ struct ReviewOverview: View {
         let source: String =
             switch correction.source {
             case .glossary: "from your glossary"
-            case .gbrain: "found in gbrain"
+            case .gbrain: "found in \(brain)"
             case .user: "on your word"
             case .agent: "well-known term"
             }

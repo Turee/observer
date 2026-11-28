@@ -10,7 +10,7 @@ extension PipelineStage: ExpressibleByArgument {}
 struct ProcessCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "process",
-        abstract: "Transcribe, summarise and write a session to its profile's gbrain server.",
+        abstract: "Transcribe, summarise and write a session to its profile's memory engine.",
         discussion: """
             Runs the stages that are not done yet, in order: transcribed (meetings, and saved images: see \
             capture-text), reviewed (meetings), \
@@ -20,8 +20,8 @@ struct ProcessCommand: AsyncParsableCommand {
             <session> --send`, or review.autoIngestHours pass, and exits 0; --from reviewed undoes the review's \
             corrections and reviews again. \
             A finished session is left alone; --from re-runs a stage and everything after it \
-            (--from ingested sends the page again, for example to a newly connected server). \
-            A profile without a gbrain server leaves ingested=blocked, keeps the transcript and summary, \
+            (--from ingested sends the page again, for example to a newly connected engine). \
+            A profile not connected to its memory engine leaves ingested=blocked, keeps the transcript and summary, \
             and exits 0. Progress goes to stderr.
             """)
     @Argument(help: "Session id, \"latest\" or a unique part of the id.") var session: String

@@ -26,7 +26,7 @@ public final class HealthModel {
         guard !isRunning else { return }
         isRunning = true
         checks = HealthChecker.CheckID.allCases.map {
-            HealthCheck(id: $0, title: HealthChecker.title($0), status: .running, detail: "Checking…")
+            HealthCheck(id: $0, title: checker.title($0), status: .running, detail: "Checking…")
         }
         for (index, id) in HealthChecker.CheckID.allCases.enumerated() {
             checks[index] = await checker.run(

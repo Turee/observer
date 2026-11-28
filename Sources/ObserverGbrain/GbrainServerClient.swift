@@ -2,13 +2,7 @@ import Foundation
 import ObserverCore
 import Synchronization
 
-/// The address of a gbrain server (`gbrain serve --http`) a profile writes to:
-/// the configured ``BrainServerAddress``. Every endpoint Observer uses hangs
-/// off its `baseURL`: `/health` (no authentication), `/token` (OAuth client
-/// credentials) and `/mcp` (stateless MCP over HTTP).
-public typealias GbrainServer = BrainServerAddress
-
-extension BrainServerAddress {
+extension GbrainServer {
     /// The stateless MCP endpoint, `/mcp`.
     public var mcpURL: URL { baseURL.appending(path: "mcp") }
     /// The OAuth token endpoint, `/token`.
@@ -253,7 +247,7 @@ public struct GbrainServerClient: Sendable {
     /// The client for a connected profile; throws ``GbrainServerError/notConnected(profile:)`` otherwise.
     /// - Parameter timeout: seconds allowed for each HTTP request.
     public init(profile: Profile, transport: any HTTPTransport = URLSessionTransport(), timeout: TimeInterval = 60) throws {
-        guard let url = profile.gbrainURL, let file = profile.gbrainCredentialsFile else {
+        guard let url = profile.brain[GbrainBackend.urlKey], let file = profile.brain[GbrainBackend.credentialsKey] else {
             throw GbrainServerError.notConnected(profile: profile.id)
         }
         self.init(server: try GbrainServer(url), credentialsFile: file, transport: transport, timeout: timeout)
@@ -668,7 +662,8 @@ public struct GbrainConnectionCheck: Sendable, Equatable {
     public static func run(
         profile: Profile, transport: any HTTPTransport = URLSessionTransport(), timeout: TimeInterval = defaultTimeout
     ) async -> GbrainConnectionCheck {
-        var check = GbrainConnectionCheck(profile: profile.id, server: profile.gbrainURL, outcome: .notConfigured)
+        var check = GbrainConnectionCheck(
+            profile: profile.id, server: profile.brain[GbrainBackend.urlKey], outcome: .notConfigured)
         let client: GbrainServerClient
         do {
             client = try GbrainServerClient(profile: profile, transport: transport, timeout: timeout)

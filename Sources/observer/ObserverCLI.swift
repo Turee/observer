@@ -24,12 +24,65 @@ struct Observer: AsyncParsableCommand {
 
 func paths() -> ObserverPaths { ObserverPaths.fromEnvironment() }
 
-/// The knowledge base the commands write to, search and check: the same one
+/// The memory engines the commands write to, search and check: the same ones
 /// the live pipeline uses (``LiveBrain/backend()``).
-func brainBackend() -> any BrainBackend { LiveBrain.backend() }
+func brainBackend() -> BrainEngines { LiveBrain.backend() }
+
+/// "gbrain url=http://127.0.0.1:7433 credentialsFile=~/work.json", or
+/// "not connected to gbrain".
+func describeConnection(_ profile: Profile, engines: BrainEngines) -> String {
+    guard let engine = engines.engine(for: profile) else { return "memory engine \(profile.brain.kind) (not in this build)" }
+    guard engines.isConnected(profile) else { return "not connected to \(engine.name)" }
+    let values = engine.settings.compactMap { setting in profile.brain[setting.key].map { "\(setting.key)=\($0)" } }
+    return ([engine.name] + values).joined(separator: " ")
+}
+
+/// The engine options of `profiles add` and `profiles set`, as (key, value) changes in the order they apply.
+struct EngineOptions: ParsableArguments {
+    @Option(help: "The memory engine (default for a new profile: the first in this build).") var engine: String?
+    @Option(
+        name: .customLong("setting"),
+        help: ArgumentHelp("One of the engine's settings, as KEY=VALUE (repeatable; an empty value clears it).", valueName: "key=value"))
+    var settings: [String] = []
+    @Option(help: "gbrain: the server, for example http://127.0.0.1:7433 (the same as --setting url=URL).")
+    var gbrainUrl: String?
+    @Option(help: "gbrain: the credentials file from `gbrain mcp grant --credentials-out` (the same as --setting credentialsFile=FILE).")
+    var gbrainCredentials: String?
+
+    var isEmpty: Bool { engine == nil && settings.isEmpty && gbrainUrl == nil && gbrainCredentials == nil }
+
+    func validate() throws {
+        if let bad = settings.first(where: { !$0.contains("=") }) {
+            throw ValidationError("--setting takes KEY=VALUE: \(bad)")
+        }
+    }
+
+    /// The changes, engine first. The gbrain options use the gbrain settings' older key spellings.
+    var changes: [(String, String)] {
+        var changes: [(String, String)] = []
+        if let engine { changes.append(("engine", engine)) }
+        for setting in settings {
+            let parts = setting.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            changes.append((String(parts[0]), parts.count > 1 ? String(parts[1]) : ""))
+        }
+        if let gbrainUrl { changes.append(("gbrainURL", gbrainUrl)) }
+        if let gbrainCredentials { changes.append(("gbrainCredentials", gbrainCredentials)) }
+        return changes
+    }
+}
+
+/// "name, engine, url, credentialsFile (gbrain; also gbrainURL, …)" for the help texts.
+func settableProfileKeys(_ engines: BrainEngines) -> String {
+    let engineKeys = engines.all.map { engine in
+        let aliases = engine.settings.flatMap(\.aliases)
+        let note = aliases.isEmpty ? engine.name : "\(engine.name); also \(aliases.joined(separator: ", "))"
+        return "\(engine.settings.map(\.key).joined(separator: ", ")) (\(note))"
+    }
+    return (Profile.settableKeys + engineKeys).joined(separator: ", ")
+}
 
 func loadConfig() throws -> (ConfigStore, ObserverConfig) {
-    let store = ConfigStore(paths: paths())
+    let store = ConfigStore(paths: paths(), brainKind: brainBackend().defaultKind)
     let result = try store.loadWithWarnings()
     for warning in result.warnings { FileHandle.standardError.write(Data("warning: \(warning)\n".utf8)) }
     return (store, result.config)
@@ -50,18 +103,26 @@ struct CLIError: Error, CustomStringConvertible {
 struct Profiles: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "profiles",
-        abstract: "List and manage profiles (isolated sessions and voice prints, each with its own gbrain server).",
+        abstract: "List and manage profiles (isolated sessions and voice prints, each with its own memory engine connection).",
         subcommands: [List.self, Add.self, Use.self, Remove.self, Set.self, Check.self], defaultSubcommand: List.self)
 
     struct List: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "List profiles; * marks the active one.")
+        static let configuration = CommandConfiguration(
+            abstract: "List profiles; * marks the active one.",
+            discussion: "Columns: id, name, memory engine, and its settings (or \"not connected\").")
         func run() throws {
             let (_, config) = try loadConfig()
+            let engines = brainBackend()
             for profile in config.profiles {
                 let marker = profile.id == config.activeProfileID ? "*" : " "
-                let server = profile.gbrainURL ?? "not connected"
-                let credentials = profile.gbrainCredentialsFile ?? "-"
-                print("\(marker) \(profile.id)\t\(profile.name)\t\(server)\t\(credentials)")
+                var columns = [profile.id.rawValue, profile.name, engines.name(for: profile)]
+                if let engine = engines.engine(for: profile) {
+                    columns += engines.isConnected(profile)
+                        ? engine.settings.map { profile.brain[$0.key] ?? "-" } : ["not connected"]
+                } else {
+                    columns.append("not in this build")
+                }
+                print("\(marker) \(columns.joined(separator: "\t"))")
             }
         }
     }
@@ -70,28 +131,29 @@ struct Profiles: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Add a profile.",
             discussion: """
-                Without --gbrain-url and --gbrain-credentials the profile is not connected: its sessions are \
-                transcribed and summarised, and written to gbrain once you connect it with `observer profiles set`.
+                Without the engine's settings the profile is not connected: its sessions are transcribed and \
+                summarised, and sent once you connect it with `observer profiles set`. For example: \
+                observer profiles add work --setting url=http://127.0.0.1:7433 --setting credentialsFile=FILE \
+                (or, for gbrain, --gbrain-url URL --gbrain-credentials FILE).
                 """)
         @Argument(help: "Profile id: lowercase letters, digits and hyphens.") var id: String
         @Option(help: "Display name (default: the id).") var name: String?
-        @Option(help: "The gbrain server, for example http://127.0.0.1:7433.") var gbrainUrl: String?
-        @Option(help: "Credentials file written by `gbrain mcp grant ... --credentials-out FILE`.")
-        var gbrainCredentials: String?
+        @OptionGroup var connection: EngineOptions
 
         func run() throws {
             let (store, config) = try loadConfig()
             var updated = config
             let id = try parseProfileID(id)
+            let engines = brainBackend()
             do {
-                try updated.addProfile(id: id, name: name ?? id.rawValue, paths: store.paths) { profile in
-                    if let gbrainUrl { try profile.set(key: "gbrainURL", value: gbrainUrl) }
-                    if let gbrainCredentials { try profile.set(key: "gbrainCredentials", value: gbrainCredentials) }
+                try updated.addProfile(id: id, name: name ?? id.rawValue, paths: store.paths, engines: engines) {
+                    profile in
+                    for (key, value) in connection.changes { try profile.set(key: key, value: value, engines: engines) }
                 }
             } catch { throw CLIError("\(error)") }
             try store.save(updated)
-            let server = updated.profile(id)?.gbrainURL.map { "gbrain server \($0)" } ?? "not connected to gbrain"
-            print("added profile \(id) (\(server))")
+            let description = updated.profile(id).map { describeConnection($0, engines: engines) } ?? ""
+            print("added profile \(id) (\(description))")
         }
     }
 
@@ -109,25 +171,23 @@ struct Profiles: AsyncParsableCommand {
 
     struct Set: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Change a profile's name or gbrain connection.",
+            abstract: "Change a profile's name, memory engine or the engine's settings.",
             discussion: """
-                Either options (observer profiles set work --gbrain-url URL --gbrain-credentials FILE) or one \
-                key and value (keys: \(Profile.settableKeys.joined(separator: ", "))). The server URL and the \
-                credentials file are set together; empty values for both disconnect the profile.
+                Either options (observer profiles set work --setting url=URL --setting credentialsFile=FILE, or \
+                for gbrain --gbrain-url URL --gbrain-credentials FILE) or one key and value (keys: \
+                \(settableProfileKeys(brainBackend()))). \
+                Settings an engine needs together are set together; empty values for all of them disconnect \
+                the profile. Changing the engine clears the previous engine's settings.
                 """)
         @Argument var id: String
         @Argument(help: "A key to set (instead of the options).") var key: String?
         @Argument(help: "The key's value.") var value: String?
         @Option(help: "Display name.") var name: String?
-        @Option(help: "The gbrain server, for example http://127.0.0.1:7433 (empty: disconnect).") var gbrainUrl: String?
-        @Option(help: "Credentials file from `gbrain mcp grant --credentials-out` (empty: disconnect).")
-        var gbrainCredentials: String?
+        @OptionGroup var connection: EngineOptions
 
         func validate() throws {
             if (key == nil) != (value == nil) { throw ValidationError("give a key and a value, or use the options") }
-            if key == nil, name == nil, gbrainUrl == nil, gbrainCredentials == nil {
-                throw ValidationError("nothing to change")
-            }
+            if key == nil, name == nil, connection.isEmpty { throw ValidationError("nothing to change") }
         }
 
         func run() throws {
@@ -135,28 +195,26 @@ struct Profiles: AsyncParsableCommand {
             var updated = config
             let id = try parseProfileID(id)
             guard let index = updated.profiles.firstIndex(where: { $0.id == id }) else { throw CLIError("no profile \(id)") }
+            let engines = brainBackend()
             var changes: [(String, String)] = []
             if let key, let value { changes.append((key, value)) }
             if let name { changes.append(("name", name)) }
-            if let gbrainUrl { changes.append(("gbrainURL", gbrainUrl)) }
-            if let gbrainCredentials { changes.append(("gbrainCredentials", gbrainCredentials)) }
+            changes += connection.changes
             do {
-                for (key, value) in changes { try updated.profiles[index].set(key: key, value: value) }
+                for (key, value) in changes { try updated.profiles[index].set(key: key, value: value, engines: engines) }
             } catch { throw CLIError("\(error)") }
-            let issues = updated.validate(paths: store.paths)
+            let issues = updated.validate(paths: store.paths, engines: engines)
             if !issues.isEmpty { throw CLIError("refusing to save: \(issues.joined(separator: "; "))") }
             try store.save(updated)
             let profile = updated.profiles[index]
-            print(
-                "profile \(id): name \(profile.name), gbrain server \(profile.gbrainURL ?? "none"), "
-                    + "credentials \(profile.gbrainCredentialsFile ?? "none")")
+            print("profile \(id): name \(profile.name), \(describeConnection(profile, engines: engines))")
         }
     }
 
     struct Check: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Check profiles' gbrain connections and print what each credential may do.",
-            discussion: "Calls the server's /health and `whoami` with the profile's credential. Never prints a secret or token.")
+            abstract: "Check profiles' memory engine connections and print what each credential may do.",
+            discussion: "Asks each profile's engine (gbrain: the server's /health and `whoami` with the profile's credential). Never prints a secret or token.")
         @Argument(help: "Profile id (default: every profile).") var id: String?
 
         func run() async throws {
@@ -175,7 +233,9 @@ struct Profiles: AsyncParsableCommand {
                     failed = true
                 }
                 print("\(mark) profile \(profile.id): \(check.summary)")
-                if let file = profile.gbrainCredentialsFile { print("     credentials file: \(expandTilde(file))") }
+                for setting in brain.engine(for: profile)?.settings ?? [] where setting.isFilePath {
+                    if let file = profile.brain[setting.key] { print("     \(setting.labelInSentence): \(expandTilde(file))") }
+                }
                 for line in check.details { print("     \(line)") }
             }
             if failed { throw ExitCode(1) }
@@ -185,7 +245,7 @@ struct Profiles: AsyncParsableCommand {
     struct Remove: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Remove a profile from the configuration.",
-            discussion: "Session data on disk is left untouched; nothing is deleted on the gbrain server. The id cannot be reused until that profile directory is moved or deleted.")
+            discussion: "Session data on disk is left untouched; nothing is deleted in its memory engine. The id cannot be reused until that profile directory is moved or deleted.")
         @Argument var id: String
         func run() throws {
             let (store, config) = try loadConfig()
@@ -212,7 +272,7 @@ struct Sessions: AsyncParsableCommand {
             abstract: "Delete a session: its folder goes to the Trash.",
             discussion: """
                 The recording, transcript, summary, review and chat of the session go to the Trash. The page it \
-                sent to gbrain, the voice prints enrolled from it and the glossary terms learned from it stay. \
+                sent to the memory engine, the voice prints enrolled from it and the glossary terms learned from it stay. \
                 It waits while the app or another command processes a session, and refuses a session that is \
                 still being recorded. To delete only the review chat, use `observer chat <session> --delete`.
                 """)
@@ -297,7 +357,7 @@ struct ConfigCommand: ParsableCommand {
             let (store, config) = try loadConfig()
             var updated = config
             do { try updated.set(key: key, value: value) } catch { throw CLIError("\(error)") }
-            let issues = updated.validate(paths: store.paths)
+            let issues = updated.validate(paths: store.paths, engines: brainBackend())
             if !issues.isEmpty { throw CLIError("refusing to save: \(issues.joined(separator: "; "))") }
             try store.save(updated)
             print("\(key) = \(value)")

@@ -171,11 +171,11 @@ struct RowConfirmation: View {
     private var detail: String {
         switch action {
         case .deleteSession where row.hasImage:
-            "The image, the text read from it and its summary go to the Trash. A page already sent to gbrain stays there."
+            "The image, the text read from it and its summary go to the Trash. A page already sent to \(row.brainName) stays there."
         case .deleteSession:
             row.kind.isText
-                ? "The saved text and its summary go to the Trash. A page already sent to gbrain stays there."
-                : "The recording, transcript and summary go to the Trash. A page already sent to gbrain stays there."
+                ? "The saved text and its summary go to the Trash. A page already sent to \(row.brainName) stays there."
+                : "The recording, transcript and summary go to the Trash. A page already sent to \(row.brainName) stays there."
         case .deleteChat: "The conversation is removed. Corrections already made and answers already given stay."
         }
     }

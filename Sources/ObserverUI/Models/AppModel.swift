@@ -101,6 +101,8 @@ public final class AppModel {
     public let queue: ProcessingQueue
     public let clipboard: ClipboardModel
     @ObservationIgnored public let services: AppServices
+    /// The memory engines profiles can use (the health checker's).
+    public var engines: BrainEngines { services.health.brain }
     @ObservationIgnored private let autoTick: Bool
     @ObservationIgnored private var reviewClock: Task<Void, Never>?
     /// When the clock last queued each session, so a run that waits again is
@@ -114,9 +116,10 @@ public final class AppModel {
         self.services = services
         self.autoTick = autoTick
         var problem: String?
-        var config = ObserverConfig.defaults(paths: paths)
+        let brainKind = services.health.brain.defaultKind
+        var config = ObserverConfig.defaults(paths: paths, brainKind: brainKind)
         do {
-            config = try ConfigStore(paths: paths).load()
+            config = try ConfigStore(paths: paths, brainKind: brainKind).load()
         } catch {
             problem = "config.json could not be read, so defaults are used: \(ProcessingQueue.describe(error))"
         }
@@ -175,10 +178,10 @@ public final class AppModel {
                         queue.recordFailure(session: meta.id, .init(stage: failed, message: message))
                         if let hint = FailureHint.notice(for: message) { notice = hint }
                     }
-                } else if meta.status.ingested.state == .blocked, !profile.isConnected,
+                } else if meta.status.ingested.state == .blocked, !engines.isConnected(profile),
                     Pipeline.stages.dropLast().allSatisfy({ meta.status[$0].state == .done })
                 {
-                    // Waiting for a gbrain server: nothing to do until the profile is connected.
+                    // Waiting for a connection: nothing to do until the profile is connected.
                     continue
                 } else if meta.status.reviewed.state == .blocked, !reviewIsDue(meta) {
                     // Waiting for answers: the review clock queues it when the wait is over.
@@ -270,6 +273,11 @@ public final class AppModel {
 
     // MARK: Sessions
 
+    /// What a profile's memory engine is called in the UI (``BrainEngines/name(for:)``).
+    public func brainName(for profile: ProfileID) -> String {
+        config.profile(profile).map(engines.name(for:)) ?? StageText.genericBrain
+    }
+
     /// Re-reads the active profile's recent sessions from disk.
     public func reloadSessions() {
         let store = SessionStore(paths: paths)
@@ -277,13 +285,14 @@ public final class AppModel {
         let now = services.now()
         let waits = config.review.waitSeconds != nil
         let metas = ((try? store.list(profile: profile)) ?? []).suffix(Self.recentSessionLimit).reversed()
+        let brain = brainName(for: profile)
         sessions = metas.map { meta in
             let directory = store.directory(for: meta)
             return SessionRow.make(
                 meta: meta, directory: directory, recordingID: recording.sessionID,
                 position: queue.position(of: meta.id), failure: queue.failures[meta.id],
                 notesTitle: (try? NotesFile.load(from: directory))?.notes.title, now: now, reviewWaits: waits,
-                deleting: deleting.contains(meta.id),
+                deleting: deleting.contains(meta.id), brainName: brain,
                 fileExists: { FileManager.default.fileExists(atPath: directory.appending(path: $0).path) })
         }
     }
@@ -295,7 +304,7 @@ public final class AppModel {
     }
 
     /// Queues every session of `profile` whose page was not sent because the
-    /// profile had no gbrain server (`ingested` blocked). Returns how many.
+    /// profile was not connected (`ingested` blocked). Returns how many.
     @discardableResult
     public func retryBlockedIngestion(profile: ProfileID) -> Int {
         let sessions = (try? SessionStore(paths: paths).list(profile: profile)) ?? []
@@ -362,7 +371,7 @@ public final class AppModel {
 
     /// Validates and saves a changed configuration (from the Settings window).
     public func save(_ updated: ObserverConfig) throws {
-        let issues = updated.validate(paths: paths)
+        let issues = updated.validate(paths: paths, engines: engines)
         guard issues.isEmpty else { throw ObserverError.invalidValue(issues.joined(separator: "; ")) }
         if updated.activeProfileID != config.activeProfileID, !canSwitchProfile {
             throw ObserverError.invalidValue("the active profile cannot change while recording")
@@ -428,7 +437,8 @@ public final class AppModel {
             if let hint = FailureHint.notice(for: failure.message) { notice = hint }
             guard preferences.notifyWhenProcessed else { return }
             let image = sessions.first { $0.id == job.session }?.hasImage ?? false
-            services.notifications.post(title: StageText.failed(failure.stage, image: image), body: failure.message)
+            services.notifications.post(
+                title: StageText.failed(failure.stage, image: image, brain: brainName(for: job.profile)), body: failure.message)
         }
         clipboard.onSaved = { [unowned self] meta in
             queue.enqueue(ProcessingJob(profile: meta.profileID, session: meta.id))

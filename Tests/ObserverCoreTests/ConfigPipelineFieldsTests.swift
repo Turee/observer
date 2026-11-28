@@ -21,7 +21,7 @@ import Testing
         #expect(config.decodeWarnings.isEmpty)
         let profile = try #require(config.profiles.first)
         #expect(profile == Profile(id: ObserverConfig.defaultProfileID, name: "Default"))
-        #expect(!profile.isConnected)
+        #expect(!BrainEngines.fake.isConnected(profile))
         // Saving writes only the current fields.
         let encoded = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
         for dropped in ["gbrainHome", "managed", "providerBaseURL", "embeddingModel", "factsBackstop", "gbrainPath"] {
@@ -33,22 +33,23 @@ import Testing
         let root = TempRoot()
         var config = ObserverConfig.defaults(paths: root.paths)
         config.userDisplayName = "Ture"
-        try config.addProfile(id: try ProfileID("real"), name: "Real", paths: root.paths) {
-            try $0.set(key: "gbrainURL", value: "http://localhost:7433")
-            try $0.set(key: "gbrainCredentials", value: "~/creds/real.json")
+        let engines = BrainEngines.fake
+        try config.addProfile(id: try ProfileID("real"), name: "Real", paths: root.paths, engines: engines) {
+            try $0.set(key: "url", value: "http://localhost:7433", engines: engines)
+            try $0.set(key: "token", value: "~/creds/real.json", engines: engines)
         }
         let store = ConfigStore(paths: root.paths)
         try store.save(config)
         let loaded = try store.load()
         #expect(loaded == config)
-        #expect(loaded.profile(try ProfileID("real"))?.gbrainCredentialsFile == "~/creds/real.json")
+        #expect(loaded.profile(try ProfileID("real"))?.brain["token"] == "~/creds/real.json")
     }
 
     @Test func blankConnectionFieldsMeanNotConnected() throws {
         let json = #"{"profiles":[{"id":"a","gbrainURL":"  ","gbrainCredentialsFile":""}],"userDisplayName":"  "}"#
         let config = try JSONDecoder().decode(ObserverConfig.self, from: Data(json.utf8))
         let profile = try #require(config.profiles.first)
-        #expect(profile.gbrainURL == nil && profile.gbrainCredentialsFile == nil)
+        #expect(profile.brain == BrainConnection(kind: "gbrain"))
         #expect(config.userDisplayName == "Minä")
     }
 
@@ -59,15 +60,16 @@ import Testing
         #expect(config.userDisplayName == "Ture")
         #expect(throws: ObserverError.self) { try config.set(key: "userDisplayName", value: " ") }
         #expect(throws: ObserverError.self) { try config.set(key: "gbrainPath", value: "/x") }
+        let engines = BrainEngines.fake
         var profile = try #require(config.profiles.first)
-        try profile.set(key: "gbrainURL", value: "https://brain.example/mcp")
-        try profile.set(key: "gbrainCredentials", value: "/c.json")
-        #expect(profile.gbrainURL == "https://brain.example" && profile.isConnected)
-        try profile.set(key: "gbrainURL", value: "")
-        #expect(profile.gbrainURL == nil && !profile.isConnected)
-        #expect(throws: ObserverError.self) { try profile.set(key: "gbrainURL", value: "brain:7433") }
-        #expect(throws: ObserverError.self) { try profile.set(key: "managed", value: "false") }
+        try profile.set(key: "url", value: "https://brain.example/", engines: engines)
+        try profile.set(key: "token", value: "/c.json", engines: engines)
+        #expect(profile.brain["url"] == "https://brain.example" && engines.isConnected(profile))
+        try profile.set(key: "url", value: "", engines: engines)
+        #expect(profile.brain["url"] == nil && !engines.isConnected(profile))
+        #expect(throws: ObserverError.self) { try profile.set(key: "url", value: "bad", engines: engines) }
+        #expect(throws: ObserverError.self) { try profile.set(key: "managed", value: "false", engines: engines) }
         config.profiles[0] = profile
-        #expect(config.validate(paths: root.paths).contains { $0.contains("both") })
+        #expect(config.validate(paths: root.paths, engines: engines).contains { $0.contains("both") })
     }
 }

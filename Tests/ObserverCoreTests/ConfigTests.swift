@@ -49,7 +49,7 @@ import Testing
         #expect(config.version == 1)
         #expect(config.activeProfileID.rawValue == "default")
         #expect(config.profiles.count == 1)
-        #expect(config.profiles[0].gbrainURL == nil && !config.profiles[0].isConnected)
+        #expect(config.profiles[0].brain == BrainConnection() && !BrainEngines.fake.isConnected(config.profiles[0]))
         #expect(config.llm.baseURL == "http://127.0.0.1:11434/v1")
         #expect(config.llm.model == "qwen3.8-flash-next")
         #expect(config.llm.apiKeyFile == "~/.config/observer/llm.api-key")
@@ -57,7 +57,7 @@ import Testing
         #expect(config.stt.model == "whisper-fi")
         #expect(config.stt.language == "fi")
         #expect(config.stt.apiKeyFile == nil)
-        #expect(config.validate(paths: root.paths).isEmpty)
+        #expect(config.validate(paths: root.paths, engines: .fake).isEmpty)
     }
 
     @Test func missingFileGivesDefaultsWithoutWriting() throws {
@@ -71,7 +71,7 @@ import Testing
         let root = TempRoot()
         let store = ConfigStore(paths: root.paths)
         var config = ObserverConfig.defaults(paths: root.paths)
-        try config.addProfile(id: ProfileID("work"), name: "Work", paths: root.paths)
+        try config.addProfile(id: ProfileID("work"), name: "Work", paths: root.paths, engines: .fake)
         try config.set(key: "stt.apiKeyFile", value: "/keys/stt")
         try store.save(config)
         #expect(try store.load() == config)
@@ -129,28 +129,32 @@ import Testing
         let root = TempRoot()
         var config = ObserverConfig.defaults(paths: root.paths)
         let work = try ProfileID("work")
-        try config.addProfile(id: work, name: "Work", paths: root.paths) {
-            try $0.set(key: "gbrainURL", value: "http://127.0.0.1:7433/mcp/")
-            try $0.set(key: "gbrainCredentials", value: "/keys/work.json")
+        let engines = BrainEngines.fake
+        try config.addProfile(id: work, name: "Work", paths: root.paths, engines: engines) {
+            try $0.set(key: "url", value: "http://one/", engines: engines)
+            try $0.set(key: "token", value: "/keys/work.json", engines: engines)
         }
-        #expect(config.profile(work)?.gbrainURL == "http://127.0.0.1:7433")
-        #expect(config.profile(work)?.isConnected == true)
-        #expect(throws: ObserverError.self) { try config.addProfile(id: work, name: "again", paths: root.paths) }
+        #expect(config.profile(work)?.brain["url"] == "http://one")
+        #expect(config.profile(work).map(engines.isConnected) == true)
         #expect(throws: ObserverError.self) {
-            try config.addProfile(id: ProfileID("rel"), name: "r", paths: root.paths) {
-                try $0.set(key: "gbrainURL", value: "http://127.0.0.1:7433")
-                try $0.set(key: "gbrainCredentials", value: "relative/creds.json")
+            try config.addProfile(id: work, name: "again", paths: root.paths, engines: engines)
+        }
+        // The engine refuses a value, or two profiles on one store.
+        #expect(throws: ObserverError.self) {
+            try config.addProfile(id: ProfileID("bad"), name: "b", paths: root.paths, engines: engines) {
+                try $0.set(key: "url", value: "http://bad", engines: engines)
             }
         }
         #expect(throws: ObserverError.self) {
-            try config.addProfile(id: ProfileID("ftp"), name: "f", paths: root.paths) {
-                try $0.set(key: "gbrainURL", value: "ftp://brain")
+            try config.addProfile(id: ProfileID("same"), name: "s", paths: root.paths, engines: engines) {
+                try $0.set(key: "url", value: "http://one", engines: engines)
+                try $0.set(key: "token", value: "/keys/same.json", engines: engines)
             }
         }
         // Half a connection is refused.
         #expect(throws: ObserverError.self) {
-            try config.addProfile(id: ProfileID("half"), name: "h", paths: root.paths) {
-                try $0.set(key: "gbrainURL", value: "http://127.0.0.1:7433")
+            try config.addProfile(id: ProfileID("half"), name: "h", paths: root.paths, engines: engines) {
+                try $0.set(key: "url", value: "http://two", engines: engines)
             }
         }
         try config.useProfile(work)
@@ -161,43 +165,6 @@ import Testing
         #expect(throws: ObserverError.self) { try config.useProfile(ProfileID("nope")) }
     }
 
-    /// Profiles never share a credentials file (through case or a symlink) nor a
-    /// server (whatever the client): each profile is its own brain.
-    @Test func profilesCannotShareACredential() throws {
-        let root = TempRoot()
-        let directory = root.url.appending(path: "creds")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        func credential(_ name: String, client: String) throws -> String {
-            let url = directory.appending(path: name)
-            try Data(#"{"client_id":"\#(client)","client_secret":"s","mcp_url":"http://127.0.0.1:7533/mcp"}"#.utf8)
-                .write(to: url)
-            return url.path
-        }
-        let first = try credential("A.json", client: "gbrain_cl_one")
-        let copy = try credential("copy.json", client: "gbrain_cl_one")
-        let other = try credential("other.json", client: "gbrain_cl_two")
-        let link = directory.appending(path: "link.json")
-        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: first)
-        var config = ObserverConfig.defaults(paths: root.paths)
-        func add(_ id: String, url: String = "http://127.0.0.1:7533", file: String) throws {
-            try config.addProfile(id: ProfileID(id), name: id, paths: root.paths) {
-                try $0.set(key: "gbrainURL", value: url)
-                try $0.set(key: "gbrainCredentials", value: file)
-            }
-        }
-        try add("a", file: first)
-        for (id, file) in [("b", directory.appending(path: "a.json").path), ("c", link.path), ("d", copy)] {
-            #expect(throws: ObserverError.self, "\(id)") { try add(id, file: file) }
-        }
-        // The same server under another spelling, even with another client, would share a brain.
-        #expect(throws: ObserverError.self) { try add("f", url: "http://localhost:7533/", file: other) }
-        #expect(throws: ObserverError.self) { try add("g", file: other) }
-        // Another client on another server is fine.
-        try add("e", url: "http://127.0.0.1:7534", file: other)
-        #expect(config.profiles.map(\.id.rawValue) == ["default", "a", "e"])
-        #expect(config.validate(paths: root.paths).isEmpty)
-    }
-
     /// Review finding: a new profile with a removed profile's id inherited its sessions and voice prints.
     @Test func refusesToReuseALeftoverProfileDirectory() throws {
         let root = TempRoot()
@@ -206,7 +173,7 @@ import Testing
         try FileManager.default.createDirectory(
             at: root.paths.sessionsDirectory(work), withIntermediateDirectories: true)
         #expect(throws: ObserverError.self) {
-            try config.addProfile(id: work, name: "Work", paths: root.paths)
+            try config.addProfile(id: work, name: "Work", paths: root.paths, engines: .fake)
         }
         #expect(config.profile(work) == nil)
     }
@@ -231,7 +198,7 @@ import Testing
         config.llm.baseURL = "not a url"
         config.stt.model = ""
         config.version = 99
-        let issues = config.validate(paths: root.paths)
+        let issues = config.validate(paths: root.paths, engines: .fake)
         #expect(issues.count == 3)
     }
 }

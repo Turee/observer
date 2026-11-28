@@ -200,25 +200,29 @@ public final class ProcessingQueue {
 
 /// English names of the pipeline stages for the UI.
 public enum StageText {
+    /// What a profile's memory engine is called when its name is not at hand.
+    public static let genericBrain = "the memory engine"
+
     /// "Transcribing"; "Reading the image" for the `transcribed` stage of a session saved from an image.
-    public static func running(_ stage: PipelineStage, image: Bool = false) -> String {
+    /// `brain` is the name of the profile's memory engine (``BrainEngines/name(for:)``).
+    public static func running(_ stage: PipelineStage, image: Bool = false, brain: String = genericBrain) -> String {
         switch stage {
         case .recorded: "Recording"
         case .transcribed: image ? "Reading the image" : "Transcribing"
         case .reviewed: "Reviewing the transcript"
         case .summarized: "Summarising"
-        case .ingested: "Saving to gbrain"
+        case .ingested: "Saving to \(brain)"
         }
     }
 
     /// "Transcription failed"; "Reading the image failed" for a session saved from an image.
-    public static func failed(_ stage: PipelineStage?, image: Bool = false) -> String {
+    public static func failed(_ stage: PipelineStage?, image: Bool = false, brain: String = genericBrain) -> String {
         switch stage {
         case .recorded?: "Recording failed"
         case .transcribed?: image ? "Reading the image failed" : "Transcription failed"
         case .reviewed?: "Review failed"
         case .summarized?: "Summary failed"
-        case .ingested?: "Saving to gbrain failed"
+        case .ingested?: "Saving to \(brain) failed"
         case nil: "Processing failed"
         }
     }

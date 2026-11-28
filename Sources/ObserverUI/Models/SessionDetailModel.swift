@@ -273,7 +273,7 @@ public final class SessionDetailModel {
         case .unchanged: break
         case .skipped(let reason): text += "; no voice print (\(reason))"
         }
-        if result.ingestionPending { text += ". Updating the gbrain page…" }
+        if result.ingestionPending { text += ". Updating the page in the memory engine…" }
         return text
     }
 }

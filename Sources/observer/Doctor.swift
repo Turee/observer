@@ -5,7 +5,7 @@ import ObserverDiarization
 
 struct Doctor: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Check configuration, prompts, endpoints, key files and each profile's gbrain connection.",
+        abstract: "Check configuration, prompts, endpoints, key files and each profile's memory engine connection.",
         discussion: "Never prints a key, a secret or a token. A profile that is not connected is reported, not counted as a failure.")
 
     @Option(help: "Seconds to wait for each endpoint.") var timeout: Double = 3
@@ -20,7 +20,7 @@ struct Doctor: AsyncParsableCommand {
 
         let paths = paths()
         info("root \(paths.root.path)")
-        let store = ConfigStore(paths: paths)
+        let store = ConfigStore(paths: paths, brainKind: brainBackend().defaultKind)
         let result: ConfigStore.LoadResult
         do {
             result = try store.loadWithWarnings()
@@ -30,7 +30,7 @@ struct Doctor: AsyncParsableCommand {
         }
         report(true, result.isDefault ? "config: no config.json yet, using defaults" : "config: \(paths.configFile.path) parsed")
         for warning in result.warnings { report(false, "config: \(warning)") }
-        let issues = result.config.validate(paths: paths)
+        let issues = result.config.validate(paths: paths, engines: brainBackend())
         report(issues.isEmpty, issues.isEmpty ? "config: valid" : "config: \(issues.joined(separator: "; "))")
         let config = result.config
         info("active profile \(config.activeProfileID) (\(config.profiles.count) profile(s))")
@@ -61,7 +61,10 @@ struct Doctor: AsyncParsableCommand {
             let label = "profile \(profile.id) \(brain.name(for: profile))"
             switch check.outcome {
             case .notConfigured:
-                info("\(label): not connected (observer profiles set \(profile.id) --gbrain-url URL --gbrain-credentials FILE)")
+                let options = (brain.engine(for: profile)?.settings ?? []).filter(\.isRequired).map {
+                    "--setting \($0.key)=\($0.isFilePath ? "FILE" : $0.key.uppercased())"
+                }
+                info("\(label): not connected (observer profiles set \(profile.id) \(options.joined(separator: " ")))")
             case .connected: report(true, "\(label): \(check.summary)")
             case .limited, .failed: report(false, "\(label): \(check.summary)")
             }

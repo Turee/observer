@@ -39,8 +39,12 @@ enum SampleData {
                 contents.contains(.failed)
                     ? Profile(id: work, name: "Työ")
                     : Profile(
-                        id: work, name: "Työ", gbrainURL: "http://127.0.0.1:7433",
-                        gbrainCredentialsFile: "~/.config/observer/tyo-gbrain.json"),
+                        id: work, name: "Työ",
+                        brain: BrainConnection(
+                            kind: "gbrain",
+                            settings: [
+                                urlKey: "http://127.0.0.1:7433", "credentialsFile": "~/.config/observer/tyo-gbrain.json",
+                            ])),
                 Profile(id: home, name: "Koti"),
             ])
         config.userDisplayName = "Ture"
@@ -296,6 +300,9 @@ enum SampleData {
             clips: [SpeakerClip(track: .system, start: 30, end: 33)]),
     ]
 
+    /// The gbrain server URL's setting key, as the gbrain engine names it.
+    static let urlKey = "url"
+
     /// What the pipeline stores for a profile without a gbrain server (the
     /// text of ``BrainNotConnected/message`` from the gbrain backend).
     static func notConnected(_ profile: ProfileID) -> String {
@@ -307,13 +314,12 @@ enum SampleData {
     /// A connection check result for the snapshot's profiles (nothing is
     /// contacted), as the gbrain backend words it.
     static func connection(for profile: Profile) -> BrainConnectionCheck {
-        guard profile.isConnected else {
+        guard let server = profile.brain[urlKey] else {
             return BrainConnectionCheck(
                 profile: profile.id, server: nil, outcome: .notConfigured, summary: "Not connected to a gbrain server")
         }
-        let server = profile.gbrainURL ?? "?"
         return BrainConnectionCheck(
-            profile: profile.id, server: profile.gbrainURL, outcome: .connected,
+            profile: profile.id, server: server, outcome: .connected,
             summary: "Connected to \(server) (gbrain 0.60.740.0) as observer (read, write)",
             details: [
                 "client: observer (gbrain_cl_3fa9)", "grant profile: memory-writer", "scopes: read, write",
@@ -326,7 +332,7 @@ enum SampleData {
         .init(id: .config, title: HealthChecker.title(.config), status: .ok, detail: "2 profile(s); data in ~/Library/Application Support/Observer"),
         .init(id: .speechToText, title: HealthChecker.title(.speechToText), status: .ok, detail: "http://127.0.0.1:8178/v1 answered HTTP 200 in 4 ms"),
         .init(id: .llm, title: HealthChecker.title(.llm), status: .failed, detail: "http://127.0.0.1:11434/v1 is not reachable (The request timed out.)"),
-        .init(id: .gbrain, title: HealthChecker.title(.gbrain), status: .ok, detail: "Työ: Connected to http://127.0.0.1:7433 (gbrain 0.60.740.0) as observer (read, write)\nKoti: Not connected to a gbrain server"),
+        .init(id: .memory, title: HealthChecker.title(.memory, engineNames: ["gbrain"]), status: .ok, detail: "Työ: Connected to http://127.0.0.1:7433 (gbrain 0.60.740.0) as observer (read, write)\nKoti: Not connected to a gbrain server"),
         .init(id: .diarization, title: HealthChecker.title(.diarization), status: .ok, detail: "Installed in ~/Library/Application Support/Observer/models/diarization"),
         .init(id: .prompts, title: HealthChecker.title(.prompts), status: .ok, detail: "Observer.app/Contents/Resources/Observer_ObserverCore.bundle/llm"),
         .init(id: .microphone, title: HealthChecker.title(.microphone), status: .ok, detail: "Allowed"),
