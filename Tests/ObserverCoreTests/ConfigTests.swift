@@ -113,7 +113,10 @@ import Testing
         let root = TempRoot()
         try Data("{}".utf8).write(to: root.paths.configFile)
         let config = try ConfigStore(paths: root.paths).load()
-        #expect(config == ObserverConfig.defaults(paths: root.paths))
+        // A file without `llm` is from before the key file became optional and keeps the default one.
+        var expected = ObserverConfig.defaults(paths: root.paths)
+        expected.llm["apiKeyFile"] = ObserverConfig.legacyLLMKeyFile
+        #expect(config == expected)
     }
 
     @Test func invalidJSONIsAnError() throws {

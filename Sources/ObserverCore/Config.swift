@@ -111,8 +111,13 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
     public var image: ImageConfig
 
     public static let defaultUserDisplayName = "Minä"
-    /// The key file an `llm` object from before providers were named used when
-    /// it gave none; a fresh configuration has no key file.
+    /// The key file the chat model used before providers were named, when the
+    /// configuration gave none. A configuration file from then keeps it: an
+    /// `llm` object of the old shape whose `apiKeyFile` is missing or not a
+    /// string, and a file with no `llm` (or one that is not an object). A
+    /// first-run configuration on the ``ProviderConnection/legacyKind`` provider
+    /// uses it when the file exists (``ConfigStore``); otherwise there is no
+    /// key file, which is what a local server wants.
     public static let legacyLLMKeyFile = "~/.config/observer/llm.api-key"
 
     public init(
@@ -133,13 +138,19 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
     }
 
     /// A fresh configuration with a single profile named "default" on the
-    /// memory engine `brainKind` (the app and the CLI pass
-    /// ``BrainEngines/defaultKind``), not yet connected.
-    public static func defaults(paths: ObserverPaths, brainKind: String = BrainConnection.legacyKind) -> ObserverConfig {
+    /// memory engine `brainKind`, not yet connected, and the chat model and
+    /// speech-to-text on the providers `chatKind` and `speechKind` with no
+    /// settings. The app and the CLI pass their registries' defaults
+    /// (``BrainEngines/defaultKind``, ``ProviderRegistry/defaultKind``).
+    public static func defaults(
+        paths: ObserverPaths, brainKind: String = BrainConnection.legacyKind,
+        chatKind: String = ProviderConnection.legacyKind, speechKind: String = ProviderConnection.legacyKind
+    ) -> ObserverConfig {
         let id = defaultProfileID
         return ObserverConfig(
             activeProfileID: id,
-            profiles: [Profile(id: id, name: "Default", brain: BrainConnection(kind: brainKind))])
+            profiles: [Profile(id: id, name: "Default", brain: BrainConnection(kind: brainKind))],
+            llm: ProviderConnection(kind: chatKind), stt: ProviderConnection(kind: speechKind))
     }
 
     public var activeProfile: Profile? { profile(activeProfileID) }
@@ -187,13 +198,17 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         self.profiles = profiles
         let active = (try? container.decodeIfPresent(String.self, forKey: .activeProfileID)) ?? nil
         activeProfileID = active.flatMap(ProfileID.init(rawValue:)) ?? profiles.first?.id ?? Self.defaultProfileID
-        llm = (try? container.decodeIfPresent(ProviderConnection.self, forKey: .llm)) ?? ProviderConnection()
-        // An `llm` object from before providers were named that gave no key
-        // file used this one; it keeps using it.
-        if let raw = (try? container.decodeIfPresent([String: JSONValue].self, forKey: .llm)) ?? nil,
-            ProviderConnection.isLegacy(raw), raw["apiKeyFile"] == nil
-        {
-            llm["apiKeyFile"] = Self.legacyLLMKeyFile
+        // A file from before providers were named used the default key file
+        // when its `llm` object gave none, when it had no `llm`, or when its
+        // `llm` could not be read (`null` and other values that are not a
+        // string count as no key file); it keeps using it.
+        if let raw = (try? container.decodeIfPresent([String: JSONValue].self, forKey: .llm)) ?? nil {
+            llm = (try? container.decode(ProviderConnection.self, forKey: .llm)) ?? ProviderConnection()
+            if ProviderConnection.isLegacy(raw) {
+                if case .string = raw["apiKeyFile"] {} else { llm["apiKeyFile"] = Self.legacyLLMKeyFile }
+            }
+        } else {
+            llm = ProviderConnection(settings: ["apiKeyFile": Self.legacyLLMKeyFile])
         }
         stt = (try? container.decodeIfPresent(ProviderConnection.self, forKey: .stt)) ?? ProviderConnection()
         let user = ((try? container.decodeIfPresent(String.self, forKey: .userDisplayName)) ?? nil)?
@@ -373,12 +388,34 @@ public struct ConfigStore: Sendable {
     /// The memory engine of the default profile when there is no `config.json`
     /// or it has no profiles (``ObserverConfig/defaults(paths:brainKind:)``).
     public let brainKind: String
+    /// The chat model's provider when there is no `config.json`.
+    public let chatKind: String
+    /// The speech-to-text provider when there is no `config.json`.
+    public let speechKind: String
+    /// Whether a key file exists; asked about ``ObserverConfig/legacyLLMKeyFile``
+    /// when there is no `config.json`.
+    let keyFileExists: @Sendable (String) -> Bool
 
-    /// A store; the app and the CLI pass their registry's ``BrainEngines/defaultKind``
-    /// as `brainKind`, so a first-run profile is on the build's default engine.
-    public init(paths: ObserverPaths, brainKind: String = BrainConnection.legacyKind) {
+    /// A store; the app and the CLI pass their registries' defaults
+    /// (``BrainEngines/defaultKind`` as `brainKind`, the chat and speech
+    /// registries' ``ProviderRegistry/defaultKind`` as `chatKind` and
+    /// `speechKind`), so a first run is on the build's default engine and providers.
+    ///
+    /// Without a `config.json`, a chat model on the
+    /// ``ProviderConnection/legacyKind`` provider uses
+    /// ``ObserverConfig/legacyLLMKeyFile`` when `keyFileExists` says that file
+    /// exists (by default, when it is readable), as it did before a key file
+    /// became optional.
+    public init(
+        paths: ObserverPaths, brainKind: String = BrainConnection.legacyKind,
+        chatKind: String = ProviderConnection.legacyKind, speechKind: String = ProviderConnection.legacyKind,
+        keyFileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.isReadableFile(atPath: expandTilde($0)) }
+    ) {
         self.paths = paths
         self.brainKind = brainKind
+        self.chatKind = chatKind
+        self.speechKind = speechKind
+        self.keyFileExists = keyFileExists
     }
 
     public func load() throws -> ObserverConfig { try loadWithWarnings().config }
@@ -386,7 +423,12 @@ public struct ConfigStore: Sendable {
     public func loadWithWarnings() throws -> LoadResult {
         let url = paths.configFile
         guard FileManager.default.fileExists(atPath: url.path) else {
-            return LoadResult(config: .defaults(paths: paths, brainKind: brainKind), isDefault: true, warnings: [])
+            var config = ObserverConfig.defaults(
+                paths: paths, brainKind: brainKind, chatKind: chatKind, speechKind: speechKind)
+            if config.llm.kind == ProviderConnection.legacyKind, keyFileExists(ObserverConfig.legacyLLMKeyFile) {
+                config.llm["apiKeyFile"] = ObserverConfig.legacyLLMKeyFile
+            }
+            return LoadResult(config: config, isDefault: true, warnings: [])
         }
         let data = try Data(contentsOf: url)
         var config: ObserverConfig

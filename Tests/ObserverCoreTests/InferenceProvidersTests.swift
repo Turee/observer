@@ -47,7 +47,33 @@ import Testing
         #expect(blank.llm["apiKeyFile"] == nil)
         let new = try decode(#"{"llm": {"kind": "openai-compatible", "settings": {"model": "chat-model"}}}"#)
         #expect(new.llm["apiKeyFile"] == nil)
-        #expect(try decode("{}").llm == ProviderConnection())
+        // `null` (or any value that is not a string) was no key file then, and a
+        // file without `llm`, or with one that is not an object, had the default.
+        let null = try decode(#"{"llm": {"baseURL": "https://gw.example/v1", "apiKeyFile": null}}"#)
+        #expect(null.llm["apiKeyFile"] == "~/.config/observer/llm.api-key")
+        #expect(null.llm["baseURL"] == "https://gw.example/v1")
+        let keyed = ProviderConnection(settings: ["apiKeyFile": "~/.config/observer/llm.api-key"])
+        #expect(try decode("{}").llm == keyed)
+        #expect(try decode(#"{"llm": null}"#).llm == keyed)
+        #expect(try decode(#"{"llm": "chat"}"#).llm == keyed)
+        #expect(try decode("{}").stt == ProviderConnection())
+    }
+
+    /// A first run is on the providers the caller names (the build's defaults),
+    /// and uses the old default key file only when it is there.
+    @Test func firstRunUsesTheGivenProvidersAndAnExistingDefaultKeyFile() throws {
+        let root = TempRoot()
+        let elsewhere = ConfigStore(paths: root.paths, chatKind: "alpha", speechKind: "beta", keyFileExists: { _ in true })
+        let fresh = try elsewhere.loadWithWarnings()
+        #expect(fresh.isDefault)
+        #expect(fresh.config.llm == ProviderConnection(kind: "alpha"))
+        #expect(fresh.config.stt == ProviderConnection(kind: "beta"))
+
+        let withKey = ConfigStore(paths: root.paths, keyFileExists: { $0 == "~/.config/observer/llm.api-key" })
+        #expect(try withKey.load().llm == ProviderConnection(settings: ["apiKeyFile": "~/.config/observer/llm.api-key"]))
+        let withoutKey = ConfigStore(paths: root.paths, keyFileExists: { _ in false })
+        #expect(try withoutKey.load().llm == ProviderConnection())
+        #expect(try withoutKey.load() == ObserverConfig.defaults(paths: root.paths))
     }
 
     @Test func newShapeRoundTripsAndOldFilesAreSavedInIt() throws {

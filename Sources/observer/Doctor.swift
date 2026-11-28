@@ -20,7 +20,7 @@ struct Doctor: AsyncParsableCommand {
 
         let paths = paths()
         info("root \(paths.root.path)")
-        let store = ConfigStore(paths: paths, brainKind: brainBackend().defaultKind)
+        let store = configStore(paths: paths)
         let result: ConfigStore.LoadResult
         do {
             result = try store.loadWithWarnings()

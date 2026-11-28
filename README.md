@@ -779,10 +779,12 @@ its settings is optional: a base URL and a model that are not set take the
 defaults above, and without `apiKeyFile` requests carry no Authorization
 header, which is what a local server wants. An `llm` or `stt` object written
 before providers were named (`{"baseURL": …, "model": …, "apiKeyFile": …}`,
-and `language` for `stt`) is read as this provider with those settings; an
-old `llm` object without `apiKeyFile` keeps the key file it used then,
-`~/.config/observer/llm.api-key`. Observer writes the new shape the next time
-it saves. `observer config set llm.provider KIND` chooses another provider
+and `language` for `stt`) is read as this provider with those settings. The
+key file the chat model used then, `~/.config/observer/llm.api-key`, stays in
+use where it was used: by an old `llm` object without `apiKeyFile` (or with
+`null`), by a `config.json` without `llm`, and, when that file exists, by a
+first run with no `config.json` whose chat provider is this one. Observer
+writes the new shape the next time it saves. `observer config set llm.provider KIND` chooses another provider
 (and clears the previous one's settings), and `observer config set llm.<key>
 <value>` sets one of its settings, so `llm.baseURL`, `llm.model`,
 `llm.apiKeyFile`, `stt.baseURL`, `stt.model`, `stt.language` and

@@ -119,9 +119,11 @@ public final class AppModel {
         self.autoTick = autoTick
         var problem: String?
         let brainKind = services.health.brain.defaultKind
-        var config = ObserverConfig.defaults(paths: paths, brainKind: brainKind)
+        let chatKind = services.health.providers.chat.defaultKind
+        let speechKind = services.health.providers.speech.defaultKind
+        var config = ObserverConfig.defaults(paths: paths, brainKind: brainKind, chatKind: chatKind, speechKind: speechKind)
         do {
-            config = try ConfigStore(paths: paths, brainKind: brainKind).load()
+            config = try ConfigStore(paths: paths, brainKind: brainKind, chatKind: chatKind, speechKind: speechKind).load()
         } catch {
             problem = "config.json could not be read, so defaults are used: \(ProcessingQueue.describe(error))"
         }

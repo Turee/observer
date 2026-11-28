@@ -32,6 +32,14 @@ func brainBackend() -> BrainEngines { LiveBrain.backend() }
 /// the same ones the live pipeline uses (``LiveInference``).
 func inferenceProviders() -> InferenceProviders { LiveInference.providers() }
 
+/// The configuration store, putting a first run on this build's default memory engine and providers.
+func configStore(paths: ObserverPaths) -> ConfigStore {
+    let providers = inferenceProviders()
+    return ConfigStore(
+        paths: paths, brainKind: brainBackend().defaultKind,
+        chatKind: providers.chat.defaultKind, speechKind: providers.speech.defaultKind)
+}
+
 /// "llm.provider, llm.baseURL, llm.model, …" for the help text of `config set`:
 /// each role's provider key and the settings of every provider of that role.
 func settableConfigKeys(_ providers: InferenceProviders) -> String {
@@ -101,7 +109,7 @@ func settableProfileKeys(_ engines: BrainEngines) -> String {
 }
 
 func loadConfig() throws -> (ConfigStore, ObserverConfig) {
-    let store = ConfigStore(paths: paths(), brainKind: brainBackend().defaultKind)
+    let store = configStore(paths: paths())
     let result = try store.loadWithWarnings()
     for warning in result.warnings { FileHandle.standardError.write(Data("warning: \(warning)\n".utf8)) }
     return (store, result.config)
