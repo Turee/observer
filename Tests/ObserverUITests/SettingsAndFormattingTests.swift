@@ -258,7 +258,15 @@ import Testing
         #expect(!row(meta).hasTranscript)
         meta.mark(.ingested, .blocked, error: "profile work is not connected to a gbrain server")
         #expect(row(meta).status == .notConnected(message: "profile work is not connected to a gbrain server"))
-        #expect(row(meta).statusText == "Not sent to gbrain")
+        #expect(row(meta).statusText == "Not sent to the memory engine")
+        // The row names the profile's engine when it is given.
+        let named = SessionRow.make(
+            meta: meta, directory: directory, recordingID: nil, position: nil, failure: nil, notesTitle: nil,
+            brainName: "Markdown folder", fileExists: { _ in false })
+        #expect(named.statusText == "Not sent to Markdown folder")
+        #expect(named.statusDetail(now: Date()) == "Connect this profile to Markdown folder in Settings › Profiles, then retry.")
+        #expect(StageText.running(.ingested, brain: "Markdown folder") == "Saving to Markdown folder")
+        #expect(StageText.failed(.ingested, brain: "Markdown folder") == "Saving to Markdown folder failed")
         #expect(row(meta).canRetry && !row(meta).isFailed)
     }
 

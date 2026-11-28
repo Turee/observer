@@ -236,7 +236,7 @@ struct SpeakersTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Play a sample to hear who a speaker is. Naming a speaker saves their voice print in this profile, so later meetings recognise them, and updates the transcript, the summary and the gbrain page.")
+            Text("Play a sample to hear who a speaker is. Naming a speaker saves their voice print in this profile, so later meetings recognise them, and updates the transcript, the summary and the page in \(model.row?.brainName ?? StageText.genericBrain).")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

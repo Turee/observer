@@ -11,10 +11,10 @@ struct ChatCommand: AsyncParsableCommand {
         discussion: """
             Shows the session's review chat (the reviewer's first message and the conversation since), then reads \
             your messages until end of input or /quit. -m sends one message and exits. A meeting that was \
-            summarised and sent to gbrain without a review has a chat too: say what the transcript got wrong. \
+            summarised and sent to the memory engine without a review has a chat too: say what the transcript got wrong. \
             --delete removes the conversation (corrections and answers stay). The agent can correct terms \
             on your word (also in the summary, and in the glossary for later meetings), answer or dismiss its \
-            questions, and send the meeting as it is; it only reads gbrain. When an answer lets the meeting go on, \
+            questions, and send the meeting as it is; it only reads the memory engine. When an answer lets the meeting go on, \
             or a summarised meeting's page must be sent again, run `observer process <session>` (the app does this \
             itself). The chat is kept in review-chat.json in the session folder.
             """)
@@ -106,7 +106,7 @@ struct ChatCommand: AsyncParsableCommand {
                     let open = turn.review.openQuestions.count
                     if open > 0 { print("(\(open) question(s) still open)") }
                     if turn.needsProcessing {
-                        print("run `observer process \(session)` to summarise the meeting and update its gbrain page")
+                        print("run `observer process \(session)` to summarise the meeting and update its page in the memory engine")
                     }
                 }
             }

@@ -78,7 +78,7 @@ struct StatusHeader: View {
         }
         if let progress = app.queue.current {
             let image = app.sessions.first { $0.id == progress.job.session }?.hasImage ?? false
-            return StageText.running(progress.stage, image: image)
+            return StageText.running(progress.stage, image: image, brain: app.brainName(for: progress.job.profile))
         }
         if app.needsAttention { return "Needs attention" }
         if !app.inputRequests.isEmpty { return "Questions about a transcript" }

@@ -128,7 +128,7 @@ struct GeneralSettings: View {
         VStack(alignment: .leading, spacing: 22) {
             SettingsGroup(
                 title: "You",
-                footnote: "Your microphone track is labelled with this name in transcripts, summaries and gbrain pages."
+                footnote: "Your microphone track is labelled with this name in transcripts, summaries and the pages sent to the memory engine."
             ) {
                 HStack(spacing: 8) {
                     Text("Display name")
@@ -149,7 +149,7 @@ struct GeneralSettings: View {
             }
             SettingsGroup(
                 title: "Transcript review",
-                footnote: "After transcription the chat model fixes misheard terms and asks about the ones it cannot settle. A meeting with open questions waits this long for your answers in its review chat, then is summarised and sent to gbrain anyway; answers given later still update the page."
+                footnote: "After transcription the chat model fixes misheard terms and asks about the ones it cannot settle. A meeting with open questions waits this long for your answers in its review chat, then is summarised and sent to its profile's memory engine anyway; answers given later still update the page."
             ) {
                 Toggle(
                     "Review meeting transcripts before summarising",

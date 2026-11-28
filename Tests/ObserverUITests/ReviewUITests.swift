@@ -50,7 +50,7 @@ func makeReviewedMeeting(
     func row(_ meta: SessionMeta, now: Date, waits: Bool = true, files: Set<String> = [SessionReview.fileName]) -> SessionRow {
         SessionRow.make(
             meta: meta, directory: URL(fileURLWithPath: "/tmp/x"), recordingID: nil, position: nil, failure: nil,
-            notesTitle: nil, now: now, reviewWaits: waits, fileExists: { files.contains($0) })
+            notesTitle: nil, now: now, reviewWaits: waits, brainName: "Markdown folder", fileExists: { files.contains($0) })
     }
 
     @Test func aWaitingMeetingNeedsInputWithItsDeadlineAndOpensOnTheChat() throws {
@@ -61,7 +61,7 @@ func makeReviewedMeeting(
         let waiting = row(meta, now: now.addingTimeInterval(60))
         #expect(waiting.status == .needsInput(questions: 2, deadline: deadline))
         #expect(waiting.statusText == "Needs your answers")
-        #expect(waiting.statusDetail(now: now)?.contains("2 questions about the transcript. Sent to gbrain") == true)
+        #expect(waiting.statusDetail(now: now)?.contains("2 questions about the transcript. Sent to Markdown folder") == true)
         #expect(waiting.defaultTab == .review)
         #expect(!waiting.canRetry)
 
@@ -70,7 +70,7 @@ func makeReviewedMeeting(
         let unheld = row(meta, now: now, waits: false)
         #expect(unheld.status == .needsInput(questions: 2, deadline: nil))
         #expect(unheld.statusText == "Questions open")
-        #expect(unheld.statusDetail(now: now)?.contains("answers update the gbrain page") == true)
+        #expect(unheld.statusDetail(now: now)?.contains("answers update the page in Markdown folder") == true)
 
         // Without a review file there is no chat to open.
         #expect(row(meta, now: now, files: []).defaultTab == .summary)

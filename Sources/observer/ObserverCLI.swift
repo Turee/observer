@@ -272,7 +272,7 @@ struct Sessions: AsyncParsableCommand {
             abstract: "Delete a session: its folder goes to the Trash.",
             discussion: """
                 The recording, transcript, summary, review and chat of the session go to the Trash. The page it \
-                sent to gbrain, the voice prints enrolled from it and the glossary terms learned from it stay. \
+                sent to the memory engine, the voice prints enrolled from it and the glossary terms learned from it stay. \
                 It waits while the app or another command processes a session, and refuses a session that is \
                 still being recorded. To delete only the review chat, use `observer chat <session> --delete`.
                 """)

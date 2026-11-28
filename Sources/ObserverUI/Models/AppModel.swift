@@ -273,6 +273,11 @@ public final class AppModel {
 
     // MARK: Sessions
 
+    /// What a profile's memory engine is called in the UI (``BrainEngines/name(for:)``).
+    public func brainName(for profile: ProfileID) -> String {
+        config.profile(profile).map(engines.name(for:)) ?? StageText.genericBrain
+    }
+
     /// Re-reads the active profile's recent sessions from disk.
     public func reloadSessions() {
         let store = SessionStore(paths: paths)
@@ -280,13 +285,14 @@ public final class AppModel {
         let now = services.now()
         let waits = config.review.waitSeconds != nil
         let metas = ((try? store.list(profile: profile)) ?? []).suffix(Self.recentSessionLimit).reversed()
+        let brain = brainName(for: profile)
         sessions = metas.map { meta in
             let directory = store.directory(for: meta)
             return SessionRow.make(
                 meta: meta, directory: directory, recordingID: recording.sessionID,
                 position: queue.position(of: meta.id), failure: queue.failures[meta.id],
                 notesTitle: (try? NotesFile.load(from: directory))?.notes.title, now: now, reviewWaits: waits,
-                deleting: deleting.contains(meta.id),
+                deleting: deleting.contains(meta.id), brainName: brain,
                 fileExists: { FileManager.default.fileExists(atPath: directory.appending(path: $0).path) })
         }
     }
@@ -431,7 +437,8 @@ public final class AppModel {
             if let hint = FailureHint.notice(for: failure.message) { notice = hint }
             guard preferences.notifyWhenProcessed else { return }
             let image = sessions.first { $0.id == job.session }?.hasImage ?? false
-            services.notifications.post(title: StageText.failed(failure.stage, image: image), body: failure.message)
+            services.notifications.post(
+                title: StageText.failed(failure.stage, image: image, brain: brainName(for: job.profile)), body: failure.message)
         }
         clipboard.onSaved = { [unowned self] meta in
             queue.enqueue(ProcessingJob(profile: meta.profileID, session: meta.id))
