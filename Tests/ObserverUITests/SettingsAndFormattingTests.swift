@@ -173,6 +173,12 @@ import Testing
 
     @Test func healthModelRunsEveryCheck() async throws {
         let paths = try makeHome()
+        // A key file of the test's own: the default one exists only on a configured machine.
+        let keyFile = paths.root.appending(path: "key.txt")
+        try Data("test-key\n".utf8).write(to: keyFile)
+        var config = try ConfigStore(paths: paths).load()
+        config.llm.apiKeyFile = keyFile.path
+        try ConfigStore(paths: paths).save(config)
         let harness = Harness(paths: paths)
         let settings = SettingsModel(app: harness.app())
         await settings.runHealthChecks()

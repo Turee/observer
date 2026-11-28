@@ -153,7 +153,7 @@ struct PreviewReviewChat: ReviewChatService {
                 case .fails:
                     continuation.finish(
                         throwing: ObserverError.io(
-                            "http://agentgateway.dokploy.internal/v1/chat/completions: The request timed out."))
+                            "http://127.0.0.1:11434/v1/chat/completions: The request timed out."))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }

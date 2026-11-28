@@ -6,18 +6,18 @@ Usage:
   python3 run_eval.py meeting_10min        # run one sample
   python3 run_eval.py --out DIR --runs 2   # keep outputs in DIR, repeat each sample
 Environment:
-  OBSERVER_LLM_BASE_URL  default http://agentgateway.dokploy.internal/v1
+  OBSERVER_LLM_BASE_URL  default http://127.0.0.1:11434/v1
   OBSERVER_LLM_MODEL     default qwen3.8-flash-next
-  OBSERVER_LLM_KEY_FILE  default ~/.secrets/agentgateway.dokploy.internal.api-key
+  OBSERVER_LLM_KEY_FILE  default ~/.config/observer/llm.api-key
 The key is read from the file at call time and never printed. Requests run strictly one at a time.
 Standard library only.
 """
 import argparse, json, os, re, sys, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BASE = os.environ.get("OBSERVER_LLM_BASE_URL", "http://agentgateway.dokploy.internal/v1")
+BASE = os.environ.get("OBSERVER_LLM_BASE_URL", "http://127.0.0.1:11434/v1")
 MODEL = os.environ.get("OBSERVER_LLM_MODEL", "qwen3.8-flash-next")
-KEY_FILE = os.path.expanduser(os.environ.get("OBSERVER_LLM_KEY_FILE", "~/.secrets/agentgateway.dokploy.internal.api-key"))
+KEY_FILE = os.path.expanduser(os.environ.get("OBSERVER_LLM_KEY_FILE", "~/.config/observer/llm.api-key"))
 
 # Recommended request parameters (see README.md)
 PARAMS = {

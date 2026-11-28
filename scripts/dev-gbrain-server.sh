@@ -34,7 +34,7 @@
 # The server process gets an empty environment plus the variables below; the
 # gateway key is read from its file at start and passed only in that environment.
 # Env overrides: GBRAIN_DEV_PORT (7533), GBRAIN_DEV_SURFACE (starter),
-#   GBRAIN_DEV_KEY_FILE (~/.secrets/agentgateway.dokploy.internal.api-key),
+#   GBRAIN_DEV_GATEWAY (http://127.0.0.1:11434/v1), GBRAIN_DEV_KEY_FILE (~/.config/observer/llm.api-key),
 #   GBRAIN_DEV_DIR (the state directory above). A second server for a second
 #   profile: GBRAIN_DEV_DIR=/some/other/dir GBRAIN_DEV_PORT=7534 scripts/dev-gbrain-server.sh start
 #   (and the same variables for grant, status and stop).
@@ -48,8 +48,8 @@ PORT="${GBRAIN_DEV_PORT:-7533}"
 SURFACE="${GBRAIN_DEV_SURFACE:-starter}"
 # What tools/list shows, narrower than the surface (verbs|starter|full).
 ADVERTISE="${GBRAIN_DEV_ADVERTISE:-verbs}"
-GATEWAY="http://agentgateway.dokploy.internal/v1"
-KEY_FILE="${GBRAIN_DEV_KEY_FILE:-$HOME/.secrets/agentgateway.dokploy.internal.api-key}"
+GATEWAY="${GBRAIN_DEV_GATEWAY:-http://127.0.0.1:11434/v1}"
+KEY_FILE="${GBRAIN_DEV_KEY_FILE:-$HOME/.config/observer/llm.api-key}"
 EMBED_MODEL="ollama:qwen3-embedding-4b"
 EMBED_DIMS=2560
 CHAT_MODEL="ollama:qwen3.8-flash-next"

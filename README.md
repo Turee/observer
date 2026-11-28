@@ -31,8 +31,9 @@ gbrain), the `observer` CLI and the menu bar app.
    them missing, fetch them once (about 21 MB from Hugging Face) with
    `observer speakers models --download`; without them the other side of a
    meeting is transcribed as one speaker, "Muut".
-2. **Allow Local Network access once.** The LLM gateway
-   (`agentgateway.dokploy.internal`, a LAN address) is reached from inside the
+2. **Allow Local Network access once, if an endpoint is on your LAN.** The
+   default LLM endpoint is `http://127.0.0.1:11434/v1` and needs nothing. An
+   endpoint on another machine in your network is reached from inside the
    app bundle, so macOS's Local Network privacy applies to it; the CLI is not
    affected because Terminal already has it. If processing fails with "The
    Internet connection appears to be offline", or the panel says macOS blocked
@@ -571,6 +572,9 @@ and one real speaker is occasionally split in two.
 from inside the signed bundle (with `$OBSERVER_HOME`'s settings).
 
 ## Licences and attribution
+
+Observer is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
+It uses:
 
 - [FluidAudio](https://github.com/FluidInference/FluidAudio) 0.18.4, Apache-2.0
   (includes fastcluster, BSD, and VBx, Apache-2.0).

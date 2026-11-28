@@ -84,9 +84,9 @@ public struct Profile: Codable, Sendable, Equatable {
 
 /// OpenAI-compatible chat endpoint used for summaries. Stores a key *file path*, never a key.
 public struct LLMConfig: Codable, Sendable, Equatable {
-    public static let defaultBaseURL = "http://agentgateway.dokploy.internal/v1"
+    public static let defaultBaseURL = "http://127.0.0.1:11434/v1"
     public static let defaultModel = "qwen3.8-flash-next"
-    public static let defaultAPIKeyFile = "~/.secrets/agentgateway.dokploy.internal.api-key"
+    public static let defaultAPIKeyFile = "~/.config/observer/llm.api-key"
 
     public var baseURL: String
     public var model: String

@@ -61,7 +61,7 @@ enum SampleData {
             failed.mark(.transcribed, .done)
             failed.mark(
                 .summarized, .failed,
-                error: "http://agentgateway.dokploy.internal/v1/chat/completions: The request timed out.")
+                error: "http://127.0.0.1:11434/v1/chat/completions: The request timed out.")
             try store.update(failed)
             var blocked = try store.create(
                 profile: work, kind: .meeting, title: "Budjettikatsaus", startedAt: now.addingTimeInterval(-5 * 3600))
@@ -325,7 +325,7 @@ enum SampleData {
     static let health: [HealthCheck] = [
         .init(id: .config, title: HealthChecker.title(.config), status: .ok, detail: "2 profile(s); data in ~/Library/Application Support/Observer"),
         .init(id: .speechToText, title: HealthChecker.title(.speechToText), status: .ok, detail: "http://127.0.0.1:8178/v1 answered HTTP 200 in 4 ms"),
-        .init(id: .llm, title: HealthChecker.title(.llm), status: .failed, detail: "http://agentgateway.dokploy.internal/v1 is not reachable (The request timed out.)"),
+        .init(id: .llm, title: HealthChecker.title(.llm), status: .failed, detail: "http://127.0.0.1:11434/v1 is not reachable (The request timed out.)"),
         .init(id: .gbrain, title: HealthChecker.title(.gbrain), status: .ok, detail: "Työ: Connected to http://127.0.0.1:7433 (gbrain 0.60.740.0) as observer (read, write)\nKoti: Not connected to a gbrain server"),
         .init(id: .diarization, title: HealthChecker.title(.diarization), status: .ok, detail: "Installed in ~/Library/Application Support/Observer/models/diarization"),
         .init(id: .prompts, title: HealthChecker.title(.prompts), status: .ok, detail: "Observer.app/Contents/Resources/Observer_ObserverCore.bundle/llm"),

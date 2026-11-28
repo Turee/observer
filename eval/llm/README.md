@@ -13,7 +13,7 @@ Files
 - `prompts/reduce.system.txt`, `prompts/reduce.user.txt` - merge step for chunked meetings. Placeholders: `{{DATE}}`, `{{WEEKDAY}}`, `{{PARTS}}`.
 - `prompts/image.system.txt`, `prompts/image.user.txt` - reading a saved image into a text record (not run by `run_eval.py`; the image follows the user message as an `image_url` part). Placeholders: `{{NOTE}}` (the user's note, or "(no note)"), `{{OCR}}` (the recognised text, or "(no text was recognised)").
 - `schema.json` - the output schema (sent as `response_format`, strict).
-- `samples/` - `meeting_10min`, `meeting_60min` (synthetic), `slack_thread`, each with `.expected.json` (facts the output must contain).
+- `samples/` - `meeting_10min`, `meeting_60min`, `slack_thread`, each with `.expected.json` (facts the output must contain). All three are synthetic: an invented team with invented names, written for this evaluation. No real meeting or message is in them.
 - `run_eval.py` - runs samples one request at a time, validates the schema, runs grounding heuristics and the expected-facts check. `python3 run_eval.py [sample] [--runs N] [--out DIR] [--chunk-words N] [--json-object]`.
 
 Request parameters

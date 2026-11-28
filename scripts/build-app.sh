@@ -88,7 +88,7 @@ PLIST
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 # NSAllowsArbitraryLoads: the speech-to-text and LLM endpoints are user-configured
 # and usually plain http on this machine or the LAN (for example
-# http://agentgateway.dokploy.internal/v1); App Transport Security would block
+# http://127.0.0.1:11434/v1); App Transport Security would block
 # them inside the bundle. The app connects to nothing but the configured endpoints.
 
 # No hardened runtime, matching the capture probe (a hardened runtime would also
