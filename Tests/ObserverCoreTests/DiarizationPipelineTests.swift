@@ -287,7 +287,7 @@ extension PipelineFixture {
 @Suite struct VoicePrintProfileIsolationTests {
     @Test func voicePrintsNeverCrossProfiles() async throws {
         var fixture = PipelineFixture(stt: Voices.stt())
-        try fixture.config.addProfile(id: try ProfileID("work"), name: "Work", paths: fixture.root.paths)
+        try fixture.config.addProfile(id: try ProfileID("work"), name: "Work", paths: fixture.root.paths, engines: .fake)
         let home = fixture.config.activeProfileID
         let work = try ProfileID("work")
 

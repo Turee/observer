@@ -429,8 +429,8 @@ func writeCredentials(
         var profile = Profile(id: try ProfileID("work"), name: "Työ")
         let notConnected = await GbrainConnectionCheck.run(profile: profile, transport: server)
         #expect(notConnected.outcome == .notConfigured)
-        try profile.set(key: "gbrainURL", value: "http://127.0.0.1:7533")
-        try profile.set(key: "gbrainCredentials", value: try writeCredentials(in: root))
+        try profile.set(key: "gbrainURL", value: "http://127.0.0.1:7533", engines: gbrainOnly)
+        try profile.set(key: "gbrainCredentials", value: try writeCredentials(in: root), engines: gbrainOnly)
         let check = await GbrainConnectionCheck.run(profile: profile, transport: server)
         #expect(check.outcome == .connected)
         #expect(check.summary.contains("gbrain 0.60.740.0") && check.summary.contains("observer (read, write)"))
@@ -446,8 +446,8 @@ func writeCredentials(
     @Test func slugFenceThatExcludesObserversPagesIsLimited() async throws {
         let server = FakeGbrainServer()
         var profile = Profile(id: try ProfileID("work"), name: "Työ")
-        try profile.set(key: "gbrainURL", value: "http://127.0.0.1:7533")
-        try profile.set(key: "gbrainCredentials", value: try writeCredentials(in: root))
+        try profile.set(key: "gbrainURL", value: "http://127.0.0.1:7533", engines: gbrainOnly)
+        try profile.set(key: "gbrainCredentials", value: try writeCredentials(in: root), engines: gbrainOnly)
         server.state.withLock { $0.slugPrefixes = ["people/"] }
         let fenced = await GbrainConnectionCheck.run(profile: profile, transport: server)
         guard case .limited(let message) = fenced.outcome else {
@@ -517,8 +517,7 @@ func writeCredentials(
         }
         #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "ingest.json").path))
 
-        fixture.config.profiles[0].gbrainURL = "http://127.0.0.1:7533"
-        fixture.config.profiles[0].gbrainCredentialsFile = credentials
+        fixture.config.profiles[0].brain = GbrainBackend.connection(url: "http://127.0.0.1:7533", credentialsFile: credentials)
         let sent = try await pipeline().process(profile: meta.profileID, session: meta.id)
         #expect(sent.status.ingested.state == .done)
         #expect(fixture.chat.callCount == 1)  // the summary was not redone
@@ -526,7 +525,7 @@ func writeCredentials(
         #expect(server.state.withLock { $0.pages[slug] } != nil)
         let report = try JSONDecoder().decode(
             IngestReport.self, from: Data(contentsOf: directory.appending(path: IngestReport.fileName)))
-        #expect(report.server == "http://127.0.0.1:7533" && report.status == "created_or_updated" && report.revision != nil)
+        #expect(report.destination == "http://127.0.0.1:7533" && report.engine == "gbrain" && report.status == "created_or_updated" && report.revision != nil)
 
         // --from ingested sends the same page again: a no-op on the server.
         let again = try await pipeline().process(profile: meta.profileID, session: meta.id, from: .ingested)

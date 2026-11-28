@@ -65,8 +65,7 @@ import Testing
     @Test func launchQueuesSessionsWaitingForAServerOnlyWhenConnected() async throws {
         let paths = try makeHome(profiles: ["work", "home"])
         var config = try ConfigStore(paths: paths).load()
-        config.profiles[1].gbrainURL = "http://127.0.0.1:7533"
-        config.profiles[1].gbrainCredentialsFile = "/tmp/home-creds.json"
+        config.profiles[1].brain = BrainConnection(kind: "gbrain", settings: ["url": "http://127.0.0.1:7533", "credentialsFile": "/tmp/home-creds.json"])
         try ConfigStore(paths: paths).save(config)
         let store = SessionStore(paths: paths)
         var waiting: [SessionID] = []

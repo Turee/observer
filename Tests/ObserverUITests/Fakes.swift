@@ -425,7 +425,7 @@ struct Harness {
             clipPlayer: clipPlayer, clipboard: clipboard, system: system, activity: activity, loginItem: loginItem,
             notifications: notifications,
             health: HealthChecker(
-                transport: transport, brain: FakeBrainBackend(), diarizationModels: { _, _ in (true, "/models") },
+                transport: transport, brain: BrainEngines([FakeBrainBackend()]), diarizationModels: { _, _ in (true, "/models") },
                 prompts: { "/prompts" }),
             discard: SessionRemoval.erase, now: { clock.now })
     }
@@ -434,11 +434,24 @@ struct Harness {
 
 }
 
-/// A knowledge base without a network: nothing is written or searched, and in
+/// A memory engine registered as `gbrain` (the kind profiles get by default),
+/// with gbrain's two settings, `url` and `credentialsFile`, and no network:
+/// nothing is written or searched, a URL loses a trailing `/mcp`, and in
 /// connection checks a profile whose server URL contains "broken" fails, any
 /// other configured one is connected.
-struct FakeBrainBackend: BrainBackend {
-    func name(for profile: Profile) -> String { "fake" }
+struct FakeBrainBackend: BrainEngine {
+    var kind: String { "gbrain" }
+    var name: String { "gbrain" }
+    var settings: [BrainSetting] {
+        [
+            BrainSetting(key: "url", label: "gbrain server", placeholder: "http://127.0.0.1:7433"),
+            BrainSetting(key: "credentialsFile", label: "Credentials file", isFilePath: true),
+        ]
+    }
+
+    func normalize(_ value: String, for setting: BrainSetting) throws -> String {
+        setting.key == "url" && value.hasSuffix("/mcp") ? String(value.dropLast(4)) : value
+    }
 
     func ingestor(for profile: Profile) throws -> any BrainIngesting {
         throw BrainNotConnected(profile: profile.id, message: "not connected")
@@ -449,7 +462,7 @@ struct FakeBrainBackend: BrainBackend {
     }
 
     func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
-        guard let url = profile.gbrainURL else {
+        guard let url = profile.brain["url"] else {
             return BrainConnectionCheck(
                 profile: profile.id, server: nil, outcome: .notConfigured, summary: "Not connected to a gbrain server")
         }

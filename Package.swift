@@ -20,16 +20,17 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.4", traits: ["Diarizer"]),
     ],
     targets: [
-        // The ports (SpeechTranscribing, ChatCompleting, BrainBackend, SpeakerDiarizing,
+        // The ports (SpeechTranscribing, ChatCompleting, BrainBackend and BrainEngine, SpeakerDiarizing,
         // TranscriptReviewing, TextRecognizing, ImageReading), the domain, configuration,
-        // the session store and the pipeline. It names no adapter: those are the targets below.
+        // the session store, the pipeline and BrainEngines (the memory engine registry). It names
+        // no adapter: those are the targets below.
         .target(
             name: "ObserverCore",
             // Copies of eval/llm/prompts and eval/llm/schema.json (a test keeps them identical).
             // scripts/build-app.sh puts the resource bundle in Observer.app/Contents/Resources.
             resources: [.copy("Resources/llm")]
         ),
-        // The gbrain BrainBackend: the server client (OAuth client credentials, MCP over
+        // The gbrain memory engine (a BrainEngine): its settings, the server client (OAuth client credentials, MCP over
         // HTTP), the page writer, search and the connection check.
         .target(
             name: "ObserverGbrain",
@@ -68,7 +69,7 @@ let package = Package(
             dependencies: ["ObserverCore"],
             resources: [.copy("Resources/review")]
         ),
-        // The composition root: the live memory backend, PipelineServices, reviewer and
+        // The composition root: the registered memory engines (LiveBrain.swift), PipelineServices, reviewer and
         // review chat, wired from the adapters above. Only the CLI and the app's live
         // wiring use it; they reach the adapters only through it.
         .target(

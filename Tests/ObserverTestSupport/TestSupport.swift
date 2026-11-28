@@ -218,6 +218,60 @@ package struct FakeBrainBackend: BrainBackend {
     }
 }
 
+/// A memory engine for registry tests, backed by a ``FakeBrainBackend``. Its
+/// settings are a required `url` (a trailing `/` is dropped, a value
+/// containing "bad" is refused, and two profiles may not share one; alias
+/// `address`), a required `token`, and an optional `note`.
+package struct FakeBrainEngine: BrainEngine {
+    package var kind: String
+    package var name: String
+    /// Where the backend calls go.
+    package var backend: FakeBrainBackend
+
+    package init(kind: String = "fake", name: String? = nil, backend: FakeBrainBackend = FakeBrainBackend()) {
+        self.kind = kind
+        self.name = name ?? kind
+        self.backend = backend
+    }
+
+    package var settings: [BrainSetting] {
+        [
+            BrainSetting(key: "url", label: "Server", placeholder: "http://fake", aliases: ["address"]),
+            BrainSetting(key: "token", label: "Token file", isFilePath: true),
+            BrainSetting(key: "note", label: "Note", isRequired: false),
+        ]
+    }
+
+    package func normalize(_ value: String, for setting: BrainSetting) throws -> String {
+        guard setting.key == "url" else { return value }
+        if value.contains("bad") { throw ObserverError.invalidValue("bad url \(value)") }
+        return value.hasSuffix("/") ? String(value.dropLast()) : value
+    }
+
+    package func issues(_ profiles: [Profile]) -> [String] {
+        var seen: [String: ProfileID] = [:]
+        var issues: [String] = []
+        for profile in profiles {
+            guard let url = profile.brain["url"] else { continue }
+            if let other = seen[url] { issues.append("profiles \(other) and \(profile.id) share \(url)") }
+            seen[url] = profile.id
+        }
+        return issues
+    }
+
+    package func ingestor(for profile: Profile) throws -> any BrainIngesting { try backend.ingestor(for: profile) }
+    package func searcher(for profile: Profile) throws -> any BrainSearching { try backend.searcher(for: profile) }
+    package func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
+        await backend.check(profile, timeout: timeout)
+    }
+}
+
+extension BrainEngines {
+    /// A registry of one ``FakeBrainEngine`` registered as `gbrain`, the kind
+    /// profiles get by default, for tests that only need profiles to save.
+    package static var fake: BrainEngines { BrainEngines([FakeBrainEngine(kind: BrainConnection.legacyKind)]) }
+}
+
 /// Audio files for tests.
 package enum TestAudio {
     /// Writes a 16 kHz mono 16-bit WAV of `seconds` (a quiet sine).

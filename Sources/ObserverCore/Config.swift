@@ -1,84 +1,87 @@
 import Foundation
 
 /// A profile: a name, the sessions and voice prints recorded under it, and the
-/// gbrain server its pages are written to.
+/// memory engine its pages are written to (``brain``).
 ///
-/// A profile is connected when both ``gbrainURL`` and
-/// ``gbrainCredentialsFile`` are set; until then its sessions are transcribed
-/// and summarised but not sent anywhere. Configuration files from earlier
-/// versions decode: fields they had that no longer exist (`gbrainHome`,
-/// `managed`, provider and embedding settings, `factsBackstop`) are ignored.
+/// A profile is connected when its engine is part of this build and all the
+/// engine's required settings are set (``BrainEngines/isConnected(_:)``); until
+/// then its sessions are transcribed and summarised but not sent anywhere.
+///
+/// Configuration files from earlier versions decode: a profile with the old
+/// `gbrainURL` and `gbrainCredentialsFile` keys (and no `brain`) is a gbrain
+/// profile with those as its `url` and `credentialsFile` settings, and fields
+/// that no longer exist (`gbrainHome`, `managed`, provider and embedding
+/// settings, `factsBackstop`) are ignored. Saving writes only `brain`.
 public struct Profile: Codable, Sendable, Equatable {
     public var id: ProfileID
     public var name: String
-    /// The gbrain server (`gbrain serve --http`) this profile writes to, for
-    /// example `http://127.0.0.1:7433`; nil = not connected.
-    public var gbrainURL: String?
-    /// Path of the credentials file `gbrain mcp grant ... --credentials-out`
-    /// wrote for this profile (may start with `~`); nil = not connected. Only
-    /// the path is stored; the file is read when a token is needed.
-    public var gbrainCredentialsFile: String?
+    /// The memory engine this profile writes to, and its settings.
+    public var brain: BrainConnection
 
-    public init(id: ProfileID, name: String, gbrainURL: String? = nil, gbrainCredentialsFile: String? = nil) {
+    /// A profile; by default on a ``BrainConnection/legacyKind`` engine with no settings (not connected).
+    public init(id: ProfileID, name: String, brain: BrainConnection = BrainConnection()) {
         self.id = id
         self.name = name
-        self.gbrainURL = gbrainURL
-        self.gbrainCredentialsFile = gbrainCredentialsFile
+        self.brain = brain
     }
 
-    /// True when both the server URL and the credentials file are configured.
-    public var isConnected: Bool { gbrainURL != nil && gbrainCredentialsFile != nil }
-
-    enum CodingKeys: String, CodingKey { case id, name, gbrainURL, gbrainCredentialsFile }
+    enum CodingKeys: String, CodingKey { case id, name, brain }
+    /// The keys of the gbrain connection before profiles named their engine.
+    enum LegacyKeys: String, CodingKey { case gbrainURL, gbrainCredentialsFile }
+    /// The gbrain settings the legacy keys became.
+    static let legacySettings: [(LegacyKeys, String)] = [(.gbrainURL, "url"), (.gbrainCredentialsFile, "credentialsFile")]
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(ProfileID.self, forKey: .id)
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? id.rawValue
-        gbrainURL = Self.nonEmpty(try? container.decodeIfPresent(String.self, forKey: .gbrainURL))
-        gbrainCredentialsFile = Self.nonEmpty(
-            try? container.decodeIfPresent(String.self, forKey: .gbrainCredentialsFile))
+        if let brain = (try? container.decodeIfPresent(BrainConnection.self, forKey: .brain)) ?? nil {
+            self.brain = brain
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            var settings: [String: String] = [:]
+            for (key, setting) in Self.legacySettings {
+                settings[setting] = (try? legacy.decodeIfPresent(String.self, forKey: key)) ?? nil
+            }
+            brain = BrainConnection(kind: BrainConnection.legacyKind, settings: settings)
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(name, forKey: .name)
-        try container.encodeIfPresent(gbrainURL, forKey: .gbrainURL)
-        try container.encodeIfPresent(gbrainCredentialsFile, forKey: .gbrainCredentialsFile)
+        try container.encode(brain, forKey: .brain)
     }
 
-    public static let settableKeys = ["name", "gbrainURL", "gbrainCredentials"]
+    /// The keys every profile has; its engine's settings come on top (``BrainEngines/settableKeys(for:)``).
+    public static let settableKeys = ["name", "engine"]
 
-    /// Sets one of ``settableKeys`` from text (used by `observer profiles set`
-    /// and Settings). An empty `gbrainURL` or `gbrainCredentials` disconnects
-    /// the profile. A URL is normalised (no trailing `/` or `/mcp`); a
-    /// credentials path must be absolute after `~` expansion.
-    public mutating func set(key: String, value: String) throws {
+    /// Sets a key from text (used by `observer profiles set` and Settings):
+    /// `name`, `engine` (a registered kind; changing it clears the previous
+    /// engine's settings), or one of the engine's settings by key or alias,
+    /// checked and normalised by the engine. An empty setting value clears it;
+    /// clearing a required one disconnects the profile.
+    public mutating func set(key: String, value: String, engines: BrainEngines) throws {
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         switch key {
         case "name": name = value.isEmpty ? id.rawValue : value
-        case "gbrainURL":
-            gbrainURL = value.isEmpty ? nil : try BrainServerAddress(value).description
-        case "gbrainCredentials", "gbrainCredentialsFile":
-            guard !value.isEmpty else {
-                gbrainCredentialsFile = nil
-                return
+        case "engine":
+            guard let engine = engines.engine(kind: value) else {
+                throw ObserverError.invalidValue(
+                    "unknown memory engine \(value); this build has: \(engines.all.map(\.kind).joined(separator: ", "))")
             }
-            guard expandTilde(value).hasPrefix("/") else {
-                throw ObserverError.invalidValue("the credentials file must be an absolute path: \(value)")
-            }
-            gbrainCredentialsFile = value
+            if engine.kind != brain.kind { brain = BrainConnection(kind: engine.kind) }
         default:
-            throw ObserverError.invalidValue(
-                "unknown profile key \(key); settable keys: \(Self.settableKeys.joined(separator: ", "))")
+            guard let engine = engines.engine(for: self) else {
+                throw ObserverError.invalidValue(engines.unknownEngineMessage(self))
+            }
+            guard let setting = engine.setting(key) else {
+                throw ObserverError.invalidValue(
+                    "unknown profile key \(key); settable keys: \(engines.settableKeys(for: self).joined(separator: ", "))")
+            }
+            brain[setting.key] = value.isEmpty ? nil : try engine.normalize(value, for: setting)
         }
-    }
-
-    private static func nonEmpty(_ value: String??) -> String? {
-        guard let value = value ?? nil else { return nil }
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
@@ -288,10 +291,12 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
 
     // MARK: Profile management
 
-    /// Adds a profile. `configure` can set the connection (server URL and
-    /// credentials file) before the result is validated.
+    /// Adds a profile on the default engine (``BrainEngines/defaultKind``).
+    /// `configure` can choose another engine and set its settings before the
+    /// result is validated.
     public mutating func addProfile(
-        id: ProfileID, name: String, paths: ObserverPaths, configure: (inout Profile) throws -> Void = { _ in }
+        id: ProfileID, name: String, paths: ObserverPaths, engines: BrainEngines,
+        configure: (inout Profile) throws -> Void = { _ in }
     ) throws {
         guard profile(id) == nil else { throw ObserverError.invalidValue("profile \(id) already exists") }
         // A removed profile leaves its directory (sessions, voice prints) behind;
@@ -302,12 +307,13 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
                 "\(leftover.path) already exists (left by a removed profile \(id)): "
                     + "move or delete it, or choose another id")
         }
-        var candidate = Profile(id: id, name: name.isEmpty ? id.rawValue : name)
+        var candidate = Profile(
+            id: id, name: name.isEmpty ? id.rawValue : name, brain: BrainConnection(kind: engines.defaultKind))
         try configure(&candidate)
         candidate.id = id
         var copy = self
         copy.profiles.append(candidate)
-        if let conflict = copy.validate(paths: paths).first(where: { $0.contains("profile \(id)") || $0.contains(" \(id) ") }) {
+        if let conflict = copy.validate(paths: paths, engines: engines).first(where: { $0.contains("profile \(id)") || $0.contains(" \(id) ") }) {
             throw ObserverError.invalidValue(conflict)
         }
         profiles.append(candidate)
@@ -328,15 +334,17 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
 
     // MARK: Validation
 
-    /// Returns problems with the configuration; an empty array means it is valid.
-    public func validate(paths: ObserverPaths) -> [String] {
+    /// Returns problems with the configuration; an empty array means it is
+    /// valid. The profiles' connections are checked by their engines
+    /// (``BrainEngines/issues(_:)``).
+    public func validate(paths: ObserverPaths, engines: BrainEngines) -> [String] {
         var issues: [String] = []
         if version > Self.currentVersion {
             issues.append("config version \(version) is newer than supported version \(Self.currentVersion)")
         }
         if profiles.isEmpty { issues.append("no profiles defined") }
         if profile(activeProfileID) == nil { issues.append("active profile \(activeProfileID) does not exist") }
-        issues += connectionIssues()
+        issues += engines.issues(profiles)
         for (label, value) in [("llm.baseURL", llm.baseURL), ("stt.baseURL", stt.baseURL)] where !Self.isHTTPURL(value) {
             issues.append("\(label) is not an http(s) URL: \(value)")
         }
@@ -347,46 +355,6 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         issues += diarization.validate()
         issues += review.validate()
         issues += image.validate()
-        return issues
-    }
-
-    /// Problems with the profiles' gbrain connections. Each profile is its own
-    /// brain, so profiles never share a gbrain server (compared by scheme, host
-    /// and port, with `localhost` and `127.0.0.1` the same) nor a credentials
-    /// file (compared after resolving symlinks and ignoring case). Two clients
-    /// on one server would write into the same brain.
-    func connectionIssues() -> [String] {
-        var issues: [String] = []
-        var files: [(ProfileID, String)] = []
-        var servers: [(ProfileID, String)] = []
-        for profile in profiles {
-            if let url = profile.gbrainURL {
-                do {
-                    let server = try BrainServerAddress(url)
-                    for (other, key) in servers where key == server.identityKey {
-                        issues.append(
-                            "profiles \(other) and \(profile.id) use the same gbrain server \(server); "
-                                + "each profile needs its own server so their pages stay in separate brains")
-                    }
-                    servers.append((profile.id, server.identityKey))
-                } catch {
-                    issues.append("profile \(profile.id): \(error)")
-                }
-            }
-            if (profile.gbrainURL == nil) != (profile.gbrainCredentialsFile == nil) {
-                issues.append(
-                    "profile \(profile.id): set both the gbrain server URL and the credentials file, or neither")
-            }
-            guard let file = profile.gbrainCredentialsFile else { continue }
-            if !expandTilde(file).hasPrefix("/") {
-                issues.append("profile \(profile.id): the credentials file must be an absolute path: \(file)")
-            }
-            let key = pathIdentityKey(file)
-            for (other, otherKey) in files where otherKey == key {
-                issues.append("profiles \(other) and \(profile.id) use the same gbrain credentials file \(file)")
-            }
-            files.append((profile.id, key))
-        }
         return issues
     }
 

@@ -101,6 +101,8 @@ public final class AppModel {
     public let queue: ProcessingQueue
     public let clipboard: ClipboardModel
     @ObservationIgnored public let services: AppServices
+    /// The memory engines profiles can use (the health checker's).
+    public var engines: BrainEngines { services.health.brain }
     @ObservationIgnored private let autoTick: Bool
     @ObservationIgnored private var reviewClock: Task<Void, Never>?
     /// When the clock last queued each session, so a run that waits again is
@@ -175,10 +177,10 @@ public final class AppModel {
                         queue.recordFailure(session: meta.id, .init(stage: failed, message: message))
                         if let hint = FailureHint.notice(for: message) { notice = hint }
                     }
-                } else if meta.status.ingested.state == .blocked, !profile.isConnected,
+                } else if meta.status.ingested.state == .blocked, !engines.isConnected(profile),
                     Pipeline.stages.dropLast().allSatisfy({ meta.status[$0].state == .done })
                 {
-                    // Waiting for a gbrain server: nothing to do until the profile is connected.
+                    // Waiting for a connection: nothing to do until the profile is connected.
                     continue
                 } else if meta.status.reviewed.state == .blocked, !reviewIsDue(meta) {
                     // Waiting for answers: the review clock queues it when the wait is over.
@@ -295,7 +297,7 @@ public final class AppModel {
     }
 
     /// Queues every session of `profile` whose page was not sent because the
-    /// profile had no gbrain server (`ingested` blocked). Returns how many.
+    /// profile was not connected (`ingested` blocked). Returns how many.
     @discardableResult
     public func retryBlockedIngestion(profile: ProfileID) -> Int {
         let sessions = (try? SessionStore(paths: paths).list(profile: profile)) ?? []
@@ -362,7 +364,7 @@ public final class AppModel {
 
     /// Validates and saves a changed configuration (from the Settings window).
     public func save(_ updated: ObserverConfig) throws {
-        let issues = updated.validate(paths: paths)
+        let issues = updated.validate(paths: paths, engines: engines)
         guard issues.isEmpty else { throw ObserverError.invalidValue(issues.joined(separator: "; ")) }
         if updated.activeProfileID != config.activeProfileID, !canSwitchProfile {
             throw ObserverError.invalidValue("the active profile cannot change while recording")

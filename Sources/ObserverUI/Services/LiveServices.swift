@@ -23,7 +23,7 @@ extension AppServices {
 }
 
 extension HealthChecker {
-    /// Checks against the real endpoints, gbrain servers and model store.
+    /// Checks against the real endpoints, memory engines and model store.
     public static var live: HealthChecker {
         HealthChecker(
             transport: URLSessionTransport(),

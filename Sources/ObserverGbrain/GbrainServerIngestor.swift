@@ -22,10 +22,12 @@ public struct GbrainServerIngestor: BrainIngesting {
         let started = Date()
         progress("gbrain: writing \(page.slug) to \(client.server)")
         let receipt = try await client.putPage(slug: page.slug, markdown: page.markdown)
+        var details = ["requestID": receipt.requestID]
+        details["embeddingState"] = receipt.embeddingState
+        details["factsBackstop"] = receipt.factsBackstop
         return IngestReport(
-            slug: receipt.slug, profileID: profileID, server: client.server.description, status: receipt.status,
-            noop: receipt.noop, revision: receipt.revision, requestID: receipt.requestID,
-            embeddingState: receipt.embeddingState, factsBackstop: receipt.factsBackstop,
-            wallSeconds: Date().timeIntervalSince(started))
+            slug: receipt.slug, profileID: profileID, engine: GbrainBackend.engineKind,
+            destination: client.server.description, status: receipt.status, noop: receipt.noop,
+            revision: receipt.revision, details: details, wallSeconds: Date().timeIntervalSince(started))
     }
 }

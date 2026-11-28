@@ -4,9 +4,11 @@
 
 A personal macOS menu bar app that records meetings as two tracks (your
 microphone and the system audio), and later transcribes the Finnish speech,
-summarises it with a local LLM and writes the result as a page to a gbrain
-server (a personal knowledge brain, `gbrain serve --http`), one server per
-profile. All inference runs on OpenAI-compatible endpoints you host. The one
+summarises it with a local LLM and writes the result as a page to a memory
+engine. The engine included is gbrain (a personal knowledge brain, `gbrain
+serve --http`), one server per profile; others can be added (see [Adding a
+memory engine](#adding-a-memory-engine)). All inference runs on
+OpenAI-compatible endpoints you host. The one
 exception is speaker diarization, which runs inside the app with Core ML.
 
 The repository holds the Swift package: the capture module, the processing
@@ -83,9 +85,10 @@ gbrain), the `observer` CLI and the menu bar app.
    so opening the panel never shows macOS's pasteboard alert. With both text
    and an image on the clipboard, each has its own row and either can be saved.
 6. **Profiles.** Settings › Profiles › *Add a profile*: a name, and
-   optionally the gbrain server URL and credentials file (see
-   [gbrain](#gbrain)). Profiles are isolated: separate sessions, voice prints
-   and gbrain credential. Switch the active profile in the panel (not while
+   optionally the memory engine's settings: for gbrain the server URL and
+   credentials file (see [gbrain](#gbrain)). With more than one engine in the
+   build, the form also offers the engine. Profiles are isolated: separate
+   sessions, voice prints and memory engine connection. Switch the active profile in the panel (not while
    recording). The same from the CLI: `observer profiles add work --name "Työ"
    --gbrain-url http://127.0.0.1:7433 --gbrain-credentials ~/.config/observer/work-gbrain.json`
    and `observer profiles use work`. Removing a profile keeps its folder
@@ -133,9 +136,9 @@ placeholders on macOS.
 
 | Path | What |
 | --- | --- |
-| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline, and the ports the adapters implement (`SpeechTranscribing`, `ChatCompleting`, `BrainBackend`, `SpeakerDiarizing`, `TranscriptReviewing`, `TextRecognizing`, `ImageReading`); no UI frameworks, no adapter |
+| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline, and the ports the adapters implement (`SpeechTranscribing`, `ChatCompleting`, `BrainBackend` and `BrainEngine`, `SpeakerDiarizing`, `TranscriptReviewing`, `TextRecognizing`, `ImageReading`); `BrainEngines`, the registry that routes each profile to its memory engine; no UI frameworks, no adapter |
 | `Sources/ObserverCore/Resources/llm` | LLM prompts and schema (copies of `eval/llm`; a test keeps them identical) |
-| `Sources/ObserverGbrain` | The gbrain `BrainBackend` (`GbrainBackend`): server client, page writer, search and connection check |
+| `Sources/ObserverGbrain` | The gbrain memory engine (`GbrainBackend`): its settings and their checks, server client, page writer, search and connection check |
 | `Sources/ObserverOpenAI` | OpenAI-compatible inference: `STTClient`, `ChatClient`, the image reader (`ChatImageReader`), and the chat model as a FoundationModels language model (`GatewayLanguageModel`) |
 | `Sources/ObserverVision` | Text recognition in a saved image with Apple Vision, on this Mac (`VisionTextRecognizer`) |
 | `Sources/ObserverDiarization` | FluidAudio-backed diarizer (`LocalSpeakerDiarizer`) and its model store |
@@ -144,7 +147,7 @@ placeholders on macOS.
 | `Sources/ObserverApp` | Menu bar app entry point (`Observer.app`), the headless `--self-test`, `--resource-check`, `--diarization-check` and `--render-snapshots` |
 | `Sources/ObserverAgent` | The transcript reviewer and the review chat, on any FoundationModels language model |
 | `Sources/ObserverAgent/Resources/review` | The reviewer's and the chat's prompts |
-| `Sources/ObserverLive` | The composition root: the live memory backend, pipeline services, reviewer and review chat, wired from the adapters |
+| `Sources/ObserverLive` | The composition root: the registered memory engines (`LiveBrain.swift`), pipeline services, reviewer and review chat, wired from the adapters |
 | `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `review`, `chat`, `speakers`, `import-audio`, `capture-text`, `config`, `doctor` |
 | `Tests/ObserverTestSupport` | Fakes and fixtures the test targets share |
 | `Tests/ObserverOpenAITestSupport` | `ScriptedTransport`, the chat stream fake the agent and OpenAI tests share |
@@ -245,9 +248,10 @@ cat /tmp/obs-check/result.json
 
 ```sh
 swift run observer profiles list | use <id> | remove <id>
-swift run observer profiles add <id> [--name N] [--gbrain-url URL --gbrain-credentials FILE]
-swift run observer profiles set <id> [--name N] [--gbrain-url URL --gbrain-credentials FILE]
-swift run observer profiles set <id> <name|gbrainURL|gbrainCredentials> <value>
+swift run observer profiles add <id> [--name N] [--engine KIND] [--setting KEY=VALUE ...]
+swift run observer profiles set <id> [--name N] [--engine KIND] [--setting KEY=VALUE ...]
+swift run observer profiles set <id> <name|engine|KEY> <value>
+swift run observer profiles add|set <id> [--gbrain-url URL --gbrain-credentials FILE]   # gbrain's settings, as before
 swift run observer profiles check [<id>]
 swift run observer sessions list [--profile <id>]
 swift run observer sessions show <session> [--profile <id>]
@@ -347,9 +351,10 @@ the other finished.
    about 25,000 words, and any answer that is cut off or not valid JSON, go
    through map-reduce. Text sessions use the thread prompt.
 4. **ingested**: the page (`page.md`) is written to the profile's gbrain
-   server with `put_page` (see [gbrain](#gbrain)); the server's receipt
-   (status, revision, request id, embedding and fact-extraction state) goes to
-   `ingest.json`. Meeting pages are `type: meeting` under `meetings/`, saved
+   server with `put_page` (see [gbrain](#gbrain)); the receipt goes to
+   `ingest.json`: the engine, where the page went, the status and revision,
+   and the engine's own details (for gbrain the request id, embedding and
+   fact-extraction state). Files written before engines had names still read. Meeting pages are `type: meeting` under `meetings/`, saved
    threads `type: slack` under `slack/saved/`, notes `type: note` under
    `notes/`. The slug is stored in `meta.json` on the first ingestion, so
    re-ingesting updates the same page, and identical content is a no-op on
@@ -644,6 +649,13 @@ path of the credentials file is stored in `config.json`; the file is read when
 a token is needed, and neither the secret nor a token is ever logged, shown or
 written to disk. Empty values for both disconnect a profile.
 
+In `config.json` the connection is the profile's `brain`:
+`{"kind": "gbrain", "settings": {"url": "http://127.0.0.1:7433", "credentialsFile": "~/.config/observer/work-gbrain.json"}}`.
+The same as options: `observer profiles set work --setting url=URL --setting
+credentialsFile=FILE`. A configuration from before profiles named their engine
+(`gbrainURL` and `gbrainCredentialsFile` on the profile) loads as this, and the
+keys `gbrainURL` and `gbrainCredentials` still work in `observer profiles set`.
+
 Two profiles can never share a server or a credentials file: the same server
 URL (also as `localhost` versus `127.0.0.1`, or with a trailing slash or
 `/mcp`), even with another client, and the same file (also through a symlink
@@ -705,6 +717,51 @@ Earlier versions created a PGLite brain per profile in
 - To send a session that went into an old brain to the new server, connect the
   profile and run `observer process <session> --profile <id> --from ingested`
   (the page keeps its slug).
+
+## Adding a memory engine
+
+A memory engine is where a profile's pages go. gbrain is the one included;
+another (a folder of Markdown files, a notes app, another knowledge server) is
+one SwiftPM target and one line in the composition root. The pipeline, the
+Settings window, the health panel, `observer profiles` and `observer doctor`
+learn about it from the registry, so none of them changes.
+
+1. Add a target that depends on `ObserverCore` only, for example
+   `Sources/ObserverMarkdown`, and declare it in `Package.swift`.
+2. In it, implement `BrainEngine` (`Sources/ObserverCore/BrainEngine.swift`):
+   - `kind`: the identifier stored in `config.json`, for example `markdown`.
+     Keep it stable once profiles use it.
+   - `name`: what the user reads, for example `Markdown folder`.
+   - `settings`: one `BrainSetting` per value a profile gives the engine
+     (key, label, placeholder, help, whether it is a file path, whether it is
+     required). The Settings form shows a field for each, and `observer
+     profiles set <id> <key> <value>` or `--setting key=value` sets it.
+     Settings are strings; a profile is connected once all the required ones
+     are set.
+   - optionally `normalize(_:for:)`, to check and clean one value as it is
+     set (throw `ObserverError.invalidValue` with a message for the user), and
+     `issues(_:)`, for rules across the engine's profiles (for example that
+     two profiles never write to the same place).
+   - `ingestor(for:)`, `searcher(for:)` and `check(_:timeout:)` from
+     `BrainBackend`: read the profile's settings from `profile.brain`, and
+     throw `BrainNotConnected` (return `notConfigured` from the check) when
+     they are missing, so its sessions wait instead of failing. The review
+     chat's search must be read-only. `IngestReport.details` takes any facts
+     worth keeping about a write.
+3. Register it in `Sources/ObserverLive/LiveBrain.swift`: add the target to
+   `ObserverLive`'s dependencies in `Package.swift` and the engine to
+   `LiveBrain.engines`. The first engine in that list is the default for new
+   profiles.
+4. Add a test target for it; `Tests/ObserverGbrainTests` shows how the gbrain
+   engine is tested against a fake server, and `FakeBrainEngine` in
+   `Tests/ObserverTestSupport` is a minimal engine.
+
+A user then picks the engine per profile: in Settings › Profiles (the
+*Memory engine* menu appears once there is more than one), with `observer
+profiles set <id> engine <kind>`, or in `config.json`. Switching a profile's
+engine clears the previous engine's settings. A profile whose kind is not in
+the build (a configuration from a build with more engines) keeps its settings
+untouched, its pages wait, and its check says which engine is missing.
 
 ## Development servers
 

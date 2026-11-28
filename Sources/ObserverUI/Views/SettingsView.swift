@@ -193,7 +193,7 @@ struct ProfilesSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             Label {
-                Text("Profiles are isolated. Each profile has its own sessions, voice prints and gbrain server credential, and Observer never reads or writes another profile's data while working in one. Removing a profile keeps its files on disk.")
+                Text("Profiles are isolated. Each profile has its own sessions, voice prints and \(model.engineNames) connection, and Observer never reads or writes another profile's data while working in one. Removing a profile keeps its files on disk.")
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "lock.shield").foregroundStyle(Color.accentColor)
@@ -229,20 +229,28 @@ struct ProfileCard: View {
                     Button("Remove", role: .destructive) { model.removeProfile(profile.id) }
                 }
             }
-            SettingsRow(label: "gbrain server") {
-                PlainTextField(prompt: "http://127.0.0.1:7433", text: connection(\.url))
+            if engines.all.count > 1 || engine == nil {
+                SettingsRow(label: "Memory engine") {
+                    EnginePicker(engines: engines, selection: engineChoice)
+                }
             }
-            SettingsRow(label: "Credentials file") {
-                PlainTextField(prompt: "file from gbrain mcp grant --credentials-out", text: connection(\.credentialsFile))
+            if let engine {
+                ForEach(engine.settings, id: \.key) { setting in
+                    SettingsRow(label: setting.label) {
+                        PlainTextField(prompt: setting.placeholder, text: connection(setting.key))
+                    }
+                }
             }
             SettingsRow(label: "Connection") {
                 VStack(alignment: .leading, spacing: 8) {
-                    ConnectionStatusView(profile: profile, state: model.connections[profile.id])
+                    ConnectionStatusView(
+                        isConnected: engines.isConnected(profile), notConnected: notConnectedText,
+                        state: model.connections[profile.id])
                     HStack(spacing: 8) {
                         Button(model.connections[profile.id] == .checking ? "Checking…" : "Check Connection") {
                             Task { await model.checkConnection(profile.id) }
                         }
-                        .disabled(!profile.isConnected || model.connections[profile.id] == .checking)
+                        .disabled(!engines.isConnected(profile) || model.connections[profile.id] == .checking)
                         if model.connectionChanged(profile) {
                             Button("Save Connection") { Task { await model.saveConnection(profile.id) } }
                                 .keyboardShortcut(.defaultAction)
@@ -267,14 +275,53 @@ struct ProfileCard: View {
         Binding(get: { model.renames[profile.id] ?? "" }, set: { model.renames[profile.id] = $0 })
     }
 
-    private func connection(_ field: WritableKeyPath<SettingsModel.ConnectionDraft, String>) -> Binding<String> {
+    private var engines: BrainEngines { model.app.engines }
+
+    /// The engine chosen in the form (the saved one until another is picked); nil when this build does not include it.
+    private var engine: (any BrainEngine)? { engines.engine(kind: model.connectionDraft(profile).kind) }
+
+    private var notConnectedText: String {
+        guard let saved = engines.engine(for: profile) else { return engines.unknownEngineMessage(profile) }
+        return "Not connected: pages are kept on this Mac until you connect it to \(saved.name)"
+    }
+
+    private var engineChoice: Binding<String> {
         Binding(
-            get: { model.connectionDraft(profile)[keyPath: field] },
-            set: { value in
+            get: { model.connectionDraft(profile).kind },
+            set: { kind in
                 var draft = model.connectionDraft(profile)
-                draft[keyPath: field] = value
+                draft.choose(kind)
                 model.connectionDrafts[profile.id] = draft
             })
+    }
+
+    private func connection(_ key: String) -> Binding<String> {
+        Binding(
+            get: { model.connectionDraft(profile)[key] },
+            set: { value in
+                var draft = model.connectionDraft(profile)
+                draft[key] = value
+                model.connectionDrafts[profile.id] = draft
+            })
+    }
+}
+
+/// A menu of the registered memory engines; a kind this build does not include is listed as such.
+struct EnginePicker: View {
+    let engines: BrainEngines
+    @Binding var selection: String
+
+    var body: some View {
+        Picker("Memory engine", selection: $selection) {
+            ForEach(engines.all.map(\.kind), id: \.self) { kind in
+                Text(verbatim: engines.engine(kind: kind)?.name ?? kind).tag(kind)
+            }
+            if engines.engine(kind: selection) == nil {
+                Text(verbatim: "\(selection) (not in this build)").tag(selection)
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
     }
 }
 
@@ -290,9 +337,12 @@ struct PlainTextField: View {
     }
 }
 
-/// A profile's gbrain connection: not connected, not checked yet, checking, or the last check's result.
+/// A profile's memory engine connection: not connected, not checked yet, checking, or the last check's result.
 struct ConnectionStatusView: View {
-    let profile: Profile
+    /// Whether the saved connection is complete (``BrainEngines/isConnected(_:)``).
+    let isConnected: Bool
+    /// What to say when it is not.
+    let notConnected: String
     let state: SettingsModel.ConnectionState?
 
     var body: some View {
@@ -310,14 +360,14 @@ struct ConnectionStatusView: View {
     }
 
     private var text: String {
-        guard profile.isConnected else { return "Not connected: pages are kept on this Mac until you connect a server" }
+        guard isConnected else { return notConnected }
         if state == .checking { return "Checking…" }
         guard let check else { return "Not checked yet" }
         return check.summary
     }
 
     private var symbol: String {
-        guard profile.isConnected else { return "bolt.horizontal.circle" }
+        guard isConnected else { return "bolt.horizontal.circle" }
         switch check?.outcome {
         case .connected?: return "checkmark.circle.fill"
         case .limited?, .failed?: return "xmark.circle.fill"
@@ -326,7 +376,7 @@ struct ConnectionStatusView: View {
     }
 
     private var color: Color {
-        guard profile.isConnected else { return .orange }
+        guard isConnected else { return .orange }
         switch check?.outcome {
         case .connected?: return .green
         case .limited?, .failed?: return .red
@@ -339,10 +389,7 @@ struct AddProfileForm: View {
     @Bindable var model: SettingsModel
 
     var body: some View {
-        SettingsGroup(
-            title: "Add a profile",
-            footnote: "Create the credential on the brain's host with gbrain mcp grant (see the README). A profile without a server still records and summarises; its pages are sent once you connect it."
-        ) {
+        SettingsGroup(title: "Add a profile", footnote: footnote) {
             SettingsRow(label: "Name") {
                 TextField("Työ", text: $model.newProfile.name).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
             }
@@ -350,11 +397,18 @@ struct AddProfileForm: View {
                 TextField(model.newProfile.resolvedID.isEmpty ? "derived from the name" : model.newProfile.resolvedID, text: $model.newProfile.id)
                     .textFieldStyle(.roundedBorder).frame(maxWidth: 260)
             }
-            SettingsRow(label: "gbrain server") {
-                PlainTextField(prompt: "optional, e.g. http://127.0.0.1:7433", text: $model.newProfile.gbrainURL)
+            if model.app.engines.all.count > 1 {
+                SettingsRow(label: "Memory engine") {
+                    EnginePicker(engines: model.app.engines, selection: engineChoice)
+                }
             }
-            SettingsRow(label: "Credentials file") {
-                PlainTextField(prompt: "file from gbrain mcp grant --credentials-out", text: $model.newProfile.credentialsFile)
+            ForEach(Array((engine?.settings ?? []).enumerated()), id: \.element.key) { index, setting in
+                SettingsRow(label: setting.label) {
+                    // The first field says that the connection can wait.
+                    PlainTextField(
+                        prompt: index == 0 && !setting.isFilePath ? "optional, e.g. \(setting.placeholder)" : setting.placeholder,
+                        text: value(setting.key))
+                }
             }
             HStack {
                 Spacer()
@@ -362,6 +416,29 @@ struct AddProfileForm: View {
                     .disabled(model.newProfile.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+    }
+
+    private var engine: (any BrainEngine)? { model.newProfileEngine }
+
+    /// The engine's help texts, then what happens without a connection.
+    private var footnote: String {
+        let help = (engine?.settings ?? []).compactMap(\.help)
+        return (help + ["A profile without a connection still records and summarises; its pages are sent once you connect it."])
+            .joined(separator: " ")
+    }
+
+    private var engineChoice: Binding<String> {
+        Binding(
+            get: { engine?.kind ?? model.app.engines.defaultKind },
+            set: { kind in
+                guard kind != model.newProfile.engine else { return }
+                model.newProfile.engine = kind
+                model.newProfile.settings = [:]
+            })
+    }
+
+    private func value(_ key: String) -> Binding<String> {
+        Binding(get: { model.newProfile.settings[key] ?? "" }, set: { model.newProfile.settings[key] = $0 })
     }
 }
 
@@ -428,7 +505,7 @@ struct HealthSettings: View {
     }
 
     private var statusLine: String {
-        if health.isRunning { return "Checking the endpoints, gbrain servers and permissions…" }
+        if health.isRunning { return "Checking the endpoints, \(model.engineNames) connections and permissions…" }
         guard let date = health.lastRun else { return "Not checked yet" }
         let failures = health.failures
         return (failures == 0 ? "All checks passed" : "\(failures) problem\(failures == 1 ? "" : "s") found")

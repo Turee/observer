@@ -60,10 +60,10 @@ public final class SettingsModel {
         public var name = ""
         /// Leave empty to derive it from the name.
         public var id = ""
-        /// The gbrain server URL; may stay empty (the profile is then not connected).
-        public var gbrainURL = ""
-        /// The credentials file from `gbrain mcp grant --credentials-out`.
-        public var credentialsFile = ""
+        /// The memory engine's kind; empty means the default engine.
+        public var engine = ""
+        /// The engine's settings by key; they may stay empty (the profile is then not connected).
+        public var settings: [String: String] = [:]
         public init() {}
 
         /// The id the profile gets: the typed id, or one made from the name.
@@ -82,19 +82,33 @@ public final class SettingsModel {
     /// Renames being typed, by profile.
     public var renames: [ProfileID: String] = [:]
 
-    /// A profile's gbrain connection being edited.
+    /// A profile's memory engine connection being edited: the engine and its settings.
     public struct ConnectionDraft: Equatable, Sendable {
-        public var url: String
-        public var credentialsFile: String
+        /// The engine's kind.
+        public var kind: String
+        /// The typed settings by key; an empty value has no entry.
+        public private(set) var settings: [String: String]
 
-        public init(url: String = "", credentialsFile: String = "") {
-            self.url = url
-            self.credentialsFile = credentialsFile
+        public init(kind: String, settings: [String: String] = [:]) {
+            self.kind = kind
+            self.settings = settings.filter { !$0.value.isEmpty }
         }
 
         init(_ profile: Profile) {
-            url = profile.gbrainURL ?? ""
-            credentialsFile = profile.gbrainCredentialsFile ?? ""
+            self.init(kind: profile.brain.kind, settings: profile.brain.settings)
+        }
+
+        /// The value typed for a setting; "" when none.
+        public subscript(key: String) -> String {
+            get { settings[key] ?? "" }
+            set { settings[key] = newValue.isEmpty ? nil : newValue }
+        }
+
+        /// Switches to another engine, which starts with no settings.
+        public mutating func choose(_ kind: String) {
+            guard kind != self.kind else { return }
+            self.kind = kind
+            settings = [:]
         }
     }
 
@@ -193,19 +207,30 @@ public final class SettingsModel {
         } catch {
             return fail("The id may contain only a-z, 0-9 and '-' (1-64 characters)")
         }
-        let url = newProfile.gbrainURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let file = newProfile.credentialsFile.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard url.isEmpty == file.isEmpty else {
-            return fail("Give both the gbrain server URL and the credentials file, or neither")
-        }
-        commit(url.isEmpty ? "Added profile \(name); connect it to a gbrain server later" : "Added profile \(name)") {
+        let engines = app.engines
+        guard let engine = engines.engine(kind: newProfile.engine.isEmpty ? engines.defaultKind : newProfile.engine)
+        else { return fail("Choose a memory engine") }
+        let values = engine.settings.map { ($0.key, (newProfile.settings[$0.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let unconnected = values.allSatisfy { $0.1.isEmpty }
+        commit(unconnected ? "Added profile \(name); connect it to \(engine.name) later" : "Added profile \(name)") {
             config in
-            try config.addProfile(id: id, name: name, paths: self.app.paths) { profile in
-                try profile.set(key: "gbrainURL", value: url)
-                try profile.set(key: "gbrainCredentials", value: file)
+            try config.addProfile(id: id, name: name, paths: self.app.paths, engines: engines) { profile in
+                try profile.set(key: "engine", value: engine.kind, engines: engines)
+                for (key, value) in values { try profile.set(key: key, value: value, engines: engines) }
             }
         }
         if error == nil { newProfile = NewProfile() }
+    }
+
+    /// The engine a new profile gets: the chosen one, or the default.
+    public var newProfileEngine: (any BrainEngine)? {
+        app.engines.engine(kind: newProfile.engine.isEmpty ? app.engines.defaultKind : newProfile.engine)
+    }
+
+    /// The registered engines' names, for text about every profile ("gbrain").
+    public var engineNames: String {
+        let names = app.engines.all.map(\.name)
+        return names.isEmpty ? "memory engine" : names.joined(separator: " and ")
     }
 
     /// The connection fields shown for a profile: what is being typed, or the saved values.
@@ -218,34 +243,36 @@ public final class SettingsModel {
         connectionDraft(profile) != ConnectionDraft(profile)
     }
 
-    /// Saves a profile's server URL and credentials file (both empty
-    /// disconnects it), then checks the connection. Sessions of the profile
-    /// that were waiting for a server are queued again.
+    /// Saves a profile's engine and its settings (all empty disconnects it),
+    /// then checks the connection. Sessions of the profile that were waiting
+    /// for a connection are queued again.
     public func saveConnection(_ id: ProfileID) async {
         guard let profile = app.config.profile(id) else { return }
         let draft = connectionDraft(profile)
-        let url = draft.url.trimmingCharacters(in: .whitespacesAndNewlines)
-        let file = draft.credentialsFile.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard url.isEmpty == file.isEmpty else {
-            return fail("Give both the gbrain server URL and the credentials file, or neither")
-        }
-        commit(url.isEmpty ? "Disconnected \(profile.name) from gbrain" : "Saved the gbrain connection of \(profile.name)") {
-            config in
+        let engines = app.engines
+        guard let engine = engines.engine(kind: draft.kind) else { return fail(engines.unknownEngineMessage(profile)) }
+        let unconnected = engine.settings.allSatisfy { draft[$0.key].trimmingCharacters(in: .whitespaces).isEmpty }
+        commit(
+            unconnected
+                ? "Disconnected \(profile.name) from \(engine.name)" : "Saved the \(engine.name) connection of \(profile.name)"
+        ) { config in
             guard let index = config.profiles.firstIndex(where: { $0.id == id }) else {
                 throw ObserverError.notFound("no profile \(id)")
             }
-            try config.profiles[index].set(key: "gbrainURL", value: url)
-            try config.profiles[index].set(key: "gbrainCredentials", value: file)
+            try config.profiles[index].set(key: "engine", value: engine.kind, engines: engines)
+            for setting in engine.settings {
+                try config.profiles[index].set(key: setting.key, value: draft[setting.key], engines: engines)
+            }
         }
         guard error == nil else { return }
         connectionDrafts[id] = nil
         connections[id] = nil
-        guard !url.isEmpty else { return }
+        guard let saved = app.config.profile(id), engines.isConnected(saved) else { return }
         await checkConnection(id)
         if case .checked(let check)? = connections[id], check.outcome == .connected {
             let queued = app.retryBlockedIngestion(profile: id)
             if queued > 0 {
-                message = "Connected; sending \(queued) waiting session\(queued == 1 ? "" : "s") to gbrain"
+                message = "Connected; sending \(queued) waiting session\(queued == 1 ? "" : "s") to \(engine.name)"
             }
         }
     }
@@ -263,12 +290,12 @@ public final class SettingsModel {
             guard let index = config.profiles.firstIndex(where: { $0.id == id }) else {
                 throw ObserverError.notFound("no profile \(id)")
             }
-            try config.profiles[index].set(key: "name", value: name)
+            try config.profiles[index].set(key: "name", value: name, engines: self.app.engines)
         }
         if error == nil { renames[id] = nil }
     }
 
-    /// Removes a profile from the configuration. Its sessions stay on disk; nothing changes on its gbrain server.
+    /// Removes a profile from the configuration. Its sessions stay on disk; nothing changes in its memory engine.
     public func removeProfile(_ id: ProfileID) {
         commit("Removed profile \(id.rawValue); its files were kept") { try $0.removeProfile(id) }
     }
