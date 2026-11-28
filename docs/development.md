@@ -12,9 +12,12 @@ codesign --verify --deep --strict build/Observer.app
 ```
 
 `scripts/build-app.sh [output-dir]` makes a release build, assembles the
-bundle and signs it with `OBSERVER_SIGN_IDENTITY` (default `Apple
-Development`) and bundle id `dev.ture.observer`. macOS ties the microphone and
-system-audio grants to that pair, so keep both unchanged.
+bundle and signs it with `OBSERVER_SIGN_IDENTITY` (default `Apple Development`; `-`
+signs ad hoc) and bundle id `dev.ture.observer`. `OBSERVER_VERSION` sets the
+version shown in the app (default 0.1.0). macOS ties the microphone and
+system-audio grants to the bundle id and signing identity, so keep both
+unchanged; an ad hoc signed build may be asked for them again after each
+rebuild.
 
 The tests never touch `~/Library/Application Support/Observer`, `~/.gbrain` or
 any gbrain server: the server is replaced by an in-memory fake that speaks the

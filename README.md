@@ -67,7 +67,8 @@ advice.
 
 - macOS 27 and Xcode 27 (Swift 6.4).
 - A code signing identity. `scripts/build-app.sh` signs with
-  `Apple Development`; set `OBSERVER_SIGN_IDENTITY` to use another.
+  `Apple Development`; set `OBSERVER_SIGN_IDENTITY` to use another, or to
+  `-` to sign ad hoc.
 - An OpenAI-compatible chat endpoint. The default is
   `http://127.0.0.1:11434/v1` with the model `qwen3.8-flash-next`. The model
   must support strict JSON schema output and tool calling, and image input if
