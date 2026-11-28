@@ -5,8 +5,10 @@ import Foundation
 /// `{"kind": "gbrain", "settings": {"url": "http://127.0.0.1:7433", "credentialsFile": "~/work.json"}}`.
 ///
 /// Settings are plain strings keyed by the engine's ``BrainSetting/key``; only
-/// the engine knows what they mean. The settings of a kind this build does not
-/// include are kept as they are, so saving the configuration does not lose them.
+/// the engine knows what they mean. The rest of what the file holds under
+/// `brain` (a setting whose value is not a string, another key) is kept as it
+/// was written but not read, so saving the configuration does not lose it, for
+/// a kind this build does not include as much as for one it does.
 public struct BrainConnection: Codable, Sendable, Equatable {
     /// The kind of profiles written before a profile named its engine: they were all gbrain profiles.
     public static let legacyKind = "gbrain"
@@ -15,6 +17,10 @@ public struct BrainConnection: Codable, Sendable, Equatable {
     public var kind: String
     /// The engine's settings by key. A setting that is not set has no entry; no value is empty.
     public private(set) var settings: [String: String]
+    /// Settings whose value in the file is not a string, kept as written.
+    private var otherSettings: [String: JSONValue] = [:]
+    /// Keys under `brain` other than `kind` and `settings`, kept as written.
+    private var otherKeys: [String: JSONValue] = [:]
 
     /// A connection; blank setting values are left out.
     public init(kind: String = legacyKind, settings: [String: String] = [:]) {
@@ -25,18 +31,41 @@ public struct BrainConnection: Codable, Sendable, Equatable {
     /// The value of a setting; nil when it is not set. Setting nil or a blank value removes it.
     public subscript(key: String) -> String? {
         get { settings[key] }
-        set { settings[key] = newValue.flatMap(Self.nonEmpty) }
+        set {
+            settings[key] = newValue.flatMap(Self.nonEmpty)
+            otherSettings[key] = nil
+        }
     }
 
-    enum CodingKeys: String, CodingKey { case kind, settings }
-
-    /// Tolerant: a missing or blank kind is ``legacyKind``, and settings that are
-    /// not a string-to-string object are dropped.
+    /// Tolerant: a missing or blank kind is ``legacyKind``, settings that are
+    /// not an object are dropped, and a setting that is not a string, or any
+    /// other key, is kept for ``encode(to:)`` but not read.
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let kind = ((try? container.decodeIfPresent(String.self, forKey: .kind)) ?? nil).flatMap(Self.nonEmpty)
-        let settings = (try? container.decodeIfPresent([String: String].self, forKey: .settings)) ?? nil
-        self.init(kind: kind ?? Self.legacyKind, settings: settings ?? [:])
+        let container = try decoder.container(keyedBy: JSONKey.self)
+        let kind = ((try? container.decodeIfPresent(String.self, forKey: JSONKey("kind"))) ?? nil).flatMap(Self.nonEmpty)
+        var strings: [String: String] = [:]
+        var others: [String: JSONValue] = [:]
+        if case .object(let values)? = (try? container.decodeIfPresent(JSONValue.self, forKey: JSONKey("settings"))) ?? nil {
+            for (key, value) in values {
+                switch value {
+                case .string(let string): strings[key] = string
+                case .null: break
+                default: others[key] = value
+                }
+            }
+        }
+        self.init(kind: kind ?? Self.legacyKind, settings: strings)
+        otherSettings = others
+        for key in container.allKeys where key.stringValue != "kind" && key.stringValue != "settings" {
+            if let value = try? container.decode(JSONValue.self, forKey: key) { otherKeys[key.stringValue] = value }
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: JSONKey.self)
+        for (key, value) in otherKeys { try container.encode(value, forKey: JSONKey(key)) }
+        try container.encode(kind, forKey: JSONKey("kind"))
+        try container.encode(otherSettings.merging(settings.mapValues(JSONValue.string)) { $1 }, forKey: JSONKey("settings"))
     }
 
     static func nonEmpty(_ value: String) -> String? {

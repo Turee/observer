@@ -82,7 +82,7 @@ func settableProfileKeys(_ engines: BrainEngines) -> String {
 }
 
 func loadConfig() throws -> (ConfigStore, ObserverConfig) {
-    let store = ConfigStore(paths: paths())
+    let store = ConfigStore(paths: paths(), brainKind: brainBackend().defaultKind)
     let result = try store.loadWithWarnings()
     for warning in result.warnings { FileHandle.standardError.write(Data("warning: \(warning)\n".utf8)) }
     return (store, result.config)

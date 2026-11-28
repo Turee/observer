@@ -189,12 +189,14 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
         self.image = image
     }
 
-    /// A fresh configuration with a single profile named "default".
-    public static func defaults(paths: ObserverPaths) -> ObserverConfig {
+    /// A fresh configuration with a single profile named "default" on the
+    /// memory engine `brainKind` (the app and the CLI pass
+    /// ``BrainEngines/defaultKind``), not yet connected.
+    public static func defaults(paths: ObserverPaths, brainKind: String = BrainConnection.legacyKind) -> ObserverConfig {
         let id = defaultProfileID
         return ObserverConfig(
             activeProfileID: id,
-            profiles: [Profile(id: id, name: "Default")])
+            profiles: [Profile(id: id, name: "Default", brain: BrainConnection(kind: brainKind))])
     }
 
     public var activeProfile: Profile? { profile(activeProfileID) }
@@ -274,12 +276,13 @@ public struct ObserverConfig: Codable, Sendable, Equatable {
     }
 
     /// Fills in defaults that depend on the root directory and repairs an
-    /// inconsistent active profile. Returns human-readable notes on what changed.
+    /// inconsistent active profile; a default profile it adds is on the engine
+    /// `brainKind`. Returns human-readable notes on what changed.
     @discardableResult
-    public mutating func normalize(paths: ObserverPaths) -> [String] {
+    public mutating func normalize(paths: ObserverPaths, brainKind: String = BrainConnection.legacyKind) -> [String] {
         var notes: [String] = []
         if profiles.isEmpty {
-            profiles = ObserverConfig.defaults(paths: paths).profiles
+            profiles = ObserverConfig.defaults(paths: paths, brainKind: brainKind).profiles
             notes.append("no profiles: added the default profile")
         }
         if profile(activeProfileID) == nil {
@@ -410,15 +413,23 @@ public struct ConfigStore: Sendable {
     }
 
     public let paths: ObserverPaths
+    /// The memory engine of the default profile when there is no `config.json`
+    /// or it has no profiles (``ObserverConfig/defaults(paths:brainKind:)``).
+    public let brainKind: String
 
-    public init(paths: ObserverPaths) { self.paths = paths }
+    /// A store; the app and the CLI pass their registry's ``BrainEngines/defaultKind``
+    /// as `brainKind`, so a first-run profile is on the build's default engine.
+    public init(paths: ObserverPaths, brainKind: String = BrainConnection.legacyKind) {
+        self.paths = paths
+        self.brainKind = brainKind
+    }
 
     public func load() throws -> ObserverConfig { try loadWithWarnings().config }
 
     public func loadWithWarnings() throws -> LoadResult {
         let url = paths.configFile
         guard FileManager.default.fileExists(atPath: url.path) else {
-            return LoadResult(config: .defaults(paths: paths), isDefault: true, warnings: [])
+            return LoadResult(config: .defaults(paths: paths, brainKind: brainKind), isDefault: true, warnings: [])
         }
         let data = try Data(contentsOf: url)
         var config: ObserverConfig
@@ -428,7 +439,7 @@ public struct ConfigStore: Sendable {
             throw ObserverError.invalidValue("\(url.path) is not valid JSON: \(error.localizedDescription)")
         }
         var warnings = config.decodeWarnings
-        warnings += config.normalize(paths: paths)
+        warnings += config.normalize(paths: paths, brainKind: brainKind)
         return LoadResult(config: config, isDefault: false, warnings: warnings)
     }
 

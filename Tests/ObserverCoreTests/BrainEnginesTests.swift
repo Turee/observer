@@ -41,6 +41,54 @@ import Testing
         #expect(decoded.profiles[0].brain == BrainConnection(kind: "fake", settings: ["url": "http://new"]))
     }
 
+    /// Settings that are not strings, and other keys under `brain`, survive a
+    /// load and a save that changes something else, without being read.
+    @Test func nonStringSettingsAndOtherKeysAreKeptOnSave() throws {
+        let root = TempRoot()
+        let store = ConfigStore(paths: root.paths)
+        let json = #"""
+            {"profiles":[{"id":"a","name":"A","brain":{"kind":"future","version":2,
+              "settings":{"path":"/x","depth":3,"ratio":0.5,"deep":true,"tags":["a",1],"nested":{"k":"v"},"gone":null}}}]}
+            """#
+        try Data(json.utf8).write(to: root.paths.configFile)
+        var config = try store.load()
+        #expect(config.profiles[0].brain.settings == ["path": "/x"])
+
+        let engines = BrainEngines([FakeBrainEngine()])
+        try config.profiles[0].set(key: "name", value: "Renamed", engines: engines)
+        try store.save(config)
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: root.paths.configFile)) as? [String: Any]
+        let brain = ((saved?["profiles"] as? [[String: Any]])?.first?["brain"]) as? [String: Any]
+        #expect(brain?["kind"] as? String == "future")
+        #expect(brain?["version"] as? Int == 2)
+        let settings = brain?["settings"] as? [String: Any]
+        #expect(settings?["path"] as? String == "/x")
+        #expect(settings?["depth"] as? Int == 3)
+        #expect(settings?["ratio"] as? Double == 0.5)
+        #expect(settings?["deep"] as? Bool == true)
+        #expect((settings?["tags"] as? [Any])?.count == 2)
+        #expect((settings?["nested"] as? [String: String]) == ["k": "v"])
+        #expect(settings?.keys.contains("gone") == false)
+        let reloaded = try store.load()
+        #expect(reloaded.profiles[0].brain == config.profiles[0].brain)
+
+        // Setting a key as a string replaces the value that was not one.
+        var connection = reloaded.profiles[0].brain
+        connection["depth"] = "4"
+        let encoded = try JSONDecoder().decode(BrainConnection.self, from: JSONEncoder().encode(connection))
+        #expect(encoded.settings == ["path": "/x", "depth": "4"])
+        #expect(encoded == connection)
+    }
+
+    /// A first-run profile is on the engine the caller names (the build's default), not gbrain.
+    @Test func defaultProfileUsesTheGivenEngine() throws {
+        let root = TempRoot()
+        let store = ConfigStore(paths: root.paths, brainKind: "fake")
+        #expect(try store.load().profiles.map(\.brain) == [BrainConnection(kind: "fake")])
+        try Data(#"{"profiles":[]}"#.utf8).write(to: root.paths.configFile)
+        #expect(try store.load().profiles.map(\.brain) == [BrainConnection(kind: "fake")])
+    }
+
     /// A kind this build does not include: kept on save, never usable, never a crash.
     @Test func unknownKindIsKeptAndReadsAsNotUsable() async throws {
         let root = TempRoot()
