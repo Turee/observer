@@ -7,7 +7,8 @@
 # the user has to grant access again.
 #
 # Usage: scripts/build-app.sh [output-dir]   (default: <repo>/build)
-# Env:   OBSERVER_SIGN_IDENTITY   signing identity (default: "Apple Development")
+# Env:   OBSERVER_SIGN_IDENTITY   signing identity (default: "Apple Development"; "-" signs ad hoc)
+#        OBSERVER_VERSION         version shown in the app (default: 0.1.0)
 set -eu
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,7 +22,7 @@ swift build -c release --product ObserverApp
 bin="$(swift build -c release --show-bin-path)/ObserverApp"
 [ -x "$bin" ] || { echo "error: $bin was not built" >&2; exit 1; }
 
-version="0.1.0"
+version="${OBSERVER_VERSION:-0.1.0}"
 build_number="$(git -C "$repo" rev-list --count HEAD 2>/dev/null || echo 1)"
 
 rm -rf "$app"

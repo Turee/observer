@@ -1,0 +1,56 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 builds Observer.app and attaches it to a draft
+# GitHub Release. The app is signed ad hoc (no Apple Developer ID), so macOS
+# asks the user to allow it on first launch; the release notes say how.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the build number is the commit count
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+      - name: Test
+        run: swift test
+      - name: Build the app
+        env:
+          OBSERVER_SIGN_IDENTITY: "-"
+          TAG: ${{ github.ref_name }}
+        run: OBSERVER_VERSION="${TAG#v}" scripts/build-app.sh build
+      - name: Package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          zip="Observer-${TAG#v}-macos-arm64.zip"
+          ditto -c -k --keepParent build/Observer.app "$zip"
+          shasum -a 256 "$zip" > "$zip.sha256"
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<'NOTES'
+          ## Install
+
+          1. Download the zip, unzip it and move Observer.app to Applications.
+          2. This build is not notarized by Apple. On first launch macOS blocks it:
+             open System Settings › Privacy & Security and choose **Open Anyway**.
+          3. After an update, macOS may ask again for microphone and system audio
+             access, because the app is signed ad hoc.
+
+          Requires macOS 27 on Apple silicon. Tell everyone in a meeting before
+          you record it.
+          NOTES
+          gh release create "$TAG" "$ZIP" "$ZIP.sha256" --draft --verify-tag \
+            --title "Observer ${TAG#v}" --notes-file notes.md --generate-notes
