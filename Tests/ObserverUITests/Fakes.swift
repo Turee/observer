@@ -363,28 +363,43 @@ final class FakeNotifications: NotificationService {
     func post(title: String, body: String) { posted.append("\(title): \(body)") }
 }
 
-/// HTTP stub answering every request with one status, recording the requests.
-final class StubTransport: HTTPTransport {
-    let status: Int
-    let error: URLError?
-    let requests = Mutex<[URLRequest]>([])
+/// An inference provider registered as `openai-compatible` (the kind a fresh
+/// configuration has), with that provider's settings and no network: a base
+/// URL must be http(s), the default model is `fake-model`, and its check fails
+/// for a base URL containing "down" and answers for any other.
+struct FakeProvider: InferenceProvider {
+    let settings: [ConnectionSetting]
 
-    init(status: Int = 200, error: URLError? = nil) {
-        self.status = status
-        self.error = error
+    var kind: String { ProviderConnection.legacyKind }
+    var name: String { "OpenAI-compatible endpoint" }
+
+    func normalize(_ value: String, for setting: ConnectionSetting) throws -> String {
+        guard setting.key == "baseURL" else { return value }
+        guard let url = URL(string: value), ["http", "https"].contains(url.scheme ?? ""), url.host() != nil else {
+            throw ObserverError.invalidValue("not an http(s) URL: \(value)")
+        }
+        return value
     }
 
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        requests.withLock { $0.append(request) }
-        if let error { throw error }
-        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
-        else { throw URLError(.badURL) }
-        return (Data("{}".utf8), response)
+    func modelName(_ connection: ProviderConnection) -> String { connection["model"] ?? "fake-model" }
+
+    func check(_ connection: ProviderConnection, timeout: TimeInterval) async -> ProviderCheck {
+        let url = connection["baseURL"] ?? "http://127.0.0.1:11434/v1"
+        return url.contains("down")
+            ? ProviderCheck(ok: false, summary: "\(url) is not reachable")
+            : ProviderCheck(ok: true, summary: "\(url) answered HTTP 200 in 1 ms")
     }
 
-    func upload(_ request: URLRequest, fromFile file: URL) async throws -> (Data, HTTPURLResponse) {
-        try await send(request)
-    }
+    /// The chat and speech providers, as the OpenAI-compatible ones describe their settings.
+    static let providers: InferenceProviders = {
+        func settings(_ keys: [String]) -> [ConnectionSetting] {
+            keys.map { ConnectionSetting(key: $0, label: $0, isFilePath: $0 == "apiKeyFile", isRequired: false) }
+        }
+        return InferenceProviders(
+            chat: ProviderRegistry(role: .chat, [FakeProvider(settings: settings(["baseURL", "model", "apiKeyFile"]))]),
+            speech: ProviderRegistry(
+                role: .speech, [FakeProvider(settings: settings(["baseURL", "model", "language", "apiKeyFile"]))]))
+    }()
 }
 
 /// All fakes for one test, with the AppModel built on them.
@@ -405,7 +420,7 @@ struct Harness {
     let notifications: FakeNotifications
     let services: AppServices
 
-    init(paths: ObserverPaths, microphone: FakeMicrophone = FakeMicrophone(), transport: StubTransport = StubTransport()) {
+    init(paths: ObserverPaths, microphone: FakeMicrophone = FakeMicrophone()) {
         self.paths = paths
         recorder = FakeRecorder(paths: paths)
         self.microphone = microphone
@@ -425,7 +440,8 @@ struct Harness {
             clipPlayer: clipPlayer, clipboard: clipboard, system: system, activity: activity, loginItem: loginItem,
             notifications: notifications,
             health: HealthChecker(
-                transport: transport, brain: BrainEngines([FakeBrainBackend()]), diarizationModels: { _, _ in (true, "/models") },
+                brain: BrainEngines([FakeBrainBackend()]), providers: FakeProvider.providers,
+                diarizationModels: { _, _ in (true, "/models") },
                 prompts: { "/prompts" }),
             discard: SessionRemoval.erase, now: { clock.now })
     }
@@ -442,14 +458,14 @@ struct Harness {
 struct FakeBrainBackend: BrainEngine {
     var kind: String { "gbrain" }
     var name: String { "gbrain" }
-    var settings: [BrainSetting] {
+    var settings: [ConnectionSetting] {
         [
-            BrainSetting(key: "url", label: "gbrain server", placeholder: "http://127.0.0.1:7433"),
-            BrainSetting(key: "credentialsFile", label: "Credentials file", isFilePath: true),
+            ConnectionSetting(key: "url", label: "gbrain server", placeholder: "http://127.0.0.1:7433"),
+            ConnectionSetting(key: "credentialsFile", label: "Credentials file", isFilePath: true),
         ]
     }
 
-    func normalize(_ value: String, for setting: BrainSetting) throws -> String {
+    func normalize(_ value: String, for setting: ConnectionSetting) throws -> String {
         setting.key == "url" && value.hasSuffix("/mcp") ? String(value.dropLast(4)) : value
     }
 

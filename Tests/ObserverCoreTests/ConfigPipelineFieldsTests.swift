@@ -70,6 +70,6 @@ import Testing
         #expect(throws: ObserverError.self) { try profile.set(key: "url", value: "bad", engines: engines) }
         #expect(throws: ObserverError.self) { try profile.set(key: "managed", value: "false", engines: engines) }
         config.profiles[0] = profile
-        #expect(config.validate(paths: root.paths, engines: engines).contains { $0.contains("both") })
+        #expect(config.validate(paths: root.paths, engines: engines, providers: .fake).contains { $0.contains("both") })
     }
 }

@@ -10,7 +10,7 @@ import Testing
         let root = TempRoot()
         let reply = #"{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":3}}"#
         let transport = StubTransport(responses: [(200, Data(reply.utf8))])
-        let config = LLMConfig(baseURL: "http://gateway.test/v1", model: "qwen-test", apiKeyFile: try makeKeyFile(in: root))
+        let config = ChatEndpoint(baseURL: "http://gateway.test/v1", model: "qwen-test", apiKeyFile: try makeKeyFile(in: root))
         let client = ChatClient(config: config, transport: transport)
         let schema = Data(#"{"type":"object","properties":{}}"#.utf8)
         let response = try await client.complete(ChatRequest(messages: [.system("s"), .user("u")], schema: schema))
@@ -34,7 +34,7 @@ import Testing
 
     @Test func missingKeyFileFailsWithoutLeakingAnything() async throws {
         let client = ChatClient(
-            config: LLMConfig(apiKeyFile: "/nonexistent/key"), transport: StubTransport(responses: []))
+            config: ChatEndpoint(apiKeyFile: "/nonexistent/key"), transport: StubTransport(responses: []))
         await #expect(throws: ModelClientError.keyFile("key file /nonexistent/key is not readable")) {
             try await client.complete(ChatRequest(messages: [], schema: Data("{}".utf8)))
         }

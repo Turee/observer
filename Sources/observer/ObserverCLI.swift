@@ -28,6 +28,25 @@ func paths() -> ObserverPaths { ObserverPaths.fromEnvironment() }
 /// the live pipeline uses (``LiveBrain/backend()``).
 func brainBackend() -> BrainEngines { LiveBrain.backend() }
 
+/// The chat and speech-to-text providers the commands configure and check:
+/// the same ones the live pipeline uses (``LiveInference``).
+func inferenceProviders() -> InferenceProviders { LiveInference.providers() }
+
+/// "llm.provider, llm.baseURL, llm.model, …" for the help text of `config set`:
+/// each role's provider key and the settings of every provider of that role.
+func settableConfigKeys(_ providers: InferenceProviders) -> String {
+    var keys: [String] = []
+    for registry in [providers.chat, providers.speech] {
+        keys.append("\(registry.role.configKey).\(ProviderRegistry.providerKey)")
+        for provider in registry.all {
+            for setting in provider.settings where !keys.contains("\(registry.role.configKey).\(setting.key)") {
+                keys.append("\(registry.role.configKey).\(setting.key)")
+            }
+        }
+    }
+    return (keys + ObserverConfig.settableKeys).joined(separator: ", ")
+}
+
 /// "gbrain url=http://127.0.0.1:7433 credentialsFile=~/work.json", or
 /// "not connected to gbrain".
 func describeConnection(_ profile: Profile, engines: BrainEngines) -> String {
@@ -203,7 +222,7 @@ struct Profiles: AsyncParsableCommand {
             do {
                 for (key, value) in changes { try updated.profiles[index].set(key: key, value: value, engines: engines) }
             } catch { throw CLIError("\(error)") }
-            let issues = updated.validate(paths: store.paths, engines: engines)
+            let issues = updated.validate(paths: store.paths, engines: engines, providers: inferenceProviders())
             if !issues.isEmpty { throw CLIError("refusing to save: \(issues.joined(separator: "; "))") }
             try store.save(updated)
             let profile = updated.profiles[index]
@@ -350,14 +369,19 @@ struct ConfigCommand: ParsableCommand {
     struct Set: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Set a configuration value.",
-            discussion: "Keys: \(ObserverConfig.settableKeys.joined(separator: ", ")). Key files are paths; never pass a key itself.")
+            discussion: """
+                Keys: \(settableConfigKeys(inferenceProviders())). llm.provider and stt.provider choose the provider \
+                (choosing another clears the previous one's settings); an empty value clears a provider setting. \
+                Key files are paths; never pass a key itself.
+                """)
         @Argument var key: String
         @Argument var value: String
         func run() throws {
             let (store, config) = try loadConfig()
             var updated = config
-            do { try updated.set(key: key, value: value) } catch { throw CLIError("\(error)") }
-            let issues = updated.validate(paths: store.paths, engines: brainBackend())
+            let providers = inferenceProviders()
+            do { try updated.set(key: key, value: value, providers: providers) } catch { throw CLIError("\(error)") }
+            let issues = updated.validate(paths: store.paths, engines: brainBackend(), providers: providers)
             if !issues.isEmpty { throw CLIError("refusing to save: \(issues.joined(separator: "; "))") }
             try store.save(updated)
             print("\(key) = \(value)")

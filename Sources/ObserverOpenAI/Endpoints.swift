@@ -1,0 +1,121 @@
+import Foundation
+import ObserverCore
+
+/// An OpenAI-compatible chat endpoint and model: the settings of
+/// ``OpenAIChatProvider`` with its defaults filled in. Stores a key *file
+/// path*, never a key; without one, requests carry no Authorization header.
+public struct ChatEndpoint: Sendable, Hashable {
+    public static let defaultBaseURL = "http://127.0.0.1:11434/v1"
+    public static let defaultModel = "qwen3.8-flash-next"
+
+    public var baseURL: String
+    public var model: String
+    /// The file the Bearer key is read from for each request; nil sends no key.
+    public var apiKeyFile: String?
+
+    public init(baseURL: String = defaultBaseURL, model: String = defaultModel, apiKeyFile: String? = nil) {
+        self.baseURL = baseURL
+        self.model = model
+        self.apiKeyFile = apiKeyFile
+    }
+
+    /// The endpoint an `llm` connection describes; a setting that is not set takes its default.
+    public init(_ connection: ProviderConnection) {
+        self.init(
+            baseURL: connection[OpenAISettings.baseURL] ?? Self.defaultBaseURL,
+            model: connection[OpenAISettings.model] ?? Self.defaultModel,
+            apiKeyFile: connection[OpenAISettings.apiKeyFile])
+    }
+}
+
+/// An OpenAI-compatible transcription endpoint, model and language: the
+/// settings of ``OpenAISpeechProvider`` with its defaults filled in. The key
+/// file is optional (local servers need none).
+public struct SpeechEndpoint: Sendable, Equatable {
+    public static let defaultBaseURL = "http://127.0.0.1:8178/v1"
+    public static let defaultModel = "whisper-fi"
+    public static let defaultLanguage = "fi"
+
+    public var baseURL: String
+    public var model: String
+    public var language: String
+    /// The file the Bearer key is read from for each request; nil sends no key.
+    public var apiKeyFile: String?
+
+    public init(
+        baseURL: String = defaultBaseURL, model: String = defaultModel, language: String = defaultLanguage,
+        apiKeyFile: String? = nil
+    ) {
+        self.baseURL = baseURL
+        self.model = model
+        self.language = language
+        self.apiKeyFile = apiKeyFile
+    }
+
+    /// The endpoint an `stt` connection describes; a setting that is not set takes its default.
+    public init(_ connection: ProviderConnection) {
+        self.init(
+            baseURL: connection[OpenAISettings.baseURL] ?? Self.defaultBaseURL,
+            model: connection[OpenAISettings.model] ?? Self.defaultModel,
+            language: connection[OpenAISettings.language] ?? Self.defaultLanguage,
+            apiKeyFile: connection[OpenAISettings.apiKeyFile])
+    }
+}
+
+/// The setting keys of the OpenAI-compatible providers: the keys `llm` and
+/// `stt` had before they named their provider, so `observer config set
+/// llm.baseURL` and older `config.json` files keep working.
+public enum OpenAISettings {
+    public static let baseURL = "baseURL"
+    public static let model = "model"
+    public static let apiKeyFile = "apiKeyFile"
+    public static let language = "language"
+}
+
+extension URLRequest {
+    /// Sets `Authorization: Bearer <key>` from the key file, read now; sets
+    /// nothing when there is no key file. Throws when the file is not readable or empty.
+    mutating func setBearerKey(fromFile keyFile: String?) throws {
+        guard let keyFile else { return }
+        setValue("Bearer \(try KeyFile.read(keyFile))", forHTTPHeaderField: "Authorization")
+    }
+}
+
+/// The connection check of an OpenAI-compatible endpoint: `GET <baseURL>/models`
+/// with the key read from its key file at that moment; the key never appears in the result.
+enum EndpointCheck {
+    static func run(
+        baseURL: String, keyFile: String?, transport: any HTTPTransport, timeout: TimeInterval
+    ) async -> ProviderCheck {
+        guard let base = URL(string: baseURL), base.scheme != nil, base.host() != nil else {
+            return ProviderCheck(ok: false, summary: "Invalid URL \(baseURL)")
+        }
+        var request = URLRequest(url: base.appending(path: "models"), timeoutInterval: timeout)
+        do {
+            try request.setBearerKey(fromFile: keyFile)
+        } catch {
+            return ProviderCheck(ok: false, summary: "\(error)")
+        }
+        let notices = [keyFile.map { "key file \(expandTilde($0)) is readable" } ?? "no key file: requests carry no key"]
+        let started = Date()
+        do {
+            let (_, response) = try await transport.send(request)
+            let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
+            return ProviderCheck(
+                ok: response.isSuccess, summary: "\(baseURL) answered HTTP \(response.statusCode) in \(milliseconds) ms",
+                notices: notices)
+        } catch {
+            var summary = "\(baseURL) is not reachable (\(describe(error)))"
+            if (error as? URLError)?.code == .notConnectedToInternet {
+                summary += ". If the host is on your local network, allow Observer under Privacy & Security › Local Network"
+            }
+            return ProviderCheck(ok: false, summary: summary, notices: notices)
+        }
+    }
+
+    static func describe(_ error: any Error) -> String {
+        if let error = error as? URLError { return error.localizedDescription }
+        if let error = error as? ModelClientError { return error.description }
+        return "\(error)"
+    }
+}

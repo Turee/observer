@@ -17,7 +17,7 @@ import Testing
         try png.write(to: image)
         let reply = #"{"choices":[{"message":{"content":"[10:42] Matti: moi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":812,"completion_tokens":9}}"#
         let transport = StubTransport(responses: [(200, Data(reply.utf8))])
-        let config = LLMConfig(baseURL: "http://gateway.test/v1", model: "vision-test", apiKeyFile: try makeKeyFile(in: root))
+        let config = ChatEndpoint(baseURL: "http://gateway.test/v1", model: "vision-test", apiKeyFile: try makeKeyFile(in: root))
         let reader = ChatImageReader(config: config, transport: transport)
         let request = try request(image: image)
         let record = try await reader.read(request)
@@ -89,7 +89,7 @@ import Testing
         try TestImages.data().write(to: image)
         let transport = StubTransport(responses: [(400, Data(#"{"error":"image input is not supported"}"#.utf8))])
         let reader = ChatImageReader(
-            config: LLMConfig(baseURL: "http://gateway.test/v1", model: "text-only", apiKeyFile: try makeKeyFile(in: root)),
+            config: ChatEndpoint(baseURL: "http://gateway.test/v1", model: "text-only", apiKeyFile: try makeKeyFile(in: root)),
             transport: transport)
         await #expect(throws: ModelClientError.http(status: 400, body: #"{"error":"image input is not supported"}"#)) {
             try await reader.read(try request(image: image))
@@ -97,7 +97,7 @@ import Testing
 
         let cut = #"{"choices":[{"message":{"content":"[10:42] Ma"},"finish_reason":"length"}]}"#
         let truncating = ChatImageReader(
-            config: LLMConfig(baseURL: "http://gateway.test/v1", model: "m", apiKeyFile: try makeKeyFile(in: root)),
+            config: ChatEndpoint(baseURL: "http://gateway.test/v1", model: "m", apiKeyFile: try makeKeyFile(in: root)),
             transport: StubTransport(responses: [(200, Data(cut.utf8))]), maxTokens: 10)
         await #expect(throws: ModelClientError.invalidResponse("the record was cut off at 10 tokens")) {
             try await truncating.read(try request(image: image))
@@ -109,7 +109,7 @@ import Testing
         let image = root.url.appending(path: "source.png")
         try TestImages.data().write(to: image)
         let transport = StubTransport(responses: [])
-        let reader = ChatImageReader(config: LLMConfig(apiKeyFile: "/nonexistent/key"), transport: transport)
+        let reader = ChatImageReader(config: ChatEndpoint(apiKeyFile: "/nonexistent/key"), transport: transport)
         await #expect(throws: ModelClientError.keyFile("key file /nonexistent/key is not readable")) {
             try await reader.read(try request(image: image))
         }

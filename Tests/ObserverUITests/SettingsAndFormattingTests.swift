@@ -120,20 +120,51 @@ import Testing
     @Test func invalidEndpointIsRejectedAndNothingIsSaved() throws {
         let harness = Harness(paths: try makeHome())
         let settings = SettingsModel(app: harness.app())
-        settings.draft.sttBaseURL = "not a url"
+        settings.draft.stt["baseURL"] = "not a url"
         #expect(settings.hasChanges)
         settings.saveDraft()
         #expect(settings.error?.contains("stt.baseURL") == true)
-        #expect(try ConfigStore(paths: harness.paths).load().stt.baseURL == STTConfig.defaultBaseURL)
+        #expect(try ConfigStore(paths: harness.paths).load().stt["baseURL"] == nil)
 
-        settings.draft.sttBaseURL = "http://127.0.0.1:9000/v1"
-        settings.draft.sttKeyFile = " "
+        settings.draft.stt["baseURL"] = "http://127.0.0.1:9000/v1"
+        settings.draft.stt["apiKeyFile"] = " "
+        settings.draft.llm["model"] = "kuvamalli-2"
         settings.saveDraft()
         #expect(settings.error == nil)
         let saved = try ConfigStore(paths: harness.paths).load()
-        #expect(saved.stt.baseURL == "http://127.0.0.1:9000/v1")
-        #expect(saved.stt.apiKeyFile == nil)
+        #expect(saved.stt.settings == ["baseURL": "http://127.0.0.1:9000/v1"])
+        #expect(saved.llm.settings == ["model": "kuvamalli-2"])
         #expect(!settings.hasChanges)
+    }
+
+    /// The chat provider no longer needs a key file: an empty one is saved as none.
+    @Test func theChatKeyFileMayBeEmpty() throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        settings.draft.llm["apiKeyFile"] = "/keys/chat"
+        settings.saveDraft()
+        #expect(try ConfigStore(paths: harness.paths).load().llm["apiKeyFile"] == "/keys/chat")
+        settings.draft.llm["apiKeyFile"] = ""
+        settings.saveDraft()
+        #expect(settings.error == nil)
+        #expect(try ConfigStore(paths: harness.paths).load().llm["apiKeyFile"] == nil)
+    }
+
+    /// A provider this build does not include keeps its settings when the form is saved.
+    @Test func anUnknownProviderIsLeftAsItIs() throws {
+        let paths = try makeHome()
+        var config = try ConfigStore(paths: paths).load()
+        config.llm = ProviderConnection(kind: "future-chat", settings: ["region": "north"])
+        try ConfigStore(paths: paths).save(config)
+        let harness = Harness(paths: paths)
+        let settings = SettingsModel(app: harness.app())
+        #expect(settings.draft.llm.kind == "future-chat")
+        settings.draft.stt["model"] = "puhe-2"
+        settings.saveDraft()
+        #expect(settings.error == nil)
+        let saved = try ConfigStore(paths: paths).load()
+        #expect(saved.llm == ProviderConnection(kind: "future-chat", settings: ["region": "north"]))
+        #expect(saved.stt["model"] == "puhe-2")
     }
 
     @Test func displayNameAndDiarizationSaveImmediately() throws {
@@ -169,37 +200,31 @@ import Testing
 
 @MainActor
 @Suite struct HealthCheckTests {
-    @Test func reportsEndpointsWithoutRevealingTheKey() async throws {
+    /// The endpoint rows are the providers' own checks.
+    @Test func reportsTheProvidersChecks() async throws {
         let paths = try makeHome()
-        let keyFile = paths.root.appending(path: "key.txt")
-        try Data("sk-secret-value\n".utf8).write(to: keyFile)
-        let transport = StubTransport(status: 200)
-        let harness = Harness(paths: paths, transport: transport)
+        let harness = Harness(paths: paths)
         var config = try ConfigStore(paths: paths).load()
-        config.llm.apiKeyFile = keyFile.path
         let checker = harness.services.health
         let llm = await checker.run(.llm, config: config, paths: paths, microphone: .granted, systemAudio: .none)
-        #expect(llm.status == .ok)
-        #expect(!llm.detail.contains("sk-secret"))
-        let request = try #require(transport.requests.withLock { $0.first })
-        #expect(request.url?.absoluteString == LLMConfig.defaultBaseURL + "/models")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-secret-value")
-
+        #expect(llm == HealthCheck(id: .llm, title: "LLM gateway", status: .ok, detail: "http://127.0.0.1:11434/v1 answered HTTP 200 in 1 ms"))
+        config.stt["baseURL"] = "http://down.example/v1"
         let stt = await checker.run(.speechToText, config: config, paths: paths, microphone: .granted, systemAudio: .none)
-        #expect(stt.status == .ok)
-        #expect(transport.requests.withLock { $0.last?.value(forHTTPHeaderField: "Authorization") } == nil)
+        #expect(stt.status == .failed)
+        #expect(stt.detail == "http://down.example/v1 is not reachable")
     }
 
-    @Test func unreachableEndpointAndMissingKeyFail() async throws {
+    @Test func anUnknownProviderFails() async throws {
         let paths = try makeHome()
-        let harness = Harness(paths: paths, transport: StubTransport(error: URLError(.cannotConnectToHost)))
+        let harness = Harness(paths: paths)
         var config = try ConfigStore(paths: paths).load()
-        let stt = await harness.services.health.run(.speechToText, config: config, paths: paths, microphone: .granted, systemAudio: .none)
-        #expect(stt.status == .failed)
-        config.llm.apiKeyFile = paths.root.appending(path: "missing").path
+        config.llm = ProviderConnection(kind: "future-chat")
         let llm = await harness.services.health.run(.llm, config: config, paths: paths, microphone: .granted, systemAudio: .none)
         #expect(llm.status == .failed)
-        #expect(llm.detail.contains("not readable"))
+        #expect(llm.detail.contains("\"future-chat\""))
+        // The configuration itself stays valid.
+        let row = await harness.services.health.run(.config, config: config, paths: paths, microphone: .granted, systemAudio: .none)
+        #expect(row.status == .ok)
     }
 
     @Test func permissionChecksOnlyReportStatus() async throws {
@@ -216,12 +241,6 @@ import Testing
 
     @Test func healthModelRunsEveryCheck() async throws {
         let paths = try makeHome()
-        // A key file of the test's own: the default one exists only on a configured machine.
-        let keyFile = paths.root.appending(path: "key.txt")
-        try Data("test-key\n".utf8).write(to: keyFile)
-        var config = try ConfigStore(paths: paths).load()
-        config.llm.apiKeyFile = keyFile.path
-        try ConfigStore(paths: paths).save(config)
         let harness = Harness(paths: paths)
         let settings = SettingsModel(app: harness.app())
         await settings.runHealthChecks()

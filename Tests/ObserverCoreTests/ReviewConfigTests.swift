@@ -31,6 +31,6 @@ import Testing
         let store = ConfigStore(paths: root.paths)
         try store.save(config)
         #expect(try store.load() == config)
-        #expect(config.validate(paths: root.paths, engines: .fake).isEmpty)
+        #expect(config.validate(paths: root.paths, engines: .fake, providers: .fake).isEmpty)
     }
 }

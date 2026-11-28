@@ -462,30 +462,60 @@ struct EndpointsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingsGroup(
-                title: "Summaries (LLM)",
-                footnote: "An OpenAI-compatible chat endpoint. Observer reads the key from the key file each time it calls the endpoint; the key itself is never shown or stored."
-            ) {
-                field("Base URL", text: $model.draft.llmBaseURL, prompt: LLMConfig.defaultBaseURL)
-                field("Model", text: $model.draft.llmModel, prompt: LLMConfig.defaultModel)
-                field("Key file", text: $model.draft.llmKeyFile, prompt: LLMConfig.defaultAPIKeyFile)
-            }
-            SettingsGroup(
-                title: "Speech to text",
-                footnote: "An OpenAI-compatible transcription endpoint that understands Finnish. A key file is optional."
-            ) {
-                field("Base URL", text: $model.draft.sttBaseURL, prompt: STTConfig.defaultBaseURL)
-                field("Model", text: $model.draft.sttModel, prompt: STTConfig.defaultModel)
-                field("Key file", text: $model.draft.sttKeyFile, prompt: "none")
-            }
+            ProviderSettings(title: "Summaries (LLM)", registry: model.app.providers.chat, draft: $model.draft.llm)
+            ProviderSettings(title: "Speech to text", registry: model.app.providers.speech, draft: $model.draft.stt)
             DraftButtons(model: model)
         }
     }
+}
 
-    private func field(_ label: String, text: Binding<String>, prompt: String) -> some View {
-        SettingsRow(label: label) {
-            TextField(prompt, text: text).textFieldStyle(.roundedBorder)
+/// One role's provider and its settings, as the provider describes them: a
+/// menu of the providers (once there is more than one, or the configured one
+/// is not in this build), then a field per setting, with the settings' help as
+/// the footnote.
+struct ProviderSettings: View {
+    let title: String
+    let registry: ProviderRegistry
+    @Binding var draft: SettingsModel.ConnectionDraft
+
+    var body: some View {
+        SettingsGroup(title: title, footnote: footnote) {
+            if registry.all.count > 1 || provider == nil {
+                SettingsRow(label: "Provider") {
+                    Picker("Provider", selection: kind) {
+                        ForEach(registry.all.map(\.kind), id: \.self) { kind in
+                            Text(verbatim: registry.provider(kind: kind)?.name ?? kind).tag(kind)
+                        }
+                        if provider == nil {
+                            Text(verbatim: "\(draft.kind) (not in this build)").tag(draft.kind)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            ForEach(provider?.settings ?? [], id: \.key) { setting in
+                SettingsRow(label: setting.label) {
+                    PlainTextField(prompt: setting.placeholder, text: value(setting.key))
+                }
+            }
         }
+    }
+
+    private var provider: (any InferenceProvider)? { registry.provider(kind: draft.kind) }
+
+    private var footnote: String? {
+        guard provider != nil else { return registry.unknownMessage(ProviderConnection(kind: draft.kind)) }
+        let help = (provider?.settings ?? []).compactMap(\.help)
+        return help.isEmpty ? nil : help.joined(separator: " ")
+    }
+
+    private var kind: Binding<String> {
+        Binding(get: { draft.kind }, set: { draft.choose($0) })
+    }
+
+    private func value(_ key: String) -> Binding<String> {
+        Binding(get: { draft[key] }, set: { draft[key] = $0 })
     }
 }
 

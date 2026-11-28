@@ -15,7 +15,8 @@ import UniformTypeIdentifiers
 /// ``minShortSide``, so the text of a tall scrolled capture stays legible; a
 /// smaller PNG or JPEG is sent as it is. The image
 /// goes only to `config.baseURL`. The Bearer key is read from
-/// `config.apiKeyFile` for each request and never stored or logged.
+/// `config.apiKeyFile` for each request and never stored or logged; without a
+/// key file the request carries no Authorization header.
 public struct ChatImageReader: ImageReading {
     /// About four megapixels (2048 × 2048): enough for a full-screen
     /// screenshot's text, and a few thousand image tokens.
@@ -25,7 +26,7 @@ public struct ChatImageReader: ImageReading {
     public static let defaultMinShortSide = 1200
 
     /// The chat endpoint and model (`llm` in the configuration).
-    public let config: LLMConfig
+    public let config: ChatEndpoint
     /// The most pixels sent; a larger image is scaled down to fit.
     public let maxPixels: Int
     /// The shorter side is never scaled below this; it wins over ``maxPixels``.
@@ -38,7 +39,7 @@ public struct ChatImageReader: ImageReading {
 
     /// A reader on `config`'s endpoint.
     public init(
-        config: LLMConfig, transport: any HTTPTransport = URLSessionTransport(), maxPixels: Int = defaultMaxPixels,
+        config: ChatEndpoint, transport: any HTTPTransport = URLSessionTransport(), maxPixels: Int = defaultMaxPixels,
         minShortSide: Int = defaultMinShortSide, maxTokens: Int = 8192, timeout: TimeInterval = 600
     ) {
         self.config = config
@@ -64,7 +65,7 @@ public struct ChatImageReader: ImageReading {
         var urlRequest = URLRequest(url: base.appending(path: "chat/completions"), timeoutInterval: timeout)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        urlRequest.setValue("Bearer \(try KeyFile.read(config.apiKeyFile))", forHTTPHeaderField: "Authorization")
+        try urlRequest.setBearerKey(fromFile: config.apiKeyFile)
         urlRequest.httpBody = try Self.requestBody(request, image: image, model: config.model, maxTokens: maxTokens)
         let started = Date()
         let (data, response) = try await transport.send(urlRequest)

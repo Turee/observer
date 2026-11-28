@@ -191,7 +191,7 @@ func testPNG(width: Int = 40, height: Int = 20) throws -> Data {
     @Test func readingHintNamesTheModelOrSaysNothingIsSent() throws {
         let paths = try makeHome()
         var config = try ConfigStore(paths: paths).load()
-        config.llm.model = "kuvamalli-1"
+        config.llm["model"] = "kuvamalli-1"
         try ConfigStore(paths: paths).save(config)
         let harness = Harness(paths: paths)
         let app = harness.app()

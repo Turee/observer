@@ -20,10 +20,10 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.4", traits: ["Diarizer"]),
     ],
     targets: [
-        // The ports (SpeechTranscribing, ChatCompleting, BrainBackend and BrainEngine, SpeakerDiarizing,
-        // TranscriptReviewing, TextRecognizing, ImageReading), the domain, configuration,
-        // the session store, the pipeline and BrainEngines (the memory engine registry). It names
-        // no adapter: those are the targets below.
+        // The ports (SpeechTranscribing, ChatCompleting, BrainBackend and BrainEngine, InferenceProvider and
+        // SpeechProvider, SpeakerDiarizing, TranscriptReviewing, TextRecognizing, ImageReading), the domain,
+        // configuration, the session store, the pipeline, BrainEngines (the memory engine registry) and
+        // ProviderRegistry (the inference provider registries). It names no adapter: those are the targets below.
         .target(
             name: "ObserverCore",
             // Copies of eval/llm/prompts and eval/llm/schema.json (a test keeps them identical).
@@ -36,12 +36,13 @@ let package = Package(
             name: "ObserverGbrain",
             dependencies: ["ObserverCore"]
         ),
-        // The OpenAI-compatible inference adapters: the speech-to-text and chat
-        // completion clients, the image reader, and the chat model as a FoundationModels
-        // language model (a system framework, so no package dependency).
+        // The OpenAI-compatible inference providers (a ChatProvider and a SpeechProvider): the
+        // speech-to-text and chat completion clients, the image reader, the chat model as a
+        // FoundationModels language model (a system framework, so no package dependency) and
+        // the endpoint check. It needs ObserverAgent only for the ChatProvider protocol.
         .target(
             name: "ObserverOpenAI",
-            dependencies: ["ObserverCore"]
+            dependencies: ["ObserverCore", "ObserverAgent"]
         ),
         // The Apple Vision TextRecognizing implementation (a system framework, so no
         // package dependency): text recognition in a saved image, on this Mac.
@@ -61,7 +62,8 @@ let package = Package(
             dependencies: ["ObserverCore", .product(name: "FluidAudio", package: "FluidAudio")]
         ),
         // The chat agent: the transcript reviewer and the review chat, generic over a
-        // FoundationModels language model (a system framework, so no package dependency).
+        // FoundationModels language model (a system framework, so no package dependency),
+        // and ChatProvider with its registry ChatProviders.
         // Their prompts are in Resources/review; scripts/build-app.sh puts the resource
         // bundle in Observer.app/Contents/Resources.
         .target(
@@ -69,7 +71,8 @@ let package = Package(
             dependencies: ["ObserverCore"],
             resources: [.copy("Resources/review")]
         ),
-        // The composition root: the registered memory engines (LiveBrain.swift), PipelineServices, reviewer and
+        // The composition root: the registered memory engines (LiveBrain.swift) and inference providers
+        // (LiveInference.swift), PipelineServices, reviewer and
         // review chat, wired from the adapters above. Only the CLI and the app's live
         // wiring use it; they reach the adapters only through it.
         .target(

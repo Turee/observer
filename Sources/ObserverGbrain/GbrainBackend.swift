@@ -32,11 +32,11 @@ public struct GbrainBackend: BrainEngine {
 
     /// The server URL and the credentials file. Their aliases are the
     /// `observer profiles set` keys from before profiles named their engine.
-    public var settings: [BrainSetting] {
+    public var settings: [ConnectionSetting] {
         [
-            BrainSetting(
+            ConnectionSetting(
                 key: Self.urlKey, label: "gbrain server", placeholder: "http://127.0.0.1:7433", aliases: ["gbrainURL"]),
-            BrainSetting(
+            ConnectionSetting(
                 key: Self.credentialsKey, label: "Credentials file",
                 placeholder: "file from gbrain mcp grant --credentials-out",
                 help: "Create the credential on the brain's host with gbrain mcp grant (see the README).",
@@ -46,7 +46,7 @@ public struct GbrainBackend: BrainEngine {
 
     /// A server URL loses a trailing `/` or `/mcp` (and must be http(s) with a
     /// host); a credentials path must be absolute after `~` expansion.
-    public func normalize(_ value: String, for setting: BrainSetting) throws -> String {
+    public func normalize(_ value: String, for setting: ConnectionSetting) throws -> String {
         switch setting.key {
         case Self.urlKey: return try GbrainServer(value).description
         case Self.credentialsKey:

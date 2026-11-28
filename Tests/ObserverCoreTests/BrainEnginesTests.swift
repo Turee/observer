@@ -173,8 +173,8 @@ import Testing
         #expect(engines.issues([profile, other]) == ["profiles a and b share http://x"])
         // A profile with no settings at all is simply not connected.
         #expect(engines.issues([Profile(id: try ProfileID("c"), name: "C", brain: BrainConnection(kind: "fake"))]).isEmpty)
-        #expect(BrainSetting(key: "k", label: "Credentials file").labelInSentence == "credentials file")
-        #expect(BrainSetting(key: "k", label: "URL").labelInSentence == "URL")
+        #expect(ConnectionSetting(key: "k", label: "Credentials file").labelInSentence == "credentials file")
+        #expect(ConnectionSetting(key: "k", label: "URL").labelInSentence == "URL")
     }
 
     /// ingest.json files written before engines had names still decode.
@@ -200,6 +200,6 @@ private final class Calls: Sendable {
 extension BrainEngines {
     /// The configuration's issues with these engines.
     fileprivate func validate(_ config: ObserverConfig, _ root: TempRoot) -> [String] {
-        config.validate(paths: root.paths, engines: self)
+        config.validate(paths: root.paths, engines: self, providers: .fake)
     }
 }

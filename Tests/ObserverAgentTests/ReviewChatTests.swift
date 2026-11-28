@@ -22,7 +22,9 @@ import Testing
         root = try TemporaryRoot()
         var config = ObserverConfig.defaults(paths: root.paths)
         config.userDisplayName = "Ture"
-        config.llm = LLMConfig(baseURL: "http://gateway.test/v1", model: "test-model", apiKeyFile: try root.keyFile())
+        config.llm = ProviderConnection(
+            kind: "openai-compatible",
+            settings: ["baseURL": "http://gateway.test/v1", "model": "test-model", "apiKeyFile": try root.keyFile()])
         self.config = config
         let store = SessionStore(paths: root.paths)
         var meta = try store.create(profile: config.activeProfileID, kind: .meeting, startedAt: Self.start)
@@ -52,7 +54,7 @@ import Testing
         let prompts = try bundledPrompts()
         let brain = brain
         return ReviewChat(
-            paths: root.paths, config: config, model: GatewayLanguageModel(config: config.llm, transport: transport),
+            paths: root.paths, config: config, model: GatewayLanguageModel(config: ChatEndpoint(config.llm), transport: transport),
             prompts: { prompts }, brain: FakeBrainBackend(searcher: brain), now: { Self.now })
     }
 

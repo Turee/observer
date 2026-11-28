@@ -18,8 +18,7 @@ enum PreviewServices {
             system: PreviewSystem(), activity: PreviewActivity(), loginItem: PreviewLoginItem(),
             notifications: PreviewNotifications(),
             health: HealthChecker(
-                transport: URLSessionTransport(),
-                brain: BrainEngines([PreviewBrain()]),
+                brain: BrainEngines([PreviewBrain()]), providers: PreviewProviders.providers,
                 diarizationModels: { _, _ in (false, "") }, prompts: { "" }),
             discard: SessionRemoval.erase, now: { now })
     }
@@ -30,10 +29,10 @@ enum PreviewServices {
 struct PreviewBrain: BrainEngine {
     var kind: String { "gbrain" }
     var name: String { "gbrain" }
-    var settings: [BrainSetting] {
+    var settings: [ConnectionSetting] {
         [
-            BrainSetting(key: SampleData.urlKey, label: "gbrain server", placeholder: "http://127.0.0.1:7433"),
-            BrainSetting(
+            ConnectionSetting(key: SampleData.urlKey, label: "gbrain server", placeholder: "http://127.0.0.1:7433"),
+            ConnectionSetting(
                 key: "credentialsFile", label: "Credentials file", placeholder: "file from gbrain mcp grant --credentials-out",
                 help: "Create the credential on the brain's host with gbrain mcp grant (see the README).", isFilePath: true),
         ]
@@ -49,6 +48,60 @@ struct PreviewBrain: BrainEngine {
 
     func check(_ profile: Profile, timeout: TimeInterval) async -> BrainConnectionCheck {
         SampleData.connection(for: profile)
+    }
+}
+
+/// Inference providers described as the OpenAI-compatible ones describe
+/// themselves; nothing is sent anywhere, and every check answers.
+enum PreviewProviders {
+    static let providers = InferenceProviders(
+        chat: ProviderRegistry(
+            role: .chat,
+            [
+                PreviewProvider(
+                    defaultModel: "qwen3.8-flash-next",
+                    settings: [
+                        ConnectionSetting(
+                            key: "baseURL", label: "Base URL", placeholder: "http://127.0.0.1:11434/v1",
+                            help: "An OpenAI-compatible chat endpoint.", isRequired: false),
+                        ConnectionSetting(key: "model", label: "Model", placeholder: "qwen3.8-flash-next", isRequired: false),
+                        ConnectionSetting(
+                            key: "apiKeyFile", label: "Key file", placeholder: "none",
+                            help: "Observer reads the key from the key file each time it calls the endpoint; the key itself is "
+                                + "never shown or stored. Leave it empty for a server that needs no key.",
+                            isFilePath: true, isRequired: false),
+                    ])
+            ]),
+        speech: ProviderRegistry(
+            role: .speech,
+            [
+                PreviewProvider(
+                    defaultModel: "whisper-fi",
+                    settings: [
+                        ConnectionSetting(
+                            key: "baseURL", label: "Base URL", placeholder: "http://127.0.0.1:8178/v1",
+                            help: "An OpenAI-compatible transcription endpoint that understands Finnish.", isRequired: false),
+                        ConnectionSetting(key: "model", label: "Model", placeholder: "whisper-fi", isRequired: false),
+                        ConnectionSetting(key: "language", label: "Language", placeholder: "fi", isRequired: false),
+                        ConnectionSetting(
+                            key: "apiKeyFile", label: "Key file", placeholder: "none", help: "A key file is optional.",
+                            isFilePath: true, isRequired: false),
+                    ])
+            ]))
+}
+
+/// One provider of ``PreviewProviders``.
+struct PreviewProvider: InferenceProvider {
+    let defaultModel: String
+    let settings: [ConnectionSetting]
+
+    var kind: String { ProviderConnection.legacyKind }
+    var name: String { "OpenAI-compatible endpoint" }
+
+    func modelName(_ connection: ProviderConnection) -> String { connection["model"] ?? defaultModel }
+
+    func check(_ connection: ProviderConnection, timeout: TimeInterval) async -> ProviderCheck {
+        ProviderCheck(ok: true, summary: "\(connection["baseURL"] ?? "the endpoint") answered HTTP 200 in 4 ms")
     }
 }
 

@@ -4,7 +4,7 @@
 //
 // Builds synthetic transcripts from eval/llm/samples (cases.json), plants
 // misrecognitions, runs the real reviewer (TranscriptReviewer on the configured
-// chat model, LLMConfig defaults) against a fake gbrain (brain.json), and
+// chat model, ChatEndpoint defaults with the usual key file) against a fake gbrain (brain.json), and
 // scores corrections and questions. Only synthetic text is sent to the model.
 // Run from the repository root.
 
@@ -120,7 +120,8 @@ let cases = try load(Cases.self, evalDirectory.appending(path: "cases.json"))
 let brain = FakeBrain(pages: try load(Brain.self, evalDirectory.appending(path: "brain.json")).pages)
 let prompts: ReviewPrompts =
     try promptsDirectory.map { try ReviewPrompts(directory: URL(fileURLWithPath: $0)) } ?? ReviewPrompts.load()
-let config = LLMConfig()
+// The key file the chat model had before it became optional, so the requests stay the same.
+let config = ChatEndpoint(apiKeyFile: ObserverConfig.legacyLLMKeyFile)
 let reviewer = TranscriptReviewer(
     model: GatewayLanguageModel(config: config), modelName: config.model, prompts: { prompts })
 let sessionID = try SessionID("20261118-130600-meeting-eval0001")
