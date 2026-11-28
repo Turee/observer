@@ -14,7 +14,8 @@ codesign --verify --deep --strict build/Observer.app
 `scripts/build-app.sh [output-dir]` makes a release build, assembles the
 bundle and signs it with `OBSERVER_SIGN_IDENTITY` (default `Apple Development`; `-`
 signs ad hoc) and bundle id `dev.ture.observer`. `OBSERVER_VERSION` sets the
-version shown in the app (default 0.1.0). macOS ties the microphone and
+version shown in the app (default: the latest release, kept current by
+release-please). macOS ties the microphone and
 system-audio grants to the bundle id and signing identity, so keep both
 unchanged; an ad hoc signed build may be asked for them again after each
 rebuild.
@@ -39,6 +40,39 @@ same HTTP contract. Three kinds of test are opt-in:
   ```
 
 The capture checks are in [capture.md](capture.md#check-that-capture-works).
+
+## Releases
+
+release-please (`.github/workflows/release.yml`) reads the commits on main and
+keeps a release PR open with the next version, `CHANGELOG.md`, `version.txt`
+and the default version in `scripts/build-app.sh`. Merging that PR tags
+`vX.Y.Z` and creates the GitHub Release; the same workflow then tests and builds
+Observer.app (signed ad hoc), attaches `Observer-X.Y.Z-macos-arm64.zip` and its
+`.sha256`, and adds the install notes. To rebuild the assets of an existing
+release, run the workflow by hand (*Actions › Release › Run workflow*) with its
+tag.
+
+release-please only sees commits written as
+[Conventional Commits](https://www.conventionalcommits.org/); it ignores
+others, and opens no release PR until one counts. With a squash merge, the PR
+title is the commit message. Before 1.0:
+
+- `fix: ...` bumps the patch version (0.1.0 to 0.1.1).
+- `feat: ...` bumps the minor version (0.1.0 to 0.2.0).
+- `feat!: ...` or a `BREAKING CHANGE:` footer also bumps the minor version.
+- `docs:`, `chore:`, `ci:`, `test:` and `refactor:` make no release.
+
+To release a given version, add a `Release-As: 0.3.0` footer to a commit.
+
+The workflow uses only `GITHUB_TOKEN`, which has two consequences:
+
+- Enable *Settings › Actions › General › Allow GitHub Actions to create and
+  approve pull requests* once, or release-please cannot open its PR.
+- CI does not run on the release PR at all: events caused by `GITHUB_TOKEN`
+  start no workflow, so there is no pending run to approve. To get a CI run
+  before merging, close and reopen the PR yourself. Otherwise the only check is
+  the `swift test` step of the release workflow, which runs after the merge,
+  when the tag and the release already exist.
 
 ## Headless checks in the app
 
