@@ -244,6 +244,28 @@ extension PipelineFixture {
         #expect(prints.map(\.name) == ["Mikko Korhonen"])
     }
 
+    @Test func candidatesAreTheClosestVoicesNoOtherSpeakerCarries() async throws {
+        let fixture = PipelineFixture(stt: Voices.stt())
+        let first = try fixture.meeting()
+        _ = try await fixture.pipeline(diarizer: FakeDiarizer(Voices.threeSpeakers()))
+            .process(profile: first.profileID, session: first.id)
+        let naming = fixture.naming()
+        _ = try await naming.name(profile: first.profileID, session: first.id, index: 0, as: "Mikko")
+        _ = try await naming.name(profile: first.profileID, session: first.id, index: 2, as: "Liisa")
+
+        // Voices at 0.9, 2.1 and 3.3 rad against prints at 0 (Mikko) and 2.4 (Liisa): only the second is recognised.
+        let second = try fixture.meeting()
+        _ = try await fixture.pipeline(diarizer: FakeDiarizer(Voices.threeSpeakers(jitter: 0.9)))
+            .process(profile: second.profileID, session: second.id)
+        let speakers = try naming.speakers(profile: second.profileID, session: second.id)
+        #expect(speakers.map(\.label) == ["Puhuja 1", "Liisa", "Puhuja 3"])
+        #expect(speakers[0].candidates.map(\.name) == ["Mikko"])
+        #expect(speakers[1].candidates.map(\.name) == ["Mikko"])
+        // Liisa is the closest voice to the third speaker, but the second one already carries the name.
+        #expect(speakers[2].bestScore?.name == "Liisa")
+        #expect(speakers[2].candidates.map(\.name) == ["Mikko"])
+    }
+
     @Test func invalidNamesAndIndexesAreRejected() async throws {
         let fixture = PipelineFixture(stt: Voices.stt())
         let meta = try fixture.meeting()

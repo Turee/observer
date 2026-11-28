@@ -294,6 +294,23 @@ struct SpeakerCard: View {
                 }
                 .controlSize(.small)
             }
+            if !speaker.candidates.isEmpty {
+                HStack(spacing: 8) {
+                    Text("Closest voices").font(.caption).foregroundStyle(.secondary)
+                    ForEach(speaker.candidates, id: \.printID) { candidate in
+                        Toggle(
+                            "\(candidate.name) \(Int((candidate.similarity * 100).rounded())) %",
+                            isOn: Binding(
+                                get: { draft.wrappedValue == candidate.name },
+                                set: { draft.wrappedValue = $0 ? candidate.name : "" })
+                        )
+                        .toggleStyle(.button)
+                        .help("Fill in \(candidate.name); Save Name adds this voice to their voice print")
+                    }
+                }
+                .controlSize(.small)
+                .disabled(model.namingIndex != nil)
+            }
             HStack(spacing: 8) {
                 TextField(speaker.labelSource == .user ? "Rename" : "Name this speaker", text: draft)
                     .textFieldStyle(.roundedBorder)
@@ -318,10 +335,7 @@ struct SpeakerCard: View {
         case .user: parts.append("named by you")
         case .voicePrint:
             if let match = speaker.match { parts.append("recognised (\(Int((match.similarity * 100).rounded())) %)") }
-        case .generic:
-            if let best = speaker.bestScore {
-                parts.append("closest voice: \(best.name) \(Int((best.similarity * 100).rounded())) %")
-            }
+        case .generic: break
         }
         return parts.joined(separator: " · ")
     }

@@ -63,6 +63,9 @@ public struct SessionSpeaker: Sendable, Equatable {
     public var match: DiarizationRecord.Score?
     /// The best voice-print similarity, matched or not.
     public var bestScore: DiarizationRecord.Score?
+    /// The voice prints to offer as this speaker's name, most similar first: the
+    /// closest ones (at most three) that no other speaker of the session carries.
+    public var candidates: [DiarizationRecord.Score]
     public var enrolledPrintID: UUID?
     /// Stretches of the recording to listen to, at most ``SpeakerClip/limit``.
     public var clips: [SpeakerClip]
@@ -70,7 +73,7 @@ public struct SessionSpeaker: Sendable, Equatable {
     public init(
         index: Int, label: String, labelSource: DiarizationRecord.LabelSource, speechSeconds: Double, segmentCount: Int,
         sampleQuote: String?, match: DiarizationRecord.Score?, bestScore: DiarizationRecord.Score?, enrolledPrintID: UUID?,
-        clips: [SpeakerClip] = []
+        clips: [SpeakerClip] = [], candidates: [DiarizationRecord.Score] = []
     ) {
         self.index = index
         self.label = label
@@ -80,6 +83,7 @@ public struct SessionSpeaker: Sendable, Equatable {
         self.sampleQuote = sampleQuote
         self.match = match
         self.bestScore = bestScore
+        self.candidates = candidates
         self.enrolledPrintID = enrolledPrintID
         self.clips = clips
     }
@@ -287,10 +291,14 @@ public struct SpeakerNaming: Sendable {
             let text = segment.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             return text.count > 120 ? String(text.prefix(119)) + "…" : text
         }
+        // A name another speaker of this meeting already carries is not a candidate, nor is this speaker's own.
+        let taken = Set(record.speakers.filter { $0.labelSource != .generic }.map { $0.label.lowercased() })
+        let candidates = speaker.scores.filter { !taken.contains($0.name.lowercased()) }
         return SessionSpeaker(
             index: speaker.index, label: speaker.label, labelSource: speaker.labelSource,
             speechSeconds: speaker.speechSeconds, segmentCount: segments.count, sampleQuote: quote,
             match: speaker.match, bestScore: speaker.scores.first, enrolledPrintID: speaker.enrolledPrintID,
-            clips: SpeakerClip.pick(speaker: speaker.index, turns: record.turns, track: record.track))
+            clips: SpeakerClip.pick(speaker: speaker.index, turns: record.turns, track: record.track),
+            candidates: candidates)
     }
 }

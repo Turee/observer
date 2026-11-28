@@ -284,7 +284,12 @@ enum SampleData {
             index: 1, label: "Puhuja 2", labelSource: .generic, speechSeconds: 402, segmentCount: 31,
             sampleQuote: "Pyydän pankilta uuden aikataulun ympäristön palautukselle ja ilmoitan heti, kun kuulen jotain.",
             match: nil, bestScore: .init(printID: UUID(), name: "Mikko Korhonen", similarity: 0.61), enrolledPrintID: nil,
-            clips: [SpeakerClip(track: .system, start: 140, end: 152), SpeakerClip(track: .system, start: 905, end: 913)]),
+            clips: [SpeakerClip(track: .system, start: 140, end: 152), SpeakerClip(track: .system, start: 905, end: 913)],
+            candidates: [
+                .init(printID: UUID(), name: "Mikko Korhonen", similarity: 0.61),
+                .init(printID: UUID(), name: "Liisa Mäkelä", similarity: 0.44),
+                .init(printID: UUID(), name: "Jari Nieminen", similarity: 0.31),
+            ]),
         SessionSpeaker(
             index: 2, label: "Puhuja 3", labelSource: .generic, speechSeconds: 14, segmentCount: 2,
             sampleQuote: "Kuuluuko minut nyt?", match: nil, bestScore: nil, enrolledPrintID: nil,
