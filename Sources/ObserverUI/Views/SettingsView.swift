@@ -141,11 +141,26 @@ struct GeneralSettings: View {
             }
             SettingsGroup(
                 title: "Speakers",
-                footnote: "Diarization runs on this Mac. It tells the other participants apart (Puhuja 1, Puhuja 2, …) so you can name them; when off, everyone on the system audio is labelled \"Muut\"."
+                footnote: "Diarization runs on this Mac. It tells the other participants apart (Puhuja 1, Puhuja 2, …) so you can name them; when off, everyone on the system audio is labelled \"Muut\". A speaker is named automatically when their voice is at least this similar to a saved voice print: lower recognises more often but mistakes more voices for each other. The default is \(SettingsModel.percentText(DiarizationConfig.defaultMatchThreshold)), and a change applies to meetings processed from now on."
             ) {
                 Toggle(
                     "Tell other speakers apart (speaker diarization)",
                     isOn: Binding(get: { model.app.config.diarization.enabled }, set: { model.setDiarization($0) }))
+                HStack(spacing: 8) {
+                    Text("Recognise a voice from")
+                    Picker(
+                        "Recognise a voice from",
+                        selection: Binding(
+                            get: { model.app.config.diarization.matchThreshold }, set: { model.setMatchThreshold($0) })
+                    ) {
+                        ForEach(model.matchThresholdChoices, id: \.self) { threshold in
+                            Text(SettingsModel.percentText(threshold) + " similarity").tag(threshold)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(!model.app.config.diarization.enabled)
+                }
             }
             SettingsGroup(
                 title: "Transcript review",

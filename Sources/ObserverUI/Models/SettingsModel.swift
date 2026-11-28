@@ -154,6 +154,25 @@ public final class SettingsModel {
         commit(enabled ? "Speaker diarization is on" : "Speaker diarization is off") { $0.diarization.enabled = enabled }
     }
 
+    /// Sets the similarity from which a speaker is named after a voice print (for meetings processed from now on).
+    public func setMatchThreshold(_ threshold: Double) {
+        commit("Speakers are recognised from \(Self.percentText(threshold)) similarity") {
+            try $0.set(key: "diarization.matchThreshold", value: String(threshold))
+        }
+    }
+
+    /// The choices offered for ``DiarizationConfig/matchThreshold``, with the current value when it is another.
+    public var matchThresholdChoices: [Double] {
+        let choices: [Double] = [0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9]
+        let current = app.config.diarization.matchThreshold
+        return choices.contains(current) ? choices : (choices + [current]).sorted()
+    }
+
+    /// "75 %", "72.5 %".
+    public static func percentText(_ fraction: Double) -> String {
+        String(format: "%g %%", (fraction * 1000).rounded() / 10)
+    }
+
     /// Switches the transcript review on or off (for meetings processed from now on).
     public func setReview(_ enabled: Bool) {
         commit(enabled ? "The transcript review is on" : "The transcript review is off") { $0.review.enabled = enabled }

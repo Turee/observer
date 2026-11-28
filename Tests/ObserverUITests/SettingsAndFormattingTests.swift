@@ -108,7 +108,12 @@ import Testing
         #expect(settings.displayNameChanged)
         settings.saveDisplayName()
         settings.setDiarization(false)
+        settings.setMatchThreshold(0.7)
+        #expect(settings.matchThresholdChoices.contains(0.7))
+        #expect(SettingsModel.percentText(0.7) == "70 %")
+        #expect(SettingsModel.percentText(0.725) == "72.5 %")
         let saved = try ConfigStore(paths: harness.paths).load()
+        #expect(saved.diarization.matchThreshold == 0.7)
         #expect(saved.userDisplayName == "Ture")
         #expect(!saved.diarization.enabled)
     }
