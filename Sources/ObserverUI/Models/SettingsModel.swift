@@ -25,33 +25,36 @@ public final class SettingsModel {
         }
     }
 
-    /// The endpoint settings being edited.
+    /// The provider settings being edited: the chat model's (`llm`) and speech-to-text's (`stt`).
     public struct Draft: Equatable, Sendable {
-        public var llmBaseURL: String
-        public var llmModel: String
-        public var llmKeyFile: String
-        public var sttBaseURL: String
-        public var sttModel: String
-        public var sttKeyFile: String
+        /// The chat provider and its settings.
+        public var llm: ConnectionDraft
+        /// The speech-to-text provider and its settings.
+        public var stt: ConnectionDraft
 
         init(_ config: ObserverConfig) {
-            llmBaseURL = config.llm.baseURL
-            llmModel = config.llm.model
-            llmKeyFile = config.llm.apiKeyFile
-            sttBaseURL = config.stt.baseURL
-            sttModel = config.stt.model
-            sttKeyFile = config.stt.apiKeyFile ?? ""
+            llm = ConnectionDraft(config.llm)
+            stt = ConnectionDraft(config.stt)
         }
 
-        func apply(to config: inout ObserverConfig) throws {
-            func trimmed(_ value: String) -> String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
-            try config.set(key: "llm.baseURL", value: trimmed(llmBaseURL))
-            try config.set(key: "llm.model", value: trimmed(llmModel))
-            try config.set(key: "llm.apiKeyFile", value: trimmed(llmKeyFile))
-            try config.set(key: "stt.baseURL", value: trimmed(sttBaseURL))
-            try config.set(key: "stt.model", value: trimmed(sttModel))
-            try config.set(key: "stt.apiKeyFile", value: trimmed(sttKeyFile))
-            if trimmed(llmKeyFile).isEmpty { throw ObserverError.invalidValue("the LLM key file path must not be empty") }
+        /// The draft for a role.
+        public subscript(role: ProviderRole) -> ConnectionDraft {
+            get { role == .chat ? llm : stt }
+            set { if role == .chat { llm = newValue } else { stt = newValue } }
+        }
+
+        /// Sets each role's provider and every one of its settings (an empty
+        /// one clears it), checked by the provider. A provider this build does
+        /// not include is left as it is, with its settings.
+        func apply(to config: inout ObserverConfig, providers: InferenceProviders) throws {
+            for role in [ProviderRole.chat, .speech] {
+                let draft = self[role]
+                guard let provider = providers.registry(role).provider(kind: draft.kind) else { continue }
+                try config.set(key: "\(role.configKey).\(ProviderRegistry.providerKey)", value: provider.kind, providers: providers)
+                for setting in provider.settings {
+                    try config.set(key: "\(role.configKey).\(setting.key)", value: draft[setting.key], providers: providers)
+                }
+            }
         }
     }
 
@@ -82,9 +85,10 @@ public final class SettingsModel {
     /// Renames being typed, by profile.
     public var renames: [ProfileID: String] = [:]
 
-    /// A profile's memory engine connection being edited: the engine and its settings.
+    /// A connection being edited: a profile's memory engine, or the chat or
+    /// speech-to-text provider, and its settings.
     public struct ConnectionDraft: Equatable, Sendable {
-        /// The engine's kind.
+        /// The engine's or provider's kind.
         public var kind: String
         /// The typed settings by key; an empty value has no entry.
         public private(set) var settings: [String: String]
@@ -98,13 +102,17 @@ public final class SettingsModel {
             self.init(kind: profile.brain.kind, settings: profile.brain.settings)
         }
 
+        init(_ connection: ProviderConnection) {
+            self.init(kind: connection.kind, settings: connection.settings)
+        }
+
         /// The value typed for a setting; "" when none.
         public subscript(key: String) -> String {
             get { settings[key] ?? "" }
             set { settings[key] = newValue.isEmpty ? nil : newValue }
         }
 
-        /// Switches to another engine, which starts with no settings.
+        /// Switches to another engine or provider, which starts with no settings.
         public mutating func choose(_ kind: String) {
             guard kind != self.kind else { return }
             self.kind = kind
@@ -147,7 +155,7 @@ public final class SettingsModel {
     }
 
     public func saveDraft() {
-        commit("Saved") { try self.draft.apply(to: &$0) }
+        commit("Saved") { try self.draft.apply(to: &$0, providers: self.app.providers) }
         if error == nil { draft = Draft(app.config) }
     }
 

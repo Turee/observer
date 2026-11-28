@@ -103,6 +103,8 @@ public final class AppModel {
     @ObservationIgnored public let services: AppServices
     /// The memory engines profiles can use (the health checker's).
     public var engines: BrainEngines { services.health.brain }
+    /// The chat and speech-to-text providers the configuration can name (the health checker's).
+    public var providers: InferenceProviders { services.health.providers }
     @ObservationIgnored private let autoTick: Bool
     @ObservationIgnored private var reviewClock: Task<Void, Never>?
     /// When the clock last queued each session, so a run that waits again is
@@ -117,9 +119,11 @@ public final class AppModel {
         self.autoTick = autoTick
         var problem: String?
         let brainKind = services.health.brain.defaultKind
-        var config = ObserverConfig.defaults(paths: paths, brainKind: brainKind)
+        let chatKind = services.health.providers.chat.defaultKind
+        let speechKind = services.health.providers.speech.defaultKind
+        var config = ObserverConfig.defaults(paths: paths, brainKind: brainKind, chatKind: chatKind, speechKind: speechKind)
         do {
-            config = try ConfigStore(paths: paths, brainKind: brainKind).load()
+            config = try ConfigStore(paths: paths, brainKind: brainKind, chatKind: chatKind, speechKind: speechKind).load()
         } catch {
             problem = "config.json could not be read, so defaults are used: \(ProcessingQueue.describe(error))"
         }
@@ -371,7 +375,7 @@ public final class AppModel {
 
     /// Validates and saves a changed configuration (from the Settings window).
     public func save(_ updated: ObserverConfig) throws {
-        let issues = updated.validate(paths: paths, engines: engines)
+        let issues = updated.validate(paths: paths, engines: engines, providers: providers)
         guard issues.isEmpty else { throw ObserverError.invalidValue(issues.joined(separator: "; ")) }
         if updated.activeProfileID != config.activeProfileID, !canSwitchProfile {
             throw ObserverError.invalidValue("the active profile cannot change while recording")

@@ -56,12 +56,12 @@ let gbrainOnly = BrainEngines([GbrainBackend()])
         edited.brain = GbrainBackend.connection(url: "http://127.0.0.1:7433", credentialsFile: nil)
         config.profiles[0] = edited
         #expect(
-            config.validate(paths: root.paths, engines: gbrainOnly)
+            config.validate(paths: root.paths, engines: gbrainOnly, providers: .fake)
                 == ["profile default: set both the gbrain server and the credentials file, or neither"])
         // A hand-edited file with a relative path or a bad URL is reported.
         edited.brain = GbrainBackend.connection(url: "brain:7433", credentialsFile: "creds.json")
         config.profiles[0] = edited
-        #expect(config.validate(paths: root.paths, engines: gbrainOnly).count == 2)
+        #expect(config.validate(paths: root.paths, engines: gbrainOnly, providers: .fake).count == 2)
     }
 
     /// Profiles never share a credentials file (through case or a symlink) nor a
@@ -97,7 +97,7 @@ let gbrainOnly = BrainEngines([GbrainBackend()])
         // Another client on another server is fine.
         try add("e", url: "http://127.0.0.1:7534", file: other)
         #expect(config.profiles.map(\.id.rawValue) == ["default", "a", "e"])
-        #expect(config.validate(paths: root.paths, engines: gbrainOnly).isEmpty)
+        #expect(config.validate(paths: root.paths, engines: gbrainOnly, providers: .fake).isEmpty)
     }
 
     /// The routing backend hands a gbrain profile to this engine.

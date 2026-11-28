@@ -35,14 +35,14 @@ struct LookupTool: Tool {
 
 @Suite(.serialized) struct GatewayLanguageModelTests {
     let directory: URL
-    let config: LLMConfig
+    let config: ChatEndpoint
 
     init() throws {
         directory = FileManager.default.temporaryDirectory.appending(path: "observer-agent-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let keyFile = directory.appending(path: "key")
         try Data("test-key-123\n".utf8).write(to: keyFile)
-        config = LLMConfig(baseURL: "http://gateway.test/v1", model: "test-model", apiKeyFile: keyFile.path)
+        config = ChatEndpoint(baseURL: "http://gateway.test/v1", model: "test-model", apiKeyFile: keyFile.path)
     }
 
     func model(_ transport: ScriptedTransport, thinking: Bool = false) -> GatewayLanguageModel {

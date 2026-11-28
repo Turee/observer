@@ -32,7 +32,7 @@ struct ChatCommand: AsyncParsableCommand {
         let profile = try resolveProfile(profile, in: config)
         let paths = paths()
         let meta = try resolveSession(session, profile: profile.id, store: SessionStore(paths: paths))
-        let chat = ReviewChat.live(paths: paths, config: config)
+        let chat = LiveInference.reviewChat(paths: paths, config: config)
         let thread: ReviewChatThread
         do {
             thread = try await chat.thread(profile: profile.id, session: meta.id)

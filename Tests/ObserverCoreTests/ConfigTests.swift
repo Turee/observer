@@ -50,14 +50,10 @@ import Testing
         #expect(config.activeProfileID.rawValue == "default")
         #expect(config.profiles.count == 1)
         #expect(config.profiles[0].brain == BrainConnection() && !BrainEngines.fake.isConnected(config.profiles[0]))
-        #expect(config.llm.baseURL == "http://127.0.0.1:11434/v1")
-        #expect(config.llm.model == "qwen3.8-flash-next")
-        #expect(config.llm.apiKeyFile == "~/.config/observer/llm.api-key")
-        #expect(config.stt.baseURL == "http://127.0.0.1:8178/v1")
-        #expect(config.stt.model == "whisper-fi")
-        #expect(config.stt.language == "fi")
-        #expect(config.stt.apiKeyFile == nil)
-        #expect(config.validate(paths: root.paths, engines: .fake).isEmpty)
+        // The chat model and speech-to-text are on the OpenAI-compatible provider with its defaults and no key file.
+        #expect(config.llm == ProviderConnection(kind: "openai-compatible"))
+        #expect(config.stt == ProviderConnection(kind: "openai-compatible"))
+        #expect(config.validate(paths: root.paths, engines: .fake, providers: .fake).isEmpty)
     }
 
     @Test func missingFileGivesDefaultsWithoutWriting() throws {
@@ -72,7 +68,7 @@ import Testing
         let store = ConfigStore(paths: root.paths)
         var config = ObserverConfig.defaults(paths: root.paths)
         try config.addProfile(id: ProfileID("work"), name: "Work", paths: root.paths, engines: .fake)
-        try config.set(key: "stt.apiKeyFile", value: "/keys/stt")
+        try config.set(key: "stt.model", value: "other", providers: .fake)
         try store.save(config)
         #expect(try store.load() == config)
         // No stray temp files from the atomic write.
@@ -106,9 +102,10 @@ import Testing
         #expect(config.profiles[0].name == "Work")
         #expect(config.profiles[1].name == "home")
         #expect(config.activeProfileID.rawValue == "work")
-        #expect(config.llm.model == "other-model")
-        #expect(config.llm.baseURL == LLMConfig.defaultBaseURL)
-        #expect(config.stt == STTConfig())
+        #expect(config.llm["model"] == "other-model")
+        #expect(config.llm["baseURL"] == nil)
+        #expect(config.llm["apiKeyFile"] == ObserverConfig.legacyLLMKeyFile)
+        #expect(config.stt == ProviderConnection())
         #expect(result.warnings.count == 4)  // two invalid, one duplicate, one missing active profile
     }
 
@@ -116,7 +113,10 @@ import Testing
         let root = TempRoot()
         try Data("{}".utf8).write(to: root.paths.configFile)
         let config = try ConfigStore(paths: root.paths).load()
-        #expect(config == ObserverConfig.defaults(paths: root.paths))
+        // A file without `llm` is from before the key file became optional and keeps the default one.
+        var expected = ObserverConfig.defaults(paths: root.paths)
+        expected.llm["apiKeyFile"] = ObserverConfig.legacyLLMKeyFile
+        #expect(config == expected)
     }
 
     @Test func invalidJSONIsAnError() throws {
@@ -181,24 +181,27 @@ import Testing
     @Test func setKeys() throws {
         let root = TempRoot()
         var config = ObserverConfig.defaults(paths: root.paths)
-        try config.set(key: "llm.model", value: "m2")
-        try config.set(key: "stt.language", value: "sv")
-        try config.set(key: "stt.apiKeyFile", value: "/k")
-        #expect(config.llm.model == "m2")
-        #expect(config.stt.language == "sv")
-        #expect(config.stt.apiKeyFile == "/k")
-        try config.set(key: "stt.apiKeyFile", value: "")
-        #expect(config.stt.apiKeyFile == nil)
-        #expect(throws: ObserverError.self) { try config.set(key: "llm.apiKey", value: "secret") }
+        try config.set(key: "llm.model", value: "m2", providers: .fake)
+        try config.set(key: "stt.address", value: "http://stt/", providers: .fake)  // an alias, normalised
+        try config.set(key: "userDisplayName", value: "Maija", providers: .fake)
+        #expect(config.llm["model"] == "m2")
+        #expect(config.stt["url"] == "http://stt")
+        #expect(config.userDisplayName == "Maija")
+        try config.set(key: "stt.url", value: " ", providers: .fake)
+        #expect(config.stt["url"] == nil)
+        #expect(throws: ObserverError.self) { try config.set(key: "llm.apiKey", value: "secret", providers: .fake) }
+        #expect(throws: ObserverError.self) { try config.set(key: "llm.url", value: "http://bad", providers: .fake) }
+        // Without the registries only the other keys can be set.
+        #expect(throws: ObserverError.self) { try config.set(key: "llm.model", value: "m3") }
     }
 
     @Test func validationFindsProblems() {
         let root = TempRoot()
         var config = ObserverConfig.defaults(paths: root.paths)
-        config.llm.baseURL = "not a url"
-        config.stt.model = ""
+        config.llm["url"] = "http://bad"  // hand-edited past the provider's check
         config.version = 99
-        let issues = config.validate(paths: root.paths, engines: .fake)
-        #expect(issues.count == 3)
+        let issues = config.validate(paths: root.paths, engines: .fake, providers: .fake)
+        #expect(issues.count == 2)
+        #expect(issues.contains("llm.url: bad url http://bad"))
     }
 }

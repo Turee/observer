@@ -27,8 +27,9 @@ gbrain), the `observer` CLI and the menu bar app.
 
    Observer lives in the menu bar (an eye with three stalks). It asks for nothing at
    launch. `observer doctor` (`swift run observer doctor`, or
-   `.build/debug/observer doctor` after `swift build`) checks the endpoints,
-   the diarization models and every profile's gbrain connection.
+   `.build/debug/observer doctor` after `swift build`) checks the chat and
+   speech-to-text providers, the diarization models and every profile's
+   gbrain connection.
    The diarization models are not downloaded automatically. If doctor reports
    them missing, fetch them once (about 21 MB from Hugging Face) with
    `observer speakers models --download`; without them the other side of a
@@ -136,18 +137,18 @@ placeholders on macOS.
 
 | Path | What |
 | --- | --- |
-| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline, and the ports the adapters implement (`SpeechTranscribing`, `ChatCompleting`, `BrainBackend` and `BrainEngine`, `SpeakerDiarizing`, `TranscriptReviewing`, `TextRecognizing`, `ImageReading`); `BrainEngines`, the registry that routes each profile to its memory engine; no UI frameworks, no adapter |
+| `Sources/ObserverCore` | Configuration, profiles, session store, processing pipeline, and the ports the adapters implement (`SpeechTranscribing`, `ChatCompleting`, `BrainBackend` and `BrainEngine`, `InferenceProvider` and `SpeechProvider`, `SpeakerDiarizing`, `TranscriptReviewing`, `TextRecognizing`, `ImageReading`); `BrainEngines`, the registry that routes each profile to its memory engine, and `ProviderRegistry` and `SpeechProviders`, the inference provider registries; no UI frameworks, no adapter |
 | `Sources/ObserverCore/Resources/llm` | LLM prompts and schema (copies of `eval/llm`; a test keeps them identical) |
 | `Sources/ObserverGbrain` | The gbrain memory engine (`GbrainBackend`): its settings and their checks, server client, page writer, search and connection check |
-| `Sources/ObserverOpenAI` | OpenAI-compatible inference: `STTClient`, `ChatClient`, the image reader (`ChatImageReader`), and the chat model as a FoundationModels language model (`GatewayLanguageModel`) |
+| `Sources/ObserverOpenAI` | The OpenAI-compatible inference providers (`OpenAIChatProvider`, `OpenAISpeechProvider`): `STTClient`, `ChatClient`, the image reader (`ChatImageReader`), the chat model as a FoundationModels language model (`GatewayLanguageModel`) and the endpoint check |
 | `Sources/ObserverVision` | Text recognition in a saved image with Apple Vision, on this Mac (`VisionTextRecognizer`) |
 | `Sources/ObserverDiarization` | FluidAudio-backed diarizer (`LocalSpeakerDiarizer`) and its model store |
 | `Sources/ObserverCapture` | `MeetingRecorder`: mic + system audio to 16 kHz mono WAV, crash recovery |
 | `Sources/ObserverUI` | The app's view models (testable, with fakes), SwiftUI views (the panel, Settings, session windows, the *Save Image* window) and the snapshot renderer |
 | `Sources/ObserverApp` | Menu bar app entry point (`Observer.app`), the headless `--self-test`, `--resource-check`, `--diarization-check` and `--render-snapshots` |
-| `Sources/ObserverAgent` | The transcript reviewer and the review chat, on any FoundationModels language model |
+| `Sources/ObserverAgent` | The transcript reviewer and the review chat, on any FoundationModels language model; `ChatProvider` and its registry `ChatProviders` |
 | `Sources/ObserverAgent/Resources/review` | The reviewer's and the chat's prompts |
-| `Sources/ObserverLive` | The composition root: the registered memory engines (`LiveBrain.swift`), pipeline services, reviewer and review chat, wired from the adapters |
+| `Sources/ObserverLive` | The composition root: the registered memory engines (`LiveBrain.swift`) and inference providers (`LiveInference.swift`), pipeline services, reviewer and review chat, wired from the adapters |
 | `Sources/observer` | CLI: `profiles`, `sessions`, `process`, `review`, `chat`, `speakers`, `import-audio`, `capture-text`, `config`, `doctor` |
 | `Tests/ObserverTestSupport` | Fakes and fixtures the test targets share |
 | `Tests/ObserverOpenAITestSupport` | `ScriptedTransport`, the chat stream fake the agent and OpenAI tests share |
@@ -732,7 +733,7 @@ learn about it from the registry, so none of them changes.
    - `kind`: the identifier stored in `config.json`, for example `markdown`.
      Keep it stable once profiles use it.
    - `name`: what the user reads, for example `Markdown folder`.
-   - `settings`: one `BrainSetting` per value a profile gives the engine
+   - `settings`: one `ConnectionSetting` per value a profile gives the engine
      (key, label, placeholder, help, whether it is a file path, whether it is
      required). The Settings form shows a field for each, and `observer
      profiles set <id> <key> <value>` or `--setting key=value` sets it.
@@ -762,6 +763,85 @@ profiles set <id> engine <kind>`, or in `config.json`. Switching a profile's
 engine clears the previous engine's settings. A profile whose kind is not in
 the build (a configuration from a build with more engines) keeps its settings
 untouched, its pages wait, and its check says which engine is missing.
+
+## Adding an inference provider
+
+The chat model (`llm` in `config.json`) and speech-to-text (`stt`) each name
+an inference provider and that provider's settings:
+
+```json
+"llm": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:11434/v1", "model": "qwen3.8-flash-next"}},
+"stt": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:8178/v1", "language": "fi"}}
+```
+
+The OpenAI-compatible endpoint is the one included, for both. Every one of
+its settings is optional: a base URL and a model that are not set take the
+defaults above, and without `apiKeyFile` requests carry no Authorization
+header, which is what a local server wants. An `llm` or `stt` object written
+before providers were named (`{"baseURL": …, "model": …, "apiKeyFile": …}`,
+and `language` for `stt`) is read as this provider with those settings. The
+key file the chat model used then, `~/.config/observer/llm.api-key`, stays in
+use where it was used: by an old `llm` object without `apiKeyFile` (or with
+`null`), by a `config.json` without `llm`, and, when that file exists, by a
+first run with no `config.json` whose chat provider is this one. Observer
+writes the new shape the next time it saves. `observer config set llm.provider KIND` chooses another provider
+(and clears the previous one's settings), and `observer config set llm.<key>
+<value>` sets one of its settings, so `llm.baseURL`, `llm.model`,
+`llm.apiKeyFile`, `stt.baseURL`, `stt.model`, `stt.language` and
+`stt.apiKeyFile` work as before.
+
+Another provider (a hosted API with its own request format, a model run on
+this Mac) is one SwiftPM target and one line in the composition root. The
+pipeline, the reviewer, the review chat, Settings › Endpoints, the health
+panel, `observer config` and `observer doctor` learn about it from the
+registry, so none of them changes.
+
+1. Add a target, for example `Sources/ObserverLocalModel`, and declare it in
+   `Package.swift`. A speech provider needs only `ObserverCore`; a chat
+   provider also needs `ObserverAgent`, where its protocol is.
+2. In it, implement `SpeechProvider` (`Sources/ObserverCore/SpeechProvider.swift`)
+   or `ChatProvider` (`Sources/ObserverAgent/ChatProvider.swift`). Both are
+   an `InferenceProvider` (`Sources/ObserverCore/InferenceProvider.swift`):
+   - `kind`: the identifier stored in `config.json`, for example `local-model`.
+     Keep it stable once configurations use it.
+   - `name`: what the user reads, for example `Model on this Mac`.
+   - `settings`: one `ConnectionSetting` per value the provider takes (key,
+     label, placeholder, help, whether it is a file path, whether it is
+     required), as for a memory engine. Settings › Endpoints shows a field for
+     each, and `observer config set llm.<key> <value>` sets it. Store a key as
+     a key file path, never the key, and read the file when you call.
+   - optionally `normalize(_:for:)`, to check and clean one value as it is
+     set (throw `ObserverError.invalidValue` with a message for the user).
+   - `modelName(_:)`, the model as the user should read it, and
+     `check(_:timeout:)`, the row of the health panel and the line of
+     `observer doctor`; never put a key in it.
+   - a speech provider: `transcriber(_:)`, a `SpeechTranscribing` that
+     returns timed segments for an audio file.
+   - a chat provider: `chat(_:)`, a `ChatCompleting` whose answer follows
+     the request's JSON schema strictly (summaries); `imageReader(_:)`, an
+     `ImageReading` that sends an image with text (saved images); and
+     `languageModel(_:)`, the model as a FoundationModels `LanguageModel`
+     with tool calling and guided generation (the transcript reviewer and the
+     review chat run on it, through `ChatProviders`). A model that lacks one
+     of these cannot be Observer's chat model.
+
+   Read the settings from the `ProviderConnection` each method gets, and
+   throw `ObserverError.invalidValue` when they cannot work.
+3. Register it in `Sources/ObserverLive/LiveInference.swift`: add the target
+   to `ObserverLive`'s dependencies in `Package.swift` and the provider to
+   `LiveInference.chatProviders` or `LiveInference.speechProviders`. The
+   first in each list is the default.
+4. Add a test target for it; `Tests/ObserverOpenAITests` shows how the
+   OpenAI-compatible providers are tested against a stub transport, and
+   `FakeInferenceProvider` in `Tests/ObserverTestSupport` is a minimal
+   provider.
+
+A user then picks the provider in Settings › Endpoints (the *Provider* menu
+appears once there is more than one), with `observer config set
+llm.provider <kind>`, or in `config.json`. A provider kind that is not in the
+build keeps its settings untouched; the summary, image reading, review or
+transcription that needs it fails with a message saying which provider is
+missing, and so do its health check and doctor line.
 
 ## Development servers
 

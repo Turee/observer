@@ -4,7 +4,7 @@ import Foundation
 /// in `config.json` as the profile's `brain`:
 /// `{"kind": "gbrain", "settings": {"url": "http://127.0.0.1:7433", "credentialsFile": "~/work.json"}}`.
 ///
-/// Settings are plain strings keyed by the engine's ``BrainSetting/key``; only
+/// Settings are plain strings keyed by the engine's ``ConnectionSetting/key``; only
 /// the engine knows what they mean. The rest of what the file holds under
 /// `brain` (a setting whose value is not a string, another key) is kept as it
 /// was written but not read, so saving the configuration does not lose it, for
@@ -25,14 +25,14 @@ public struct BrainConnection: Codable, Sendable, Equatable {
     /// A connection; blank setting values are left out.
     public init(kind: String = legacyKind, settings: [String: String] = [:]) {
         self.kind = kind
-        self.settings = settings.compactMapValues(Self.nonEmpty)
+        self.settings = settings.compactMapValues(SettingValues.nonEmpty)
     }
 
     /// The value of a setting; nil when it is not set. Setting nil or a blank value removes it.
     public subscript(key: String) -> String? {
         get { settings[key] }
         set {
-            settings[key] = newValue.flatMap(Self.nonEmpty)
+            settings[key] = newValue.flatMap(SettingValues.nonEmpty)
             otherSettings[key] = nil
         }
     }
@@ -42,18 +42,12 @@ public struct BrainConnection: Codable, Sendable, Equatable {
     /// other key, is kept for ``encode(to:)`` but not read.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: JSONKey.self)
-        let kind = ((try? container.decodeIfPresent(String.self, forKey: JSONKey("kind"))) ?? nil).flatMap(Self.nonEmpty)
-        var strings: [String: String] = [:]
-        var others: [String: JSONValue] = [:]
-        if case .object(let values)? = (try? container.decodeIfPresent(JSONValue.self, forKey: JSONKey("settings"))) ?? nil {
-            for (key, value) in values {
-                switch value {
-                case .string(let string): strings[key] = string
-                case .null: break
-                default: others[key] = value
-                }
-            }
+        let kind = ((try? container.decodeIfPresent(String.self, forKey: JSONKey("kind"))) ?? nil).flatMap(SettingValues.nonEmpty)
+        var values: [String: JSONValue] = [:]
+        if case .object(let object)? = (try? container.decodeIfPresent(JSONValue.self, forKey: JSONKey("settings"))) ?? nil {
+            values = object
         }
+        let (strings, others) = SettingValues.split(values)
         self.init(kind: kind ?? Self.legacyKind, settings: strings)
         otherSettings = others
         for key in container.allKeys where key.stringValue != "kind" && key.stringValue != "settings" {
@@ -66,53 +60,6 @@ public struct BrainConnection: Codable, Sendable, Equatable {
         for (key, value) in otherKeys { try container.encode(value, forKey: JSONKey(key)) }
         try container.encode(kind, forKey: JSONKey("kind"))
         try container.encode(otherSettings.merging(settings.mapValues(JSONValue.string)) { $1 }, forKey: JSONKey("settings"))
-    }
-
-    static func nonEmpty(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-}
-
-/// One setting a memory engine needs for each profile, described so that the
-/// Settings window and `observer profiles` can show and set it without knowing
-/// the engine.
-public struct BrainSetting: Sendable, Equatable {
-    /// The key in ``BrainConnection/settings`` and in `observer profiles set`, for example `url`.
-    public var key: String
-    /// The label in the Settings form, for example `gbrain server`.
-    public var label: String
-    /// An example value shown in an empty field.
-    public var placeholder: String
-    /// One or two sentences on where the value comes from; nil when the label says enough.
-    public var help: String?
-    /// True when the value is a path on this Mac (a leading `~` is allowed).
-    public var isFilePath: Bool
-    /// True when the profile is not connected until it is set.
-    public var isRequired: Bool
-    /// Other keys `observer profiles set` accepts for this setting (for example older spellings).
-    public var aliases: [String]
-
-    /// A setting; by default required, not a file path, with no help and no aliases.
-    public init(
-        key: String, label: String, placeholder: String = "", help: String? = nil, isFilePath: Bool = false,
-        isRequired: Bool = true, aliases: [String] = []
-    ) {
-        self.key = key
-        self.label = label
-        self.placeholder = placeholder
-        self.help = help
-        self.isFilePath = isFilePath
-        self.isRequired = isRequired
-        self.aliases = aliases
-    }
-
-    /// The label as it reads inside a sentence: "Credentials file" becomes
-    /// "credentials file", while "URL" and "gbrain server" stay as they are.
-    public var labelInSentence: String {
-        let characters = Array(label)
-        guard characters.count > 1, characters[0].isUppercase, characters[1].isLowercase else { return label }
-        return characters[0].lowercased() + String(characters.dropFirst())
     }
 }
 
@@ -132,11 +79,11 @@ public protocol BrainEngine: BrainBackend {
     /// The name shown to the user, for example `gbrain`.
     var name: String { get }
     /// The settings a profile gives this engine, in the order they are shown.
-    var settings: [BrainSetting] { get }
+    var settings: [ConnectionSetting] { get }
     /// Checks one setting's value and returns the form to store, for example a
     /// normalised URL. `value` is trimmed and not empty. Throws
     /// ``ObserverError/invalidValue(_:)`` with a message for the user.
-    func normalize(_ value: String, for setting: BrainSetting) throws -> String
+    func normalize(_ value: String, for setting: ConnectionSetting) throws -> String
     /// Problems with the profiles that use this engine (all of them, so that an
     /// engine can refuse two profiles sharing one store), beyond a missing
     /// required setting, which ``BrainEngines`` reports. Each message names its
@@ -149,7 +96,7 @@ extension BrainEngine {
     public func name(for profile: Profile) -> String { name }
 
     /// The value unchanged.
-    public func normalize(_ value: String, for setting: BrainSetting) throws -> String { value }
+    public func normalize(_ value: String, for setting: ConnectionSetting) throws -> String { value }
 
     /// None.
     public func issues(_ profiles: [Profile]) -> [String] { [] }
@@ -160,7 +107,7 @@ extension BrainEngine {
     }
 
     /// The setting with this key or alias.
-    public func setting(_ key: String) -> BrainSetting? {
+    public func setting(_ key: String) -> ConnectionSetting? {
         settings.first { $0.key == key } ?? settings.first { $0.aliases.contains(key) }
     }
 }

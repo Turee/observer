@@ -9,7 +9,7 @@ import ObserverCore
 /// `language`, `temperature=0` and the file as multipart form data, plus a
 /// Bearer key when `config.apiKeyFile` is set (read at request time).
 public struct STTClient: SpeechTranscribing {
-    public let config: STTConfig
+    public let config: SpeechEndpoint
     private let transport: any HTTPTransport
     private let temporaryDirectory: URL?
 
@@ -19,7 +19,7 @@ public struct STTClient: SpeechTranscribing {
     ///   name starts with ``SpeechUploads/filePrefix``, so the pipeline clears
     ///   any a crash left behind.
     public init(
-        config: STTConfig, transport: any HTTPTransport = URLSessionTransport(),
+        config: SpeechEndpoint, transport: any HTTPTransport = URLSessionTransport(),
         temporaryDirectory: URL? = nil
     ) {
         self.config = config
@@ -44,9 +44,7 @@ public struct STTClient: SpeechTranscribing {
         request.httpMethod = "POST"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let keyFile = config.apiKeyFile {
-            request.setValue("Bearer \(try KeyFile.read(keyFile))", forHTTPHeaderField: "Authorization")
-        }
+        try request.setBearerKey(fromFile: config.apiKeyFile)
         let staging = temporaryDirectory ?? file.deletingLastPathComponent()
         let body = staging.appending(path: "\(SpeechUploads.filePrefix)\(UUID().uuidString).multipart")
         defer { try? FileManager.default.removeItem(at: body) }

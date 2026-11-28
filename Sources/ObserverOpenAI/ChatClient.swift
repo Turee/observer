@@ -6,12 +6,13 @@ import ObserverCore
 /// top_p 0.8, `chat_template_kwargs.enable_thinking = false` (thinking is on by
 /// default and would consume the whole token budget) and a strict
 /// `json_schema` response format. The Bearer key is read from
-/// `config.apiKeyFile` for each request and never stored.
+/// `config.apiKeyFile` for each request and never stored; without a key file
+/// the request carries no Authorization header.
 public struct ChatClient: ChatCompleting {
-    public let config: LLMConfig
+    public let config: ChatEndpoint
     private let transport: any HTTPTransport
 
-    public init(config: LLMConfig, transport: any HTTPTransport = URLSessionTransport()) {
+    public init(config: ChatEndpoint, transport: any HTTPTransport = URLSessionTransport()) {
         self.config = config
         self.transport = transport
     }
@@ -25,7 +26,7 @@ public struct ChatClient: ChatCompleting {
         var urlRequest = URLRequest(url: base.appending(path: "chat/completions"), timeoutInterval: request.timeout)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        urlRequest.setValue("Bearer \(try KeyFile.read(config.apiKeyFile))", forHTTPHeaderField: "Authorization")
+        try urlRequest.setBearerKey(fromFile: config.apiKeyFile)
         urlRequest.httpBody = try Self.requestBody(request, model: config.model)
         let started = Date()
         let (data, response) = try await transport.send(urlRequest)

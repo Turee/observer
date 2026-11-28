@@ -28,8 +28,8 @@ public enum SystemAudioObservation: String, Codable, Sendable {
 
 /// The `observer doctor` checks, for the app's health panel.
 ///
-/// Endpoint checks send `GET <baseURL>/models` to the configured URLs only, with
-/// the key read from its key file at that moment; the key never appears in a
+/// The speech-to-text and chat checks are the configured providers' own
+/// (``ProviderRegistry/check(_:timeout:)``); a provider never puts a key in a
 /// result. Nothing here prompts for a permission: the microphone check only
 /// reads the status the caller passes in.
 public struct HealthChecker: Sendable {
@@ -37,26 +37,28 @@ public struct HealthChecker: Sendable {
         case config, speechToText, llm, memory, diarization, prompts, microphone, systemAudio
     }
 
-    public var transport: any HTTPTransport
+    /// Seconds each provider check may take.
     public var timeout: TimeInterval
     /// The memory engines whose connections are checked (``BrainBackend/check(_:timeout:)``, with
     /// ``BrainConnectionCheck/defaultTimeout``); profiles are checked concurrently. The
     /// Settings window also reads the engines' names and settings here.
     public var brain: BrainEngines
+    /// The chat and speech-to-text providers whose checks run here. The
+    /// Settings window also reads their names and settings here.
+    public var providers: InferenceProviders
     /// Whether the diarization models are installed, and where they are expected.
     public var diarizationModels: @Sendable (ObserverConfig, ObserverPaths) -> (installed: Bool, location: String)
     /// Loads the bundled prompts; returns their directory.
     public var prompts: @Sendable () throws -> String
 
     public init(
-        transport: any HTTPTransport, timeout: TimeInterval = 3,
-        brain: BrainEngines,
+        timeout: TimeInterval = 3, brain: BrainEngines, providers: InferenceProviders,
         diarizationModels: @escaping @Sendable (ObserverConfig, ObserverPaths) -> (installed: Bool, location: String),
         prompts: @escaping @Sendable () throws -> String
     ) {
-        self.transport = transport
         self.timeout = timeout
         self.brain = brain
+        self.providers = providers
         self.diarizationModels = diarizationModels
         self.prompts = prompts
     }
@@ -96,14 +98,16 @@ public struct HealthChecker: Sendable {
         }
         switch id {
         case .config:
-            let issues = config.validate(paths: paths, engines: brain)
+            let issues = config.validate(paths: paths, engines: brain, providers: providers)
             return issues.isEmpty
                 ? result(.ok, "\(config.profiles.count) profile(s); data in \(paths.root.path)")
                 : result(.failed, issues.joined(separator: "; "))
         case .speechToText:
-            return await endpoint(title: title, id: id, baseURL: config.stt.baseURL, keyFile: config.stt.apiKeyFile)
+            let check = await providers.speech.check(config.stt, timeout: timeout)
+            return result(check.ok ? .ok : .failed, check.summary)
         case .llm:
-            return await endpoint(title: title, id: id, baseURL: config.llm.baseURL, keyFile: config.llm.apiKeyFile)
+            let check = await providers.chat.check(config.llm, timeout: timeout)
+            return result(check.ok ? .ok : .failed, check.summary)
         case .memory:
             // Each profile has its own connection: check them concurrently, report in profile order.
             let checks = await withTaskGroup(of: (Int, BrainConnectionCheck).self) { group in
@@ -167,41 +171,5 @@ public struct HealthChecker: Sendable {
         return HealthCheck(
             id: .memory, title: title, status: status,
             detail: lines.isEmpty ? "No profiles" : lines.joined(separator: "\n"))
-    }
-
-    private func endpoint(title: String, id: CheckID, baseURL: String, keyFile: String?) async -> HealthCheck {
-        func result(_ status: HealthCheck.Status, _ detail: String) -> HealthCheck {
-            HealthCheck(id: id, title: title, status: status, detail: detail)
-        }
-        guard let base = URL(string: baseURL), base.scheme != nil, base.host() != nil else {
-            return result(.failed, "Invalid URL \(baseURL)")
-        }
-        var request = URLRequest(url: base.appending(path: "models"), timeoutInterval: timeout)
-        if let keyFile {
-            do {
-                request.setValue("Bearer \(try KeyFile.read(keyFile))", forHTTPHeaderField: "Authorization")
-            } catch {
-                return result(.failed, "\(error)")
-            }
-        }
-        let started = Date()
-        do {
-            let (_, response) = try await transport.send(request)
-            let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
-            let ok = (200..<300).contains(response.statusCode)
-            return result(ok ? .ok : .failed, "\(baseURL) answered HTTP \(response.statusCode) in \(milliseconds) ms")
-        } catch {
-            var detail = "\(baseURL) is not reachable (\(Self.describe(error)))"
-            if (error as? URLError)?.code == .notConnectedToInternet {
-                detail += ". If the host is on your local network, allow Observer under Privacy & Security › Local Network"
-            }
-            return result(.failed, detail)
-        }
-    }
-
-    static func describe(_ error: any Error) -> String {
-        if let error = error as? URLError { return error.localizedDescription }
-        if let error = error as? ModelClientError { return error.description }
-        return "\(error)"
     }
 }

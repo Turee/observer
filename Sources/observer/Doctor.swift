@@ -5,10 +5,10 @@ import ObserverDiarization
 
 struct Doctor: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Check configuration, prompts, endpoints, key files and each profile's memory engine connection.",
+        abstract: "Check configuration, prompts, the chat and speech-to-text providers and each profile's memory engine connection.",
         discussion: "Never prints a key, a secret or a token. A profile that is not connected is reported, not counted as a failure.")
 
-    @Option(help: "Seconds to wait for each endpoint.") var timeout: Double = 3
+    @Option(help: "Seconds to wait for each provider.") var timeout: Double = 3
 
     func run() async throws {
         var failures = 0
@@ -20,7 +20,7 @@ struct Doctor: AsyncParsableCommand {
 
         let paths = paths()
         info("root \(paths.root.path)")
-        let store = ConfigStore(paths: paths, brainKind: brainBackend().defaultKind)
+        let store = configStore(paths: paths)
         let result: ConfigStore.LoadResult
         do {
             result = try store.loadWithWarnings()
@@ -30,7 +30,8 @@ struct Doctor: AsyncParsableCommand {
         }
         report(true, result.isDefault ? "config: no config.json yet, using defaults" : "config: \(paths.configFile.path) parsed")
         for warning in result.warnings { report(false, "config: \(warning)") }
-        let issues = result.config.validate(paths: paths, engines: brainBackend())
+        let providers = inferenceProviders()
+        let issues = result.config.validate(paths: paths, engines: brainBackend(), providers: providers)
         report(issues.isEmpty, issues.isEmpty ? "config: valid" : "config: \(issues.joined(separator: "; "))")
         let config = result.config
         info("active profile \(config.activeProfileID) (\(config.profiles.count) profile(s))")
@@ -71,15 +72,16 @@ struct Doctor: AsyncParsableCommand {
             for notice in check.notices { info("\(label): \(notice)") }
         }
 
-        let llmKey = checkKeyFile(label: "llm.apiKeyFile", config.llm.apiKeyFile, report: report)
-        var sttKey: String?
-        if let file = config.stt.apiKeyFile {
-            sttKey = checkKeyFile(label: "stt.apiKeyFile", file, report: report)
-        } else {
-            info("stt.apiKeyFile: none configured")
+        // Each provider checks itself and says what it found; an unknown one fails with what to do.
+        for (registry, connection) in [(providers.chat, config.llm), (providers.speech, config.stt)] {
+            let label = registry.role.configKey
+            let check = await registry.check(connection, timeout: timeout)
+            if let provider = registry.provider(for: connection) {
+                info("\(label): \(provider.name), model \(provider.modelName(connection))")
+            }
+            for notice in check.notices { info("\(label): \(notice)") }
+            report(check.ok, "\(label): \(check.summary)")
         }
-        await checkEndpoint(label: "llm", baseURL: config.llm.baseURL, key: llmKey, report: report)
-        await checkEndpoint(label: "stt", baseURL: config.stt.baseURL, key: sttKey, report: report)
 
         if failures > 0 {
             print("\(failures) check(s) failed")
@@ -87,36 +89,4 @@ struct Doctor: AsyncParsableCommand {
         }
         print("all checks passed")
     }
-
-    /// Returns the key for use in a request; it is never printed.
-    private func checkKeyFile(label: String, _ file: String, report: (Bool, String) -> Void) -> String? {
-        let resolved = expandTilde(file)
-        guard FileManager.default.isReadableFile(atPath: resolved),
-            let data = FileManager.default.contents(atPath: resolved)
-        else {
-            report(false, "\(label): \(resolved) is not readable")
-            return nil
-        }
-        let key = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        report(!key.isEmpty, "\(label): \(resolved) is readable\(key.isEmpty ? " but empty" : "")")
-        return key.isEmpty ? nil : key
-    }
-
-    private func checkEndpoint(label: String, baseURL: String, key: String?, report: (Bool, String) -> Void) async {
-        guard let base = URL(string: baseURL) else {
-            report(false, "\(label) endpoint: invalid URL \(baseURL)")
-            return
-        }
-        var request = URLRequest(url: base.appending(path: "models"), timeoutInterval: timeout)
-        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-        do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let ok = (200..<300).contains(code)
-            report(ok, "\(label) endpoint: \(request.url?.absoluteString ?? baseURL) answered HTTP \(code)")
-        } catch {
-            report(false, "\(label) endpoint: \(request.url?.absoluteString ?? baseURL) unreachable (\(error.localizedDescription))")
-        }
-    }
 }
-

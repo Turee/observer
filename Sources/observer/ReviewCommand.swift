@@ -112,7 +112,7 @@ struct ReviewCommand: AsyncParsableCommand {
             transcript: transcript, limits: ReviewWorkspace.Limits(maxQuestions: config.review.maxQuestions),
             search: search)
         for entry in glossary { _ = try? workspace.correct(entry.wrong, to: entry.right, source: .glossary) }
-        let reviewer = TranscriptReviewer.live(config: config)
+        let reviewer = LiveInference.reviewer(config: config)
         let request = ReviewRequest(
             meta: meta, directory: directory, profile: profile, glossary: glossary,
             userDisplayName: config.userDisplayName, limits: workspace.limits)

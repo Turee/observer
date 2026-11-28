@@ -234,15 +234,15 @@ package struct FakeBrainEngine: BrainEngine {
         self.backend = backend
     }
 
-    package var settings: [BrainSetting] {
+    package var settings: [ConnectionSetting] {
         [
-            BrainSetting(key: "url", label: "Server", placeholder: "http://fake", aliases: ["address"]),
-            BrainSetting(key: "token", label: "Token file", isFilePath: true),
-            BrainSetting(key: "note", label: "Note", isRequired: false),
+            ConnectionSetting(key: "url", label: "Server", placeholder: "http://fake", aliases: ["address"]),
+            ConnectionSetting(key: "token", label: "Token file", isFilePath: true),
+            ConnectionSetting(key: "note", label: "Note", isRequired: false),
         ]
     }
 
-    package func normalize(_ value: String, for setting: BrainSetting) throws -> String {
+    package func normalize(_ value: String, for setting: ConnectionSetting) throws -> String {
         guard setting.key == "url" else { return value }
         if value.contains("bad") { throw ObserverError.invalidValue("bad url \(value)") }
         return value.hasSuffix("/") ? String(value.dropLast()) : value
@@ -270,6 +270,66 @@ extension BrainEngines {
     /// A registry of one ``FakeBrainEngine`` registered as `gbrain`, the kind
     /// profiles get by default, for tests that only need profiles to save.
     package static var fake: BrainEngines { BrainEngines([FakeBrainEngine(kind: BrainConnection.legacyKind)]) }
+}
+
+/// An inference provider for registry and configuration tests, with no
+/// network. Its settings are an optional `url` (a trailing `/` is dropped, a
+/// value containing "bad" is refused; alias `address`), an optional `model`
+/// (default `fake-model`) and, when ``needsToken`` is true, a required `token`
+/// file. Its check fails for a `url` containing "down". As a speech provider
+/// its transcriber answers with one segment whose text is the provider's kind.
+package struct FakeInferenceProvider: SpeechProvider {
+    package var kind: String
+    package var name: String
+    /// Whether the `token` setting is offered, and required.
+    package var needsToken: Bool
+
+    package init(kind: String = "fake", name: String? = nil, needsToken: Bool = false) {
+        self.kind = kind
+        self.name = name ?? kind
+        self.needsToken = needsToken
+    }
+
+    package var settings: [ConnectionSetting] {
+        [
+            ConnectionSetting(
+                key: "url", label: "Server", placeholder: "http://fake", help: "A fake server.", isRequired: false,
+                aliases: ["address"]),
+            ConnectionSetting(key: "model", label: "Model", placeholder: "fake-model", isRequired: false),
+        ] + (needsToken ? [ConnectionSetting(key: "token", label: "Token file", isFilePath: true)] : [])
+    }
+
+    package func normalize(_ value: String, for setting: ConnectionSetting) throws -> String {
+        guard setting.key == "url" else { return value }
+        if value.contains("bad") { throw ObserverError.invalidValue("bad url \(value)") }
+        return value.hasSuffix("/") ? String(value.dropLast()) : value
+    }
+
+    package func modelName(_ connection: ProviderConnection) -> String { connection["model"] ?? "fake-model" }
+
+    package func check(_ connection: ProviderConnection, timeout: TimeInterval) async -> ProviderCheck {
+        let url = connection["url"] ?? "http://fake"
+        return url.contains("down")
+            ? ProviderCheck(ok: false, summary: "\(url) is not reachable")
+            : ProviderCheck(ok: true, summary: "\(url) answered", notices: ["\(kind) checked"])
+    }
+
+    package func transcriber(_ connection: ProviderConnection) throws -> any SpeechTranscribing {
+        if needsToken, connection["token"] == nil { throw ObserverError.invalidValue("\(kind) needs a token") }
+        let kind = kind
+        return FakeSTT { _, duration in [STTSegment(start: 0, end: duration, text: kind)] }
+    }
+}
+
+extension InferenceProviders {
+    /// A ``FakeInferenceProvider`` registered as the chat and the speech
+    /// provider under ``ProviderConnection/legacyKind``, the kind a fresh
+    /// configuration has, for tests that only need a configuration to save.
+    package static var fake: InferenceProviders {
+        let provider = FakeInferenceProvider(kind: ProviderConnection.legacyKind)
+        return InferenceProviders(
+            chat: ProviderRegistry(role: .chat, [provider]), speech: ProviderRegistry(role: .speech, [provider]))
+    }
 }
 
 /// Audio files for tests.

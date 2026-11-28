@@ -11,9 +11,10 @@ import ObserverCore
 /// qwen3.8-flash-next thinks by default unless
 /// `chat_template_kwargs.enable_thinking` is false (a four-step tool loop took
 /// 7 to 21 s with thinking and about 4 s without). This one also reads the
-/// Bearer key from `config.apiKeyFile` for each request and never stores it.
+/// Bearer key from `config.apiKeyFile` for each request and never stores it
+/// (no Authorization header without a key file).
 public struct GatewayLanguageModel: LanguageModel {
-    public var config: LLMConfig
+    public var config: ChatEndpoint
     /// Lets the model think before it answers. Slower; off by default.
     public var thinking: Bool
     /// The longest wait for the next chunk of an answer, in seconds.
@@ -21,7 +22,7 @@ public struct GatewayLanguageModel: LanguageModel {
     var transport: any ChatStreamTransport
 
     public init(
-        config: LLMConfig, thinking: Bool = false, idleTimeout: TimeInterval = 300,
+        config: ChatEndpoint, thinking: Bool = false, idleTimeout: TimeInterval = 300,
         transport: any ChatStreamTransport = URLSessionChatStreamTransport()
     ) {
         self.config = config
@@ -43,7 +44,7 @@ public struct GatewayLanguageModel: LanguageModel {
         public typealias Model = GatewayLanguageModel
 
         public struct Configuration: Hashable, Sendable {
-            let config: LLMConfig
+            let config: ChatEndpoint
             let thinking: Bool
             let idleTimeout: TimeInterval
             /// Not part of the identity: two configurations for the same endpoint are the same.
@@ -81,7 +82,7 @@ public struct GatewayLanguageModel: LanguageModel {
             urlRequest.httpMethod = "POST"
             urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
             urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-            urlRequest.setValue("Bearer \(try KeyFile.read(config.apiKeyFile))", forHTTPHeaderField: "Authorization")
+            try urlRequest.setBearerKey(fromFile: config.apiKeyFile)
             urlRequest.httpBody = try Self.requestBody(request, model: config.model, thinking: configuration.thinking)
 
             let (response, lines) = try await configuration.transport.open(urlRequest)

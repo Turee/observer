@@ -11,7 +11,7 @@ import Testing
 
 @Suite(.serialized) struct TranscriptReviewerTests {
     let root: TemporaryRoot
-    let config: LLMConfig
+    let config: ChatEndpoint
     let brain = RecordingBrain(pages: [
         BrainSearchHit(slug: "concepts/kubernetes", title: "Kubernetes", snippet: "The container platform."),
         BrainSearchHit(
@@ -26,7 +26,7 @@ import Testing
 
     init() throws {
         root = try TemporaryRoot()
-        config = LLMConfig(baseURL: "http://gateway.test/v1", model: "test-model", apiKeyFile: try root.keyFile())
+        config = ChatEndpoint(baseURL: "http://gateway.test/v1", model: "test-model", apiKeyFile: try root.keyFile())
     }
 
     func reviewer(_ transport: ScriptedTransport) throws -> TranscriptReviewer<GatewayLanguageModel> {

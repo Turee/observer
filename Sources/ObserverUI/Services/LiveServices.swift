@@ -23,11 +23,10 @@ extension AppServices {
 }
 
 extension HealthChecker {
-    /// Checks against the real endpoints, memory engines and model store.
+    /// Checks against the registered providers, memory engines and model store.
     public static var live: HealthChecker {
         HealthChecker(
-            transport: URLSessionTransport(),
-            brain: LiveBrain.backend(),
+            brain: LiveBrain.backend(), providers: LiveInference.providers(),
             diarizationModels: { config, paths in
                 let store = DiarizationModelStore(directory: config.diarization.resolvedModelDirectory(paths: paths))
                 return (store.isInstalled, store.repositoryURL.path)
@@ -149,7 +148,7 @@ final class LiveReviewChat: ReviewChatService {
     private func chat(_ config: ObserverConfig) -> any ReviewChatting {
         cache.withLock { cached in
             if let cached, cached.config == config { return cached.chat }
-            let chat: any ReviewChatting = ReviewChat.live(paths: paths, config: config)
+            let chat = LiveInference.reviewChat(paths: paths, config: config)
             cached = (config, chat)
             return chat
         }

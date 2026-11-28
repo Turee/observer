@@ -62,7 +62,7 @@ public final class ImageCaptureModel {
         guard config.image.modelReading else {
             return "Its text is recognised on this Mac and saved as it is. The image is not sent anywhere."
         }
-        return "Its text is recognised on this Mac, then the chat model \(config.llm.model) reads the image with your note. The image is not sent to the memory engine."
+        return "Its text is recognised on this Mac, then the chat model \(services.health.providers.chat.modelName(for: config.llm)) reads the image with your note. The image is not sent to the memory engine."
     }
 
     /// Reads the image from the clipboard (call only after the user clicked).

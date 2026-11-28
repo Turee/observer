@@ -287,13 +287,4 @@ import Testing
         #expect(harness.system.opened == ["local network settings"])
         #expect(FailureHint.notice(for: "HTTP 500") == nil)
     }
-
-    @Test func healthCheckExplainsAnOfflineAnswer() async throws {
-        let paths = try makeHome()
-        let harness = Harness(paths: paths, transport: StubTransport(error: URLError(.notConnectedToInternet)))
-        let config = try ConfigStore(paths: paths).load()
-        let check = await harness.services.health.run(.speechToText, config: config, paths: paths, microphone: .granted, systemAudio: .none)
-        #expect(check.status == .failed)
-        #expect(check.detail.contains("Local Network"))
-    }
 }
