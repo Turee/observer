@@ -8,6 +8,8 @@ summarises it with a chat model and writes the result as a page to a memory
 engine. The engine included is [gbrain](docs/gbrain.md). The repository is one
 Swift package: the app, the `observer` CLI and the libraries they share.
 
+![Observer in use, on invented sample data: recording from the menu bar panel with the microphone and system audio meters, the recording being transcribed, the Finnish transcript with speakers told apart, the reviewer asking about terms it could not settle, the summary with decisions, action items and open questions, and the Settings sections for the speech-to-text and chat endpoints and the profile's memory engine](assets/promo.gif)
+
 Before you record anyone, read [Responsible use](#responsible-use).
 
 ## How it works

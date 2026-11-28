@@ -249,21 +249,21 @@ enum SampleData {
 
     static let notes = Notes(
         title: "Kuusamo-projektin viikkopalaveri",
-        summary: "Käytiin läpi Kuusamo-projektin tilanne. Pankin testiympäristö on ollut poissa käytöstä tiistaista asti, mikä viivästyttää maksuintegraation testausta noin viikolla. Julkaisu päätettiin siirtää joulukuun puoliväliin, ja asiakkaalle kerrotaan muutoksesta perjantaihin mennessä.",
+        summary: "Reviewed the status of the Kuusamo project. The bank's test environment has been down since Tuesday, delaying payment-integration testing by about a week. The release was moved to mid-December, and the customer will be told about the change by Friday.",
         decisions: [
-            .init(decision: "Julkaisu siirretään 15.12.2026 asti.", rationale: "pankin testiympäristön katko"),
-            .init(decision: "Maksuintegraation testit ajetaan rinnakkain kahdessa ympäristössä."),
+            .init(decision: "Release moved to 15.12.2026.", rationale: "the outage of the bank's test environment"),
+            .init(decision: "The payment-integration tests will run in two environments in parallel."),
         ],
         actionItems: [
-            .init(task: "Pyydä pankilta uusi aikataulu testiympäristön palautukselle", owner: "Mikko Korhonen", dueText: "perjantaihin mennessä", dueDate: "2026-11-21"),
-            .init(task: "Päivitä julkaisusuunnitelma ja kerro muutoksesta asiakkaalle", owner: "Minä", dueText: "ensi viikolla"),
-            .init(task: "Selvitä, voiko kuormitustestit ajaa jo ennen pankin ympäristön palautumista"),
+            .init(task: "Ask the bank for a new schedule for restoring the test environment.", owner: "Mikko Korhonen", dueText: "by Friday", dueDate: "2026-11-21"),
+            .init(task: "Update the release plan and tell the customer about the change.", owner: "Minä", dueText: "next week"),
+            .init(task: "Find out whether the load tests can be run before the bank's environment is back."),
         ],
         openQuestions: [
-            "Tarvitaanko asiakkaalta erillinen hyväksyntä uudelle julkaisupäivälle?",
-            "Riittääkö nykyinen testidata kuormitustesteihin?",
+            "Does the customer need to approve the new release date separately?",
+            "Is the current test data enough for the load tests?",
         ],
-        people: [.init(name: "Aino Virtanen", role: "projektipäällikkö"), .init(name: "Mikko Korhonen"), .init(name: "Minä")],
+        people: [.init(name: "Aino Virtanen", role: "project manager"), .init(name: "Mikko Korhonen"), .init(name: "Minä")],
         projects: ["Kuusamo-projekti"])
 
     static let segments: [TranscriptSegment] = [

@@ -85,6 +85,23 @@ public enum SnapshotRenderer {
         recording.reloadSessions()
         shots.append(panel("panel-recording", recording))
 
+        // Panel, recording with sound on both tracks (the promo animation uses it).
+        let liveRoot = data.appending(path: "recording-live")
+        try SampleData.write(root: liveRoot, contents: [.done])
+        let livePaths = ObserverPaths(root: liveRoot)
+        let live = AppModel(
+            paths: livePaths,
+            services: PreviewServices.make(
+                paths: livePaths, now: now,
+                levels: RecordingLevels(micPeak: 0.32, systemPeak: 0.22, systemAllZeroSeconds: 0)),
+            autoTick: false)
+        live.launch()
+        live.recording.title = "Kuusamo-projektin viikkopalaveri"
+        await live.recording.start()
+        live.recording.tick()
+        live.reloadSessions()
+        shots.append(panel("panel-recording-live", live))
+
         // Panel, processing: one session transcribing, one queued.
         let processing = try model(data.appending(path: "processing"), contents: [.done, .pending])
         processing.launch()
@@ -262,13 +279,22 @@ public enum SnapshotRenderer {
 
     // MARK: Rendering
 
+    /// Pixels per point of every snapshot: 2x, as on a Retina display.
+    static let scale: CGFloat = 2
+
+    /// An off-screen window that reports the snapshot scale as its backing scale, so
+    /// views and layers draw at 2x even on a Mac with no Retina display (or none at all).
+    private final class SnapshotWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { SnapshotRenderer.scale }
+    }
+
     private static func render(_ shot: Shot, dark: Bool, engine: Engine) -> Data? {
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let view = shot.view.background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, dark ? .dark : .light)
         switch engine {
         case .image:
             let renderer = ImageRenderer(content: view.frame(width: shot.size?.width ?? shot.width, height: shot.size?.height))
-            renderer.scale = 2
+            renderer.scale = scale
             guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
                 let bitmap = NSBitmapImageRep(data: tiff)
             else { return nil }
@@ -281,7 +307,7 @@ public enum SnapshotRenderer {
                 hosting.frame = NSRect(origin: .zero, size: size)
                 size.height = hosting.fittingSize.height
             }
-            let window = NSWindow(
+            let window = SnapshotWindow(
                 contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
             window.appearance = appearance
             window.backgroundColor = .windowBackgroundColor
@@ -291,7 +317,14 @@ public enum SnapshotRenderer {
             // Let SwiftUI finish its first update pass before drawing.
             RunLoop.main.run(until: Date().addingTimeInterval(0.15))
             hosting.layoutSubtreeIfNeeded()
-            guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
+            // A bitmap of exactly `scale` pixels per point, whatever screens the Mac has.
+            guard
+                let bitmap = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded()),
+                    pixelsHigh: Int((size.height * scale).rounded()), bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { return nil }
+            bitmap.size = hosting.bounds.size
             hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
             window.contentView = nil
             return bitmap.representation(using: .png, properties: [:])

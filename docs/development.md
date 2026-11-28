@@ -60,9 +60,9 @@ To review the UI without clicking, render it off-screen with sample data:
 build/Observer.app/Contents/MacOS/Observer --render-snapshots /tmp/observer-snapshots
 ```
 
-This writes PNGs of the panel (idle, recording, processing, failed, a meeting
-that needs answers, microphone denied, an image on the clipboard, text and an
-image on the clipboard), each Settings section, the *Save Image* window (filled
+This writes PNGs of the panel (idle, recording with and without system audio,
+processing, failed, a meeting that needs answers, microphone denied, an image
+on the clipboard, text and an image on the clipboard), each Settings section, the *Save Image* window (filled
 in, empty, no image) and a session window's tabs, including the review chat (an
 answer typed, a reply streaming, a reply that failed) and a thread saved from
 an image (read, and being read), in light and dark. From a source checkout,
@@ -70,6 +70,11 @@ an image (read, and being read), in light and dark. From a source checkout,
 It draws an off-screen `NSHostingView`; `--renderer image` uses SwiftUI's
 `ImageRenderer` instead, which shows text fields, menus and toggles as
 placeholders on macOS.
+
+`scripts/make-promo.sh` turns these snapshots into the README's animation
+(`assets/promo.gif`) and `build/promo.mp4`. Run it after a UI change and
+commit the GIF; it needs ffmpeg, rsvg-convert and ImageMagick. The snapshots
+are always 2x, whatever displays the Mac has.
 
 ## Development servers
 
