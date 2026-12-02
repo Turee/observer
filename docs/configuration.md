@@ -68,13 +68,15 @@ profile, `default`, not connected to anything.
 ```sh
 observer profiles add work --name "Työ" --gbrain-url http://127.0.0.1:7433 \
   --gbrain-credentials ~/.config/observer/work-gbrain.json
+observer profiles add home --engine cognee --setting url=http://127.0.0.1:8000 \
+  --setting dataset=home
 observer profiles use work
 ```
 
 Removing a profile keeps its folder `profiles/<id>/`; the id cannot be used
 again until that folder is moved away, so a new profile never inherits old
-sessions or voice prints. [gbrain.md](gbrain.md#connect-a-profile) describes
-the connection.
+sessions or voice prints. [gbrain.md](gbrain.md#connect-a-profile) and
+[cognee.md](cognee.md#connect-a-profile) describe the connections.
 
 ## Files
 

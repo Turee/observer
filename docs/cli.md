@@ -51,5 +51,5 @@ would have its permissions attributed to the terminal app.
 What the commands do is described with the feature they belong to:
 [pipeline.md](pipeline.md) (`process`, `capture-text`),
 [review.md](review.md) (`review`, `chat`), [speakers.md](speakers.md)
-(`speakers`), [gbrain.md](gbrain.md) (`profiles`) and
+(`speakers`), [gbrain.md](gbrain.md) and [cognee.md](cognee.md) (`profiles`) and
 [configuration.md](configuration.md) (`config`).

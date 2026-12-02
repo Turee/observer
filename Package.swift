@@ -36,6 +36,12 @@ let package = Package(
             name: "ObserverGbrain",
             dependencies: ["ObserverCore"]
         ),
+        // The Cognee memory engine (a BrainEngine): its settings, the REST API client (one dataset per profile,
+        // optional API key), the page writer, search and the connection check.
+        .target(
+            name: "ObserverCognee",
+            dependencies: ["ObserverCore"]
+        ),
         // The OpenAI-compatible inference providers (a ChatProvider and a SpeechProvider): the
         // speech-to-text and chat completion clients, the image reader, the chat model as a
         // FoundationModels language model (a system framework, so no package dependency) and
@@ -78,7 +84,7 @@ let package = Package(
         .target(
             name: "ObserverLive",
             dependencies: [
-                "ObserverCore", "ObserverGbrain", "ObserverOpenAI", "ObserverVision", "ObserverDiarization", "ObserverAgent",
+                "ObserverCore", "ObserverGbrain", "ObserverCognee", "ObserverOpenAI", "ObserverVision", "ObserverDiarization", "ObserverAgent",
             ]
         ),
         .executableTarget(
@@ -133,6 +139,10 @@ let package = Package(
         .testTarget(
             name: "ObserverGbrainTests",
             dependencies: ["ObserverGbrain", "ObserverCore", "ObserverTestSupport"]
+        ),
+        .testTarget(
+            name: "ObserverCogneeTests",
+            dependencies: ["ObserverCognee", "ObserverCore", "ObserverTestSupport"]
         ),
         .testTarget(
             name: "ObserverOpenAITests",

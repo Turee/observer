@@ -5,7 +5,8 @@
 Observer is a native Swift macOS menu bar app that records a meeting as two
 tracks (your microphone and the system audio), transcribes the Finnish speech,
 summarises it with a chat model and writes the result as a page to a memory
-engine. The engine included is [gbrain](docs/gbrain.md). The repository is one
+engine. The engines included are [gbrain](docs/gbrain.md) and
+[Cognee](docs/cognee.md). The repository is one
 Swift package: the app, the `observer` CLI and the libraries they share.
 
 ![Observer in use, on invented sample data: recording from the menu bar panel with the microphone and system audio meters, the recording being transcribed, the Finnish transcript with speakers told apart, the reviewer asking about terms it could not settle, the summary with decisions, action items and open questions, and the Settings sections for the speech-to-text and chat endpoints and the profile's memory engine](assets/promo.gif)
@@ -107,7 +108,8 @@ observer doctor                         # checks all of the above
 Here `observer` is `.build/debug/observer`, or `swift run observer`. An
 endpoint that needs a key takes a key file: `observer config set
 llm.apiKeyFile FILE`. [docs/gbrain.md](docs/gbrain.md) shows how to create the
-gbrain credentials file, and [docs/configuration.md](docs/configuration.md)
+gbrain credentials file, [docs/cognee.md](docs/cognee.md) how to connect a
+profile to a Cognee dataset instead, and [docs/configuration.md](docs/configuration.md)
 lists every setting.
 
 ### Record
@@ -155,6 +157,7 @@ The full synopsis is in [docs/cli.md](docs/cli.md).
 | `Sources/ObserverOpenAI` | The OpenAI-compatible inference providers (`OpenAIChatProvider`, `OpenAISpeechProvider`): speech-to-text, chat, image reading, the chat model as a FoundationModels language model |
 | `Sources/ObserverVision` | Text recognition in a saved image with Apple Vision (`VisionTextRecognizer`) |
 | `Sources/ObserverGbrain` | The gbrain memory engine (`GbrainBackend`): settings, server client, page writer, search, connection check |
+| `Sources/ObserverCognee` | The Cognee memory engine (`CogneeBackend`): settings, REST API client, page writer, search, connection check |
 | `Sources/ObserverAgent` | The transcript reviewer and the review chat, on any FoundationModels language model; `ChatProvider` and its registry `ChatProviders` |
 | `Sources/ObserverLive` | The composition root: the registered memory engines (`LiveBrain.swift`) and inference providers (`LiveInference.swift`), wired into the pipeline, the reviewer and the review chat |
 | `Sources/ObserverUI` | The app's view models, SwiftUI views and the snapshot renderer |
@@ -182,8 +185,8 @@ checks, the UI snapshots and the development servers.
 
 ### Adding a memory engine
 
-A memory engine is where a profile's pages go. gbrain is the one included;
-another (a folder of Markdown files, a notes app, another knowledge server)
+A memory engine is where a profile's pages go. gbrain and Cognee are
+included; another (a folder of Markdown files, a notes app, another knowledge server)
 is one SwiftPM target and one line in the composition root. The pipeline,
 Settings, the health panel, `observer profiles` and `observer doctor` learn
 about it from the registry, so none of them changes.
@@ -300,6 +303,7 @@ its health check and doctor line.
 | [docs/speakers.md](docs/speakers.md) | Diarization, voice prints and naming speakers |
 | [docs/review.md](docs/review.md) | The transcript review and the review chat |
 | [docs/gbrain.md](docs/gbrain.md) | Granting a gbrain credential, connecting a profile, what Observer sends |
+| [docs/cognee.md](docs/cognee.md) | Connecting a profile to a Cognee dataset, what Observer sends |
 | [docs/development.md](docs/development.md) | Build, tests, UI snapshots, development servers, evaluations |
 
 ## Licences and attribution

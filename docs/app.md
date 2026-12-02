@@ -89,8 +89,8 @@ glossary and memory engine connection. Switch the active profile in the panel
 (not while recording). The same from the CLI is in
 [configuration.md](configuration.md#profiles).
 
-Search and query happen in the memory engine itself (for gbrain its own CLI,
-MCP clients or agents). Observer only writes pages.
+Search and query happen in the memory engine itself (for gbrain or Cognee
+their own CLI, MCP clients or agents). Observer only writes pages.
 
 ## Settings
 

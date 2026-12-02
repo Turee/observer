@@ -1,6 +1,7 @@
 # gbrain
 
-gbrain is the memory engine included in Observer. Another engine can be added
+gbrain is one of the memory engines included in Observer, next to
+[Cognee](cognee.md). Another engine can be added
 (see [Adding a memory engine](../README.md#adding-a-memory-engine)).
 
 Observer talks to a gbrain server that is already running (`gbrain serve

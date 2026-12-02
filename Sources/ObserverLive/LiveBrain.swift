@@ -1,4 +1,5 @@
 import ObserverCore
+import ObserverCognee
 import ObserverGbrain
 
 /// The memory engines the app and the CLI use, listed in one place so the
@@ -12,7 +13,8 @@ public enum LiveBrain {
     /// The registered engines, the default (for new profiles) first.
     static var engines: [any BrainEngine] {
         [
-            GbrainBackend()
+            GbrainBackend(),
+            CogneeBackend(),
         ]
     }
 
