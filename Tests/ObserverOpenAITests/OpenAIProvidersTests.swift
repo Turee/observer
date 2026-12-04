@@ -102,7 +102,7 @@ private struct OfflineTransport: HTTPTransport {
         #expect(chat.settableKeys(for: fresh) == ["llm.provider", "llm.baseURL", "llm.model", "llm.apiKeyFile"])
         #expect(speech.settableKeys(for: fresh) == ["stt.provider", "stt.baseURL", "stt.model", "stt.language", "stt.apiKeyFile"])
         #expect(chat.issues(fresh).isEmpty && speech.issues(fresh).isEmpty)
-        #expect(chat.modelName(for: fresh) == "qwen3.8-flash-next")
+        #expect(chat.modelName(for: fresh) == "local-default")
         #expect(ChatEndpoint(fresh) == ChatEndpoint())
         #expect(SpeechEndpoint(fresh) == SpeechEndpoint())
         #expect(ChatEndpoint().apiKeyFile == nil)

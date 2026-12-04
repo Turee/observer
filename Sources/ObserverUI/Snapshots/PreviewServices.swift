@@ -59,12 +59,12 @@ enum PreviewProviders {
             role: .chat,
             [
                 PreviewProvider(
-                    defaultModel: "qwen3.8-flash-next",
+                    defaultModel: "local-default",
                     settings: [
                         ConnectionSetting(
                             key: "baseURL", label: "Base URL", placeholder: "http://127.0.0.1:11434/v1",
                             help: "An OpenAI-compatible chat endpoint.", isRequired: false),
-                        ConnectionSetting(key: "model", label: "Model", placeholder: "qwen3.8-flash-next", isRequired: false),
+                        ConnectionSetting(key: "model", label: "Model", placeholder: "local-default", isRequired: false),
                         ConnectionSetting(
                             key: "apiKeyFile", label: "Key file", placeholder: "none",
                             help: "Observer reads the key from the key file each time it calls the endpoint; the key itself is "

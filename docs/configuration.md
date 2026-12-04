@@ -12,7 +12,7 @@ fields take their defaults.
 | --- | --- | --- |
 | `llm.provider`, `stt.provider` | `openai-compatible` | The inference provider of the chat model and of speech-to-text. Choosing another clears the previous one's settings |
 | `llm.baseURL` | `http://127.0.0.1:11434/v1` | The chat endpoint |
-| `llm.model` | `qwen3.8-flash-next` | The chat model |
+| `llm.model` | `local-default` | The chat model |
 | `llm.apiKeyFile` | none | A file holding the endpoint's key. Without one, requests carry no Authorization header |
 | `stt.baseURL` | `http://127.0.0.1:8178/v1` | The speech-to-text endpoint |
 | `stt.model` | `whisper-fi` | The speech-to-text model |

@@ -6,7 +6,7 @@ import ObserverCore
 /// path*, never a key; without one, requests carry no Authorization header.
 public struct ChatEndpoint: Sendable, Hashable {
     public static let defaultBaseURL = "http://127.0.0.1:11434/v1"
-    public static let defaultModel = "qwen3.8-flash-next"
+    public static let defaultModel = "local-default"
 
     public var baseURL: String
     public var model: String
