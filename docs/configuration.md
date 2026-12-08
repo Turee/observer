@@ -12,10 +12,10 @@ fields take their defaults.
 | --- | --- | --- |
 | `llm.provider`, `stt.provider` | `openai-compatible` | The inference provider of the chat model and of speech-to-text. Choosing another clears the previous one's settings |
 | `llm.baseURL` | `http://127.0.0.1:11434/v1` | The chat endpoint |
-| `llm.model` | `local-default` | The chat model |
+| `llm.model` | none | The chat model, one your endpoint serves. Until it is set, summaries, image reading and the review fail, and `observer doctor` says so |
 | `llm.apiKeyFile` | none | A file holding the endpoint's key. Without one, requests carry no Authorization header |
 | `stt.baseURL` | `http://127.0.0.1:8178/v1` | The speech-to-text endpoint |
-| `stt.model` | `whisper-fi` | The speech-to-text model |
+| `stt.model` | none | The speech-to-text model, one your endpoint serves. Until it is set, transcription fails |
 | `stt.language` | `fi` | The language sent with each transcription request |
 | `stt.apiKeyFile` | none | As `llm.apiKeyFile` |
 | `userDisplayName` | `Minä` | The speaker label of the microphone track |
@@ -40,8 +40,8 @@ called.
 In `config.json`, `llm` and `stt` each name a provider and its settings:
 
 ```json
-"llm": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:11434/v1", "model": "qwen3.8-flash-next"}},
-"stt": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:8178/v1", "language": "fi"}}
+"llm": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:11434/v1", "model": "my-chat-model"}},
+"stt": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:8178/v1", "model": "my-stt-model", "language": "fi"}}
 ```
 
 Every setting of the OpenAI-compatible provider is optional: one that is not

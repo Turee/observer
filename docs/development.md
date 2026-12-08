@@ -136,6 +136,11 @@ OBSERVER_HOME=/tmp/observer-dev observer profiles set default --gbrain-url http:
   --gbrain-credentials "$HOME/Library/Application Support/Observer/dev-gbrain/observer.json"
 ```
 
+The first `start` creates the brain and needs `GBRAIN_DEV_CHAT_MODEL`, the
+chat model on the endpoint as `ollama:NAME`; there is no default. The brain
+keeps that model: to change it, `stop`, delete the state directory and `start`
+again.
+
 `GBRAIN_DEV_DIR=DIR GBRAIN_DEV_PORT=7534` runs a second, separate server (for a
 second profile). `scripts/dev-gbrain-server.sh gbrain ARGS` runs the gbrain CLI
 against the throwaway brain only. The script refuses port 7433.

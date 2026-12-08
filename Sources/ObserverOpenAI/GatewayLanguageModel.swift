@@ -8,7 +8,7 @@ import ObserverCore
 ///
 /// Modelled on `ChatCompletionsLanguageModel` in apple/foundation-models-utilities,
 /// which cannot be used as it is: it sends no extra body fields, and
-/// qwen3.8-flash-next thinks by default unless
+/// a Qwen3 chat model thinks by default unless
 /// `chat_template_kwargs.enable_thinking` is false (a four-step tool loop took
 /// 7 to 21 s with thinking and about 4 s without). This one also reads the
 /// Bearer key from `config.apiKeyFile` for each request and never stores it

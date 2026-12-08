@@ -59,12 +59,13 @@ enum PreviewProviders {
             role: .chat,
             [
                 PreviewProvider(
-                    defaultModel: "local-default",
                     settings: [
                         ConnectionSetting(
                             key: "baseURL", label: "Base URL", placeholder: "http://127.0.0.1:11434/v1",
                             help: "An OpenAI-compatible chat endpoint.", isRequired: false),
-                        ConnectionSetting(key: "model", label: "Model", placeholder: "local-default", isRequired: false),
+                        ConnectionSetting(
+                            key: "model", label: "Model", placeholder: "not set",
+                            help: "A chat model your endpoint serves.", isRequired: false),
                         ConnectionSetting(
                             key: "apiKeyFile", label: "Key file", placeholder: "none",
                             help: "Observer reads the key from the key file each time it calls the endpoint; the key itself is "
@@ -76,12 +77,13 @@ enum PreviewProviders {
             role: .speech,
             [
                 PreviewProvider(
-                    defaultModel: "whisper-fi",
                     settings: [
                         ConnectionSetting(
                             key: "baseURL", label: "Base URL", placeholder: "http://127.0.0.1:8178/v1",
                             help: "An OpenAI-compatible transcription endpoint that understands Finnish.", isRequired: false),
-                        ConnectionSetting(key: "model", label: "Model", placeholder: "whisper-fi", isRequired: false),
+                        ConnectionSetting(
+                            key: "model", label: "Model", placeholder: "not set",
+                            help: "A transcription model your endpoint serves.", isRequired: false),
                         ConnectionSetting(key: "language", label: "Language", placeholder: "fi", isRequired: false),
                         ConnectionSetting(
                             key: "apiKeyFile", label: "Key file", placeholder: "none", help: "A key file is optional.",
@@ -92,13 +94,12 @@ enum PreviewProviders {
 
 /// One provider of ``PreviewProviders``.
 struct PreviewProvider: InferenceProvider {
-    let defaultModel: String
     let settings: [ConnectionSetting]
 
     var kind: String { ProviderConnection.legacyKind }
     var name: String { "OpenAI-compatible endpoint" }
 
-    func modelName(_ connection: ProviderConnection) -> String { connection["model"] ?? defaultModel }
+    func modelName(_ connection: ProviderConnection) -> String { connection["model"] ?? "(no model set)" }
 
     func check(_ connection: ProviderConnection, timeout: TimeInterval) async -> ProviderCheck {
         ProviderCheck(ok: true, summary: "\(connection["baseURL"] ?? "the endpoint") answered HTTP 200 in 4 ms")

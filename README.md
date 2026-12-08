@@ -73,13 +73,13 @@ advice.
   `Apple Development`; set `OBSERVER_SIGN_IDENTITY` to use another, or to
   `-` to sign ad hoc.
 - An OpenAI-compatible chat endpoint. The default is
-  `http://127.0.0.1:11434/v1` with the model `qwen3.8-flash-next`. The model
-  must support strict JSON schema output and tool calling, and image input if
+  `http://127.0.0.1:11434/v1`. There is no default model: set `llm.model` to
+  one your endpoint serves. The model must support strict JSON schema output and tool calling, and image input if
   you save images.
 - An OpenAI-compatible speech-to-text endpoint that understands Finnish. The
   default is `http://127.0.0.1:8178/v1`, which
   [`scripts/dev-stt-server.sh`](docs/development.md#development-servers)
-  serves.
+  serves. Set `stt.model` to a model it serves.
 - Optional: a gbrain server to write pages to. Without one, sessions are
   transcribed and summarised on disk, and their pages wait until you connect
   one.
@@ -93,12 +93,13 @@ swift build               # -> .build/debug/observer, the CLI
 
 ### Configure
 
-Skip any line whose default already fits.
+Skip any line whose default already fits. The two models have no default.
 
 ```sh
 observer config set llm.baseURL http://127.0.0.1:11434/v1
-observer config set llm.model qwen3.8-flash-next
+observer config set llm.model MODEL            # a chat model your endpoint serves
 observer config set stt.baseURL http://127.0.0.1:8178/v1
+observer config set stt.model MODEL            # a transcription model it serves
 observer speakers models --download     # diarization models, about 21 MB
 observer profiles set default --gbrain-url http://127.0.0.1:7433 \
   --gbrain-credentials ~/.config/observer/work-gbrain.json
@@ -233,8 +234,8 @@ The chat model (`llm` in `config.json`) and speech-to-text (`stt`) each name
 an inference provider and that provider's settings:
 
 ```json
-"llm": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:11434/v1", "model": "qwen3.8-flash-next"}},
-"stt": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:8178/v1", "language": "fi"}}
+"llm": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:11434/v1", "model": "my-chat-model"}},
+"stt": {"kind": "openai-compatible", "settings": {"baseURL": "http://127.0.0.1:8178/v1", "model": "my-stt-model", "language": "fi"}}
 ```
 
 The OpenAI-compatible endpoint is the one included, for both

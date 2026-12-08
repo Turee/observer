@@ -1,10 +1,11 @@
 // The transcript review evaluation (see eval/review/README.md).
 //
-// swift run review-eval [--runs N] [--case NAME] [--prompts DIR] [--out FILE] [--verbose]
+// swift run review-eval --model NAME [--runs N] [--case NAME] [--prompts DIR] [--out FILE] [--verbose]
 //
 // Builds synthetic transcripts from eval/llm/samples (cases.json), plants
 // misrecognitions, runs the real reviewer (TranscriptReviewer on the configured
-// chat model, ChatEndpoint defaults with the usual key file) against a fake gbrain (brain.json), and
+// chat model named by --model or OBSERVER_LLM_MODEL, on ChatEndpoint's default
+// base URL with the usual key file) against a fake gbrain (brain.json), and
 // scores corrections and questions. Only synthetic text is sent to the model.
 // Run from the repository root.
 
@@ -89,6 +90,7 @@ final class FakeBrain: BrainSearching {
 // MARK: Arguments
 
 var runs = 3
+var model = ProcessInfo.processInfo.environment["OBSERVER_LLM_MODEL"]
 var only: String?
 var promptsDirectory: String?
 var outFile: String?
@@ -97,6 +99,7 @@ var arguments = Array(CommandLine.arguments.dropFirst())
 while !arguments.isEmpty {
     let argument = arguments.removeFirst()
     switch argument {
+    case "--model": model = arguments.removeFirst()
     case "--runs": runs = Int(arguments.removeFirst()) ?? 3
     case "--case": only = arguments.removeFirst()
     case "--prompts": promptsDirectory = arguments.removeFirst()
@@ -106,6 +109,11 @@ while !arguments.isEmpty {
         FileHandle.standardError.write(Data("unknown argument \(argument)\n".utf8))
         exit(2)
     }
+}
+
+guard let model, !model.isEmpty else {
+    FileHandle.standardError.write(Data("name the chat model with --model NAME or OBSERVER_LLM_MODEL\n".utf8))
+    exit(2)
 }
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -121,7 +129,7 @@ let brain = FakeBrain(pages: try load(Brain.self, evalDirectory.appending(path: 
 let prompts: ReviewPrompts =
     try promptsDirectory.map { try ReviewPrompts(directory: URL(fileURLWithPath: $0)) } ?? ReviewPrompts.load()
 // The key file the chat model had before it became optional, so the requests stay the same.
-let config = ChatEndpoint(apiKeyFile: ObserverConfig.legacyLLMKeyFile)
+let config = ChatEndpoint(model: model, apiKeyFile: ObserverConfig.legacyLLMKeyFile)
 let reviewer = TranscriptReviewer(
     model: GatewayLanguageModel(config: config), modelName: config.model, prompts: { prompts })
 let sessionID = try SessionID("20261118-130600-meeting-eval0001")

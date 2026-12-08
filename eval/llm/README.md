@@ -5,7 +5,7 @@ The prompts ask for English notes from Finnish input. The keyword lists in
 `expected_hit` score now under-counts (names, numbers and dates still match);
 read the output rather than relying on that score until the lists are translated.
 
-Plain-file prompt templates, JSON schema, samples and a re-run script for `qwen3.8-flash-next` behind an OpenAI-compatible gateway.
+Plain-file prompt templates, JSON schema, samples and a re-run script for a chat model behind an OpenAI-compatible gateway (`OBSERVER_LLM_MODEL` names it; there is no default).
 
 Files
 - `prompts/meeting.system.txt`, `prompts/meeting.user.txt` - meeting transcripts. Placeholders: `{{DATE}}` (ISO), `{{WEEKDAY}}` (Finnish, lower case), `{{TRANSCRIPT}}`, `{{PART_NOTE}}` (empty for a single call).
@@ -18,7 +18,7 @@ Files
 
 Request parameters
 ```json
-{"model": "qwen3.8-flash-next", "temperature": 0.2, "top_p": 0.8, "max_tokens": 8192,
+{"model": "MODEL", "temperature": 0.2, "top_p": 0.8, "max_tokens": 8192,
  "chat_template_kwargs": {"enable_thinking": false},
  "response_format": {"type": "json_schema", "json_schema": {"name": "observer_notes", "strict": true, "schema": "<schema.json>"}}}
 ```

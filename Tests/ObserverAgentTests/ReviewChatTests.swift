@@ -54,7 +54,7 @@ import Testing
         let prompts = try bundledPrompts()
         let brain = brain
         return ReviewChat(
-            paths: root.paths, config: config, model: GatewayLanguageModel(config: ChatEndpoint(config.llm), transport: transport),
+            paths: root.paths, config: config, model: GatewayLanguageModel(config: try ChatEndpoint(config.llm), transport: transport),
             prompts: { prompts }, brain: FakeBrainBackend(searcher: brain), now: { Self.now })
     }
 

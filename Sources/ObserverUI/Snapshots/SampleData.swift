@@ -28,6 +28,10 @@ enum SampleData {
         static let all: Contents = [.done, .failed, .pending, .review]
     }
 
+    /// The chat model the sample configuration and sessions name: a made-up
+    /// name, since a model name is whatever the user's endpoint serves.
+    static let chatModel = "example-chat-model"
+
     /// Writes `config.json` and sample sessions under `root`; returns the meeting with notes.
     @discardableResult
     static func write(root: URL, contents: Contents) throws -> SessionMeta {
@@ -48,6 +52,8 @@ enum SampleData {
                 Profile(id: home, name: "Koti"),
             ])
         config.userDisplayName = "Ture"
+        config.llm["model"] = chatModel
+        config.stt["model"] = "example-transcription-model"
         try ConfigStore(paths: paths).save(config)
         let store = SessionStore(paths: paths)
         let meeting = try writeMeeting(store: store)
@@ -109,7 +115,7 @@ enum SampleData {
         try store.update(meta)
         let directory = store.directory(for: meta)
         try NotesFile(
-            sessionID: meta.id, kind: .meeting, mode: .single, model: "qwen3.8-flash-next", referenceDate: "2026-11-19",
+            sessionID: meta.id, kind: .meeting, mode: .single, model: chatModel, referenceDate: "2026-11-19",
             parts: 1, promptTokens: 6_120, completionTokens: 640, wallSeconds: 41, notes: notes
         ).write(to: directory, userDisplayName: "Ture")
         try Transcript(sessionID: meta.id, segments: segments).write(to: directory)
@@ -140,7 +146,7 @@ enum SampleData {
         try writeAtomically(Data((SampleImage.record + "\n").utf8), to: directory.appending(path: Pipeline.sourceFileName))
         meta.mark(
             .transcribed, .done,
-            error: "\(SampleImage.recognizedText.split(whereSeparator: \.isWhitespace).count) word(s) recognised by Apple Vision; read by qwen3.8-flash-next (1412+164 tokens, 2.1 s)")
+            error: "\(SampleImage.recognizedText.split(whereSeparator: \.isWhitespace).count) word(s) recognised by Apple Vision; read by \(chatModel) (1412+164 tokens, 2.1 s)")
         meta.mark(.summarized, .done)
         meta.mark(.ingested, .done)
         meta.pageSlug = "slack/saved/2026-11-20-mokin-vesivuoto-7c2e10"
@@ -157,7 +163,7 @@ enum SampleData {
             people: [.init(name: "Liisa Nieminen"), .init(name: "Matti Virtanen"), .init(name: "Minä")],
             projects: [])
         try NotesFile(
-            sessionID: meta.id, kind: .slackThread, mode: .single, model: "qwen3.8-flash-next", referenceDate: "2026-11-20",
+            sessionID: meta.id, kind: .slackThread, mode: .single, model: chatModel, referenceDate: "2026-11-20",
             parts: 1, promptTokens: 820, completionTokens: 210, wallSeconds: 6, notes: notes
         ).write(to: directory, userDisplayName: "Ture")
         return meta
@@ -185,7 +191,7 @@ enum SampleData {
         meta.mark(.transcribed, .done)
         let reviewedAt = started.addingTimeInterval(50 * 60)
         let review = SessionReview(
-            sessionID: meta.id, model: "qwen3.8-flash-next", reviewedAt: reviewedAt,
+            sessionID: meta.id, model: chatModel, reviewedAt: reviewedAt,
             message: """
                 I reviewed the transcript: 6 term(s) looked possibly misheard.
 

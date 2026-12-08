@@ -12,6 +12,9 @@
 # only the seven memory verbs exist and a client cannot write a page.
 # `--advertise verbs` keeps tools/list down to the verbs and request_tools.
 # Override with GBRAIN_DEV_SURFACE and GBRAIN_DEV_ADVERTISE (verbs|starter|full).
+# GBRAIN_DEV_CHAT_MODEL names the gateway's chat model (ollama:NAME); there is no
+# default. It is read only when the brain is created: `stop`, delete the state
+# directory and `start` again to change it.
 # Differences, on purpose:
 #   - PGLite instead of Postgres (no container, no database server).
 #   - Loopback bind instead of 0.0.0.0 (nothing else needs to reach it).
@@ -52,7 +55,7 @@ GATEWAY="${GBRAIN_DEV_GATEWAY:-http://127.0.0.1:11434/v1}"
 KEY_FILE="${GBRAIN_DEV_KEY_FILE:-$HOME/.config/observer/llm.api-key}"
 EMBED_MODEL="ollama:qwen3-embedding-4b"
 EMBED_DIMS=2560
-CHAT_MODEL="ollama:local-default"
+CHAT_MODEL="${GBRAIN_DEV_CHAT_MODEL:-}"
 ADMIN_TOKEN="$DIR/admin-token"
 CREDS="$DIR/observer.json"
 PIDFILE="$DIR/server.pid"
@@ -92,6 +95,7 @@ port_busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
 init_brain() {
   [ -f "$DIR/initialized" ] && return 0
+  [ -n "$CHAT_MODEL" ] || { echo "error: set GBRAIN_DEV_CHAT_MODEL to the gateway's chat model (ollama:NAME)" >&2; return 1; }
   echo "creating throwaway PGLite brain in $GHOME ..."
   genv -- init --pglite --non-interactive --json \
     --embedding-model "$EMBED_MODEL" --embedding-dimensions "$EMBED_DIMS" \

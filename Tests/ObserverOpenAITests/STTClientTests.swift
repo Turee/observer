@@ -57,7 +57,7 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.url.path).filter { $0.hasSuffix(".multipart") }.isEmpty)
 
         let noKey = StubTransport(responses: [(200, Data(#"{"text":""}"#.utf8))])
-        _ = try await STTClient(config: SpeechEndpoint(baseURL: "http://127.0.0.1:9/v1"), transport: noKey, temporaryDirectory: root.url)
+        _ = try await STTClient(config: SpeechEndpoint(baseURL: "http://127.0.0.1:9/v1", model: "m"), transport: noKey, temporaryDirectory: root.url)
             .transcribe(file: audio, durationSeconds: 0.5)
         #expect(noKey.recorded.first?.request.value(forHTTPHeaderField: "Authorization") == nil)
     }
@@ -67,7 +67,7 @@ import Testing
         let audio = root.url.appending(path: "a.wav")
         try TestAudio.writeWAV(audio, seconds: 0.1)
         let client = STTClient(
-            config: SpeechEndpoint(), transport: StubTransport(responses: [(503, Data("busy".utf8))]), temporaryDirectory: root.url)
+            config: SpeechEndpoint(model: "m"), transport: StubTransport(responses: [(503, Data("busy".utf8))]), temporaryDirectory: root.url)
         await #expect(throws: ModelClientError.http(status: 503, body: "busy")) {
             try await client.transcribe(file: audio, durationSeconds: 0.1)
         }

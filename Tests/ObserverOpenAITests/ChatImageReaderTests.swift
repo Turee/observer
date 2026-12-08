@@ -109,7 +109,7 @@ import Testing
         let image = root.url.appending(path: "source.png")
         try TestImages.data().write(to: image)
         let transport = StubTransport(responses: [])
-        let reader = ChatImageReader(config: ChatEndpoint(apiKeyFile: "/nonexistent/key"), transport: transport)
+        let reader = ChatImageReader(config: ChatEndpoint(model: "m", apiKeyFile: "/nonexistent/key"), transport: transport)
         await #expect(throws: ModelClientError.keyFile("key file /nonexistent/key is not readable")) {
             try await reader.read(try request(image: image))
         }

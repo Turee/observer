@@ -2,9 +2,9 @@ import Foundation
 import ObserverCore
 
 /// Client for an OpenAI-compatible `POST <baseURL>/chat/completions` endpoint,
-/// using the request shape verified against qwen3.8-flash-next: temperature 0.2,
-/// top_p 0.8, `chat_template_kwargs.enable_thinking = false` (thinking is on by
-/// default and would consume the whole token budget) and a strict
+/// using the request shape verified against a Qwen3 chat model: temperature 0.2,
+/// top_p 0.8, `chat_template_kwargs.enable_thinking = false` (such models think
+/// by default, which would consume the whole token budget) and a strict
 /// `json_schema` response format. The Bearer key is read from
 /// `config.apiKeyFile` for each request and never stored; without a key file
 /// the request carries no Authorization header.

@@ -7,11 +7,11 @@ asks, and how long it takes.
 
 ```sh
 swift build --product review-eval
-.build/debug/review-eval [--runs N] [--case NAME] [--prompts DIR] [--out FILE] [--verbose]
+.build/debug/review-eval --model NAME [--runs N] [--case NAME] [--prompts DIR] [--out FILE] [--verbose]
 ```
 
-Run it from the repository root. It calls the chat model of `ChatEndpoint`'s
-defaults (the gateway, `qwen3.8-flash-next`) with the key file
+Run it from the repository root. It calls the chat model named by `--model`
+(or `OBSERVER_LLM_MODEL`) on `ChatEndpoint`'s default base URL with the key file
 `~/.config/observer/llm.api-key`, read at the point of use, with synthetic
 text only, and never a real gbrain. `--prompts
 Sources/ObserverAgent/Resources/review` uses the prompt files as they are

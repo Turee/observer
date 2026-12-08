@@ -2,38 +2,39 @@ import Foundation
 import ObserverCore
 
 /// An OpenAI-compatible chat endpoint and model: the settings of
-/// ``OpenAIChatProvider`` with its defaults filled in. Stores a key *file
+/// ``OpenAIChatProvider`` with the base URL's default filled in. The model has
+/// no default: it is whatever the user's endpoint serves. Stores a key *file
 /// path*, never a key; without one, requests carry no Authorization header.
 public struct ChatEndpoint: Sendable, Hashable {
     public static let defaultBaseURL = "http://127.0.0.1:11434/v1"
-    public static let defaultModel = "local-default"
 
     public var baseURL: String
     public var model: String
     /// The file the Bearer key is read from for each request; nil sends no key.
     public var apiKeyFile: String?
 
-    public init(baseURL: String = defaultBaseURL, model: String = defaultModel, apiKeyFile: String? = nil) {
+    public init(baseURL: String = defaultBaseURL, model: String, apiKeyFile: String? = nil) {
         self.baseURL = baseURL
         self.model = model
         self.apiKeyFile = apiKeyFile
     }
 
-    /// The endpoint an `llm` connection describes; a setting that is not set takes its default.
-    public init(_ connection: ProviderConnection) {
+    /// The endpoint an `llm` connection describes; an unset base URL takes its
+    /// default. Throws ``ProviderUnavailable`` when the model is not set.
+    public init(_ connection: ProviderConnection) throws {
         self.init(
             baseURL: connection[OpenAISettings.baseURL] ?? Self.defaultBaseURL,
-            model: connection[OpenAISettings.model] ?? Self.defaultModel,
+            model: try OpenAISettings.model(of: connection, role: .chat),
             apiKeyFile: connection[OpenAISettings.apiKeyFile])
     }
 }
 
 /// An OpenAI-compatible transcription endpoint, model and language: the
-/// settings of ``OpenAISpeechProvider`` with its defaults filled in. The key
-/// file is optional (local servers need none).
+/// settings of ``OpenAISpeechProvider`` with the base URL's and the language's
+/// defaults filled in. The model has no default. The key file is optional
+/// (local servers need none).
 public struct SpeechEndpoint: Sendable, Equatable {
     public static let defaultBaseURL = "http://127.0.0.1:8178/v1"
-    public static let defaultModel = "whisper-fi"
     public static let defaultLanguage = "fi"
 
     public var baseURL: String
@@ -43,7 +44,7 @@ public struct SpeechEndpoint: Sendable, Equatable {
     public var apiKeyFile: String?
 
     public init(
-        baseURL: String = defaultBaseURL, model: String = defaultModel, language: String = defaultLanguage,
+        baseURL: String = defaultBaseURL, model: String, language: String = defaultLanguage,
         apiKeyFile: String? = nil
     ) {
         self.baseURL = baseURL
@@ -52,11 +53,12 @@ public struct SpeechEndpoint: Sendable, Equatable {
         self.apiKeyFile = apiKeyFile
     }
 
-    /// The endpoint an `stt` connection describes; a setting that is not set takes its default.
-    public init(_ connection: ProviderConnection) {
+    /// The endpoint an `stt` connection describes; an unset base URL or
+    /// language takes its default. Throws ``ProviderUnavailable`` when the model is not set.
+    public init(_ connection: ProviderConnection) throws {
         self.init(
             baseURL: connection[OpenAISettings.baseURL] ?? Self.defaultBaseURL,
-            model: connection[OpenAISettings.model] ?? Self.defaultModel,
+            model: try OpenAISettings.model(of: connection, role: .speech),
             language: connection[OpenAISettings.language] ?? Self.defaultLanguage,
             apiKeyFile: connection[OpenAISettings.apiKeyFile])
     }
@@ -70,6 +72,23 @@ public enum OpenAISettings {
     public static let model = "model"
     public static let apiKeyFile = "apiKeyFile"
     public static let language = "language"
+
+    /// The connection's model. It has no default, because a model name is
+    /// whatever the user's endpoint serves; throws ``ProviderUnavailable``
+    /// saying how to set it.
+    static func model(of connection: ProviderConnection, role: ProviderRole) throws -> String {
+        guard let model = connection[Self.model] else { throw ProviderUnavailable(message: modelNotSet(role)) }
+        return model
+    }
+
+    /// What the user is told when the model is not set.
+    static func modelNotSet(_ role: ProviderRole) -> String {
+        "\(role.configKey).\(Self.model) is not set: run observer config set \(role.configKey).\(Self.model) MODEL, "
+            + "with a model your endpoint serves"
+    }
+
+    /// The model as the user reads it: the setting, or a note that it is not set.
+    static func modelName(_ connection: ProviderConnection) -> String { connection[Self.model] ?? "(no model set)" }
 }
 
 extension URLRequest {
@@ -84,6 +103,20 @@ extension URLRequest {
 /// The connection check of an OpenAI-compatible endpoint: `GET <baseURL>/models`
 /// with the key read from its key file at that moment; the key never appears in the result.
 enum EndpointCheck {
+    /// The check of a connection: fails with ``OpenAISettings/modelNotSet(_:)``
+    /// when the model is not set, otherwise ``run(baseURL:keyFile:transport:timeout:)``.
+    static func run(
+        _ connection: ProviderConnection, role: ProviderRole, defaultBaseURL: String,
+        transport: any HTTPTransport, timeout: TimeInterval
+    ) async -> ProviderCheck {
+        guard connection[OpenAISettings.model] != nil else {
+            return ProviderCheck(ok: false, summary: OpenAISettings.modelNotSet(role))
+        }
+        return await run(
+            baseURL: connection[OpenAISettings.baseURL] ?? defaultBaseURL, keyFile: connection[OpenAISettings.apiKeyFile],
+            transport: transport, timeout: timeout)
+    }
+
     static func run(
         baseURL: String, keyFile: String?, transport: any HTTPTransport, timeout: TimeInterval
     ) async -> ProviderCheck {
