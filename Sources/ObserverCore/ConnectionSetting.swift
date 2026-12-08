@@ -20,11 +20,14 @@ public struct ConnectionSetting: Sendable, Equatable {
     public var isRequired: Bool
     /// Other keys the CLI accepts for this setting (for example older spellings).
     public var aliases: [String]
+    /// True when the value names one of the models ``InferenceProvider/models(_:timeout:)``
+    /// lists, so the Settings window offers them to pick from.
+    public var isModel: Bool
 
-    /// A setting; by default required, not a file path, with no help and no aliases.
+    /// A setting; by default required, not a file path, not a model, with no help and no aliases.
     public init(
         key: String, label: String, placeholder: String = "", help: String? = nil, isFilePath: Bool = false,
-        isRequired: Bool = true, aliases: [String] = []
+        isRequired: Bool = true, aliases: [String] = [], isModel: Bool = false
     ) {
         self.key = key
         self.label = label
@@ -33,6 +36,7 @@ public struct ConnectionSetting: Sendable, Equatable {
         self.isFilePath = isFilePath
         self.isRequired = isRequired
         self.aliases = aliases
+        self.isModel = isModel
     }
 
     /// The label as it reads inside a sentence: "Credentials file" becomes

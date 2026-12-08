@@ -109,16 +109,19 @@ enum EndpointCheck {
         _ connection: ProviderConnection, role: ProviderRole, defaultBaseURL: String,
         transport: any HTTPTransport, timeout: TimeInterval
     ) async -> ProviderCheck {
-        guard connection[OpenAISettings.model] != nil else {
+        guard let model = connection[OpenAISettings.model] else {
             return ProviderCheck(ok: false, summary: OpenAISettings.modelNotSet(role))
         }
         return await run(
             baseURL: connection[OpenAISettings.baseURL] ?? defaultBaseURL, keyFile: connection[OpenAISettings.apiKeyFile],
-            transport: transport, timeout: timeout)
+            model: model, transport: transport, timeout: timeout)
     }
 
+    /// `GET <baseURL>/models`: ok when it answers with success. When it lists
+    /// models and `model` is not one of them, a notice says so; that is not a
+    /// failure, because some servers serve any name they are given.
     static func run(
-        baseURL: String, keyFile: String?, transport: any HTTPTransport, timeout: TimeInterval
+        baseURL: String, keyFile: String?, model: String? = nil, transport: any HTTPTransport, timeout: TimeInterval
     ) async -> ProviderCheck {
         guard let base = URL(string: baseURL), base.scheme != nil, base.host() != nil else {
             return ProviderCheck(ok: false, summary: "Invalid URL \(baseURL)")
@@ -129,11 +132,14 @@ enum EndpointCheck {
         } catch {
             return ProviderCheck(ok: false, summary: "\(error)")
         }
-        let notices = [keyFile.map { "key file \(expandTilde($0)) is readable" } ?? "no key file: requests carry no key"]
+        var notices = [keyFile.map { "key file \(expandTilde($0)) is readable" } ?? "no key file: requests carry no key"]
         let started = Date()
         do {
-            let (_, response) = try await transport.send(request)
+            let (data, response) = try await transport.send(request)
             let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
+            if response.isSuccess, let model, let listed = modelIDs(data), !listed.isEmpty, !listed.contains(model) {
+                notices.append("the endpoint does not list the model \(model) (it lists \(listed.joined(separator: ", "))); it may still accept it")
+            }
             return ProviderCheck(
                 ok: response.isSuccess, summary: "\(baseURL) answered HTTP \(response.statusCode) in \(milliseconds) ms",
                 notices: notices)
@@ -144,6 +150,47 @@ enum EndpointCheck {
             }
             return ProviderCheck(ok: false, summary: summary, notices: notices)
         }
+    }
+
+    /// `GET <baseURL>/models`: the ids of the models listed, sorted. Throws
+    /// ``ProviderUnavailable`` saying what went wrong, never with the key in it.
+    static func models(
+        baseURL: String, keyFile: String?, transport: any HTTPTransport, timeout: TimeInterval
+    ) async throws -> [String] {
+        guard let base = URL(string: baseURL), base.scheme != nil, base.host() != nil else {
+            throw ProviderUnavailable(message: "Invalid URL \(baseURL)")
+        }
+        var request = URLRequest(url: base.appending(path: "models"), timeoutInterval: timeout)
+        do {
+            try request.setBearerKey(fromFile: keyFile)
+        } catch {
+            throw ProviderUnavailable(message: describe(error))
+        }
+        let data: Data
+        let response: HTTPURLResponse
+        do {
+            (data, response) = try await transport.send(request)
+        } catch {
+            throw ProviderUnavailable(message: "\(baseURL) is not reachable (\(describe(error)))")
+        }
+        guard response.isSuccess else {
+            throw ProviderUnavailable(message: "\(baseURL) answered HTTP \(response.statusCode) for its model list")
+        }
+        guard let ids = modelIDs(data) else {
+            throw ProviderUnavailable(message: "\(baseURL) answered without a model list")
+        }
+        return ids
+    }
+
+    /// The model ids of an OpenAI `GET /models` answer (`{"data": [{"id": …}]}`),
+    /// sorted and without repeats; nil when the answer is not such a list.
+    static func modelIDs(_ data: Data) -> [String]? {
+        struct List: Decodable {
+            struct Model: Decodable { var id: String }
+            var data: [Model]
+        }
+        guard let list = try? JSONDecoder().decode(List.self, from: data) else { return nil }
+        return Array(Set(list.data.map(\.id))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     static func describe(_ error: any Error) -> String {

@@ -102,6 +102,10 @@ their own CLI, MCP clients or agents). Observer only writes pages.
 - **Profiles**: the profiles and their memory engine connections, with *Check
   Connection*.
 - **Endpoints**: the chat and speech-to-text providers and their settings.
+  The menu beside each *Model* field lists the models the endpoint serves,
+  asked with the settings as typed, and the line under it says whether the
+  endpoint lists the model chosen. A model it does not list may still work:
+  some servers serve any name.
 - **Health**: the doctor checks (the speech-to-text and chat providers, every
   profile's memory engine connection, the diarization models, microphone
   permission, system audio).

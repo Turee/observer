@@ -28,11 +28,19 @@ public protocol InferenceProvider: Sendable {
     /// Checks that the provider answers with these settings, within `timeout`
     /// seconds. Never puts a key or a token in the result.
     func check(_ connection: ProviderConnection, timeout: TimeInterval) async -> ProviderCheck
+    /// The models the provider offers with these settings, sorted, for the
+    /// setting that ``ConnectionSetting/isModel``; the model setting itself
+    /// need not be set. Nil when the provider cannot list its models. Throws,
+    /// without a key or a token in the error, when it cannot ask.
+    func models(_ connection: ProviderConnection, timeout: TimeInterval) async throws -> [String]?
 }
 
 extension InferenceProvider {
     /// The value unchanged.
     public func normalize(_ value: String, for setting: ConnectionSetting) throws -> String { value }
+
+    /// Nil: the provider cannot list its models.
+    public func models(_ connection: ProviderConnection, timeout: TimeInterval) async throws -> [String]? { nil }
 
     /// The setting with this key or alias.
     public func setting(_ key: String) -> ConnectionSetting? {
@@ -118,6 +126,13 @@ public struct ProviderRegistry: Sendable {
 
     /// The provider's name, or the connection's kind when this build does not include it.
     public func name(for connection: ProviderConnection) -> String { provider(for: connection)?.name ?? connection.kind }
+
+    /// The models the connection's provider offers (``InferenceProvider/models(_:timeout:)``);
+    /// throws ``ProviderUnavailable`` with ``unknownMessage(_:)`` when this build does not include it.
+    public func models(for connection: ProviderConnection, timeout: TimeInterval) async throws -> [String]? {
+        guard let provider = provider(for: connection) else { throw ProviderUnavailable(message: unknownMessage(connection)) }
+        return try await provider.models(connection, timeout: timeout)
+    }
 
     /// The model the connection uses; its kind when this build does not include the provider.
     public func modelName(for connection: ProviderConnection) -> String {

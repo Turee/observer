@@ -462,8 +462,8 @@ struct EndpointsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            ProviderSettings(title: "Summaries (LLM)", registry: model.app.providers.chat, draft: $model.draft.llm)
-            ProviderSettings(title: "Speech to text", registry: model.app.providers.speech, draft: $model.draft.stt)
+            ProviderSettings(title: "Summaries (LLM)", role: .chat, model: model)
+            ProviderSettings(title: "Speech to text", role: .speech, model: model)
             DraftButtons(model: model)
         }
     }
@@ -472,11 +472,15 @@ struct EndpointsSettings: View {
 /// One role's provider and its settings, as the provider describes them: a
 /// menu of the providers (once there is more than one, or the configured one
 /// is not in this build), then a field per setting, with the settings' help as
-/// the footnote.
+/// the footnote. The model's field also offers the models the provider lists
+/// with the settings typed, asked again shortly after they change.
 struct ProviderSettings: View {
     let title: String
-    let registry: ProviderRegistry
-    @Binding var draft: SettingsModel.ConnectionDraft
+    let role: ProviderRole
+    @Bindable var model: SettingsModel
+
+    private var registry: ProviderRegistry { model.app.providers.registry(role) }
+    private var draft: SettingsModel.ConnectionDraft { model.draft[role] }
 
     var body: some View {
         SettingsGroup(title: title, footnote: footnote) {
@@ -496,13 +500,34 @@ struct ProviderSettings: View {
             }
             ForEach(provider?.settings ?? [], id: \.key) { setting in
                 SettingsRow(label: setting.label) {
-                    PlainTextField(prompt: setting.placeholder, text: value(setting.key))
+                    if setting.isModel {
+                        ModelField(prompt: setting.placeholder, text: value(setting.key), list: model.modelLists[role]) {
+                            Task { await model.discoverModels(role) }
+                        }
+                    } else {
+                        PlainTextField(prompt: setting.placeholder, text: value(setting.key))
+                    }
                 }
             }
+        }
+        .task(id: discoveryID) {
+            guard discoveryID != nil else { return }
+            // Waits for typing to pause; a change meanwhile cancels this task.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            await model.discoverModels(role)
         }
     }
 
     private var provider: (any InferenceProvider)? { registry.provider(kind: draft.kind) }
+
+    /// What the model list depends on: the provider and its settings other
+    /// than the model. Nil when the provider has no model setting.
+    private var discoveryID: [String: String]? {
+        guard let provider, provider.settings.contains(where: \.isModel) else { return nil }
+        let modelKeys = Set(provider.settings.filter(\.isModel).map(\.key))
+        return draft.settings.filter { !modelKeys.contains($0.key) }.merging(["": draft.kind]) { $1 }
+    }
 
     private var footnote: String? {
         guard provider != nil else { return registry.unknownMessage(ProviderConnection(kind: draft.kind)) }
@@ -511,11 +536,68 @@ struct ProviderSettings: View {
     }
 
     private var kind: Binding<String> {
-        Binding(get: { draft.kind }, set: { draft.choose($0) })
+        Binding(get: { draft.kind }, set: { model.draft[role].choose($0) })
     }
 
     private func value(_ key: String) -> Binding<String> {
-        Binding(get: { draft[key] }, set: { draft[key] = $0 })
+        Binding(get: { draft[key] }, set: { model.draft[role][key] = $0 })
+    }
+}
+
+/// The model's field: the name typed, a menu of the models the provider
+/// lists, and a line on what the list says about the name.
+struct ModelField: View {
+    let prompt: String
+    @Binding var text: String
+    let list: SettingsModel.ModelList?
+    let refresh: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                PlainTextField(prompt: prompt, text: $text)
+                Menu {
+                    if case .loaded(let models) = list, !models.isEmpty {
+                        ForEach(models, id: \.self) { name in
+                            Button {
+                                text = name
+                            } label: {
+                                if name == text { Label(name, systemImage: "checkmark") } else { Text(verbatim: name) }
+                            }
+                        }
+                        Divider()
+                    }
+                    Button("Refresh List", action: refresh)
+                } label: {
+                    Image(systemName: "list.bullet")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Choose a model the endpoint lists")
+                .accessibilityLabel("Models")
+            }
+            if let status {
+                Text(verbatim: status.text).font(.caption).foregroundStyle(status.color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var status: (text: String, color: Color)? {
+        switch list {
+        case .loading?:
+            return ("Looking for models…", .secondary)
+        case .loaded(let models)?:
+            if models.isEmpty { return ("The endpoint lists no models.", .secondary) }
+            if !text.isEmpty, !models.contains(text) {
+                return ("The endpoint does not list this model; it may still accept it.", .orange)
+            }
+            return ("\(models.count) model\(models.count == 1 ? "" : "s") at the endpoint.", .secondary)
+        case .failed(let message)?:
+            return ("Could not list the models: \(message)", .orange)
+        case .unavailable?, nil:
+            return nil
+        }
     }
 }
 

@@ -2,7 +2,8 @@
 
 The configuration is `config.json` in the data root. Change it in Settings,
 with `observer config set <key> <value>` and `observer profiles set`, or by
-hand. `observer config show` prints the effective configuration, and
+hand. `observer config show` prints the effective configuration,
+`observer config models [llm|stt]` lists the models the endpoints serve, and
 `observer doctor` checks it. Unknown keys are ignored and missing or malformed
 fields take their defaults.
 
@@ -12,7 +13,7 @@ fields take their defaults.
 | --- | --- | --- |
 | `llm.provider`, `stt.provider` | `openai-compatible` | The inference provider of the chat model and of speech-to-text. Choosing another clears the previous one's settings |
 | `llm.baseURL` | `http://127.0.0.1:11434/v1` | The chat endpoint |
-| `llm.model` | none | The chat model, one your endpoint serves. Until it is set, summaries, image reading and the review fail, and `observer doctor` says so |
+| `llm.model` | none | The chat model, one your endpoint serves (`observer config models llm` lists them, and Settings › Endpoints offers them). Until it is set, summaries, image reading and the review fail, and `observer doctor` says so |
 | `llm.apiKeyFile` | none | A file holding the endpoint's key. Without one, requests carry no Authorization header |
 | `stt.baseURL` | `http://127.0.0.1:8178/v1` | The speech-to-text endpoint |
 | `stt.model` | none | The speech-to-text model, one your endpoint serves. Until it is set, transcription fails |

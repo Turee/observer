@@ -120,6 +120,17 @@ public final class SettingsModel {
         }
     }
 
+    /// What the Settings window knows of the models a provider offers.
+    public enum ModelList: Equatable, Sendable {
+        case loading
+        /// The models the provider listed, sorted.
+        case loaded([String])
+        /// The provider cannot list its models.
+        case unavailable
+        /// Asking failed; the message says why.
+        case failed(String)
+    }
+
     /// The connection status shown on a profile card.
     public enum ConnectionState: Equatable, Sendable {
         case checking
@@ -130,6 +141,8 @@ public final class SettingsModel {
     public var connectionDrafts: [ProfileID: ConnectionDraft] = [:]
     /// The last connection check per profile.
     public private(set) var connections: [ProfileID: ConnectionState] = [:]
+    /// The models each role's provider offers with the settings being typed (absent = not asked yet).
+    public private(set) var modelLists: [ProviderRole: ModelList] = [:]
     public private(set) var error: String?
     public private(set) var message: String?
     public private(set) var launchAtLogin: Bool
@@ -302,6 +315,23 @@ public final class SettingsModel {
                 message = "Connected; sending \(queued) waiting session\(queued == 1 ? "" : "s") to \(engine.name)"
             }
         }
+    }
+
+    /// Asks the role's provider which models it offers, with the settings
+    /// being typed (saved or not). A call cancelled meanwhile (the settings
+    /// changed again) leaves the list to the call that replaced it.
+    public func discoverModels(_ role: ProviderRole) async {
+        let draft = draft[role]
+        let connection = ProviderConnection(kind: draft.kind, settings: draft.settings)
+        modelLists[role] = .loading
+        let list: ModelList
+        do {
+            list = try await app.providers.registry(role).models(for: connection, timeout: 5).map { .loaded($0) } ?? .unavailable
+        } catch {
+            list = .failed(ProcessingQueue.describe(error))
+        }
+        guard !Task.isCancelled else { return }
+        modelLists[role] = list
     }
 
     /// Checks the saved connection of a profile (health and `whoami`).

@@ -125,6 +125,49 @@ private struct OfflineTransport: HTTPTransport {
         #expect(speech.issues(connection) == ["stt.baseURL: not an http(s) URL: ftp://speech.example"])
     }
 
+    /// The models are the ids `GET <baseURL>/models` lists, sorted, with the key and without a model set.
+    @Test func theProvidersListTheEndpointsModels() async throws {
+        let root = TempRoot()
+        let keyFile = try makeKeyFile(in: root)
+        let list = Data(#"{"object":"list","data":[{"id":"model-10"},{"id":"Beta"},{"id":"model-9"},{"id":"model-9"}]}"#.utf8)
+        let transport = StubTransport(responses: [(200, list), (200, list)])
+        let chat = OpenAIChatProvider(transport: transport)
+        let keyed = connection(["baseURL": "http://gateway.test/v1", "apiKeyFile": keyFile])
+        #expect(try await chat.models(keyed, timeout: 1) == ["Beta", "model-9", "model-10"])
+        let sent = try #require(transport.recorded.first)
+        #expect(sent.request.url?.absoluteString == "http://gateway.test/v1/models")
+        #expect(sent.request.value(forHTTPHeaderField: "Authorization") == "Bearer test-key-123")
+        #expect(try await OpenAISpeechProvider(transport: transport).models(connection([:]), timeout: 1)?.count == 3)
+        #expect(transport.recorded.last?.request.url?.absoluteString == "http://127.0.0.1:8178/v1/models")
+
+        await #expect(throws: ProviderUnavailable(message: "http://gateway.test/v1 answered HTTP 401 for its model list")) {
+            _ = try await OpenAIChatProvider(transport: StubTransport(responses: [(401, Data("sk-nope".utf8))])).models(keyed, timeout: 1)
+        }
+        await #expect(throws: ProviderUnavailable(message: "http://gateway.test/v1 answered without a model list")) {
+            _ = try await OpenAIChatProvider(transport: StubTransport(responses: [(200, Data("{}".utf8))])).models(keyed, timeout: 1)
+        }
+        await #expect(throws: ProviderUnavailable(message: "key file /nonexistent/key is not readable")) {
+            _ = try await chat.models(connection(["apiKeyFile": "/nonexistent/key"]), timeout: 1)
+        }
+        await #expect(throws: ProviderUnavailable(message: "Invalid URL not a url")) {
+            _ = try await chat.models(connection(["baseURL": "not a url"]), timeout: 1)
+        }
+        let offline = connection(["baseURL": "http://gateway.test/v1"])
+        await #expect(throws: ProviderUnavailable.self) { _ = try await OpenAIChatProvider(transport: OfflineTransport()).models(offline, timeout: 1) }
+    }
+
+    /// The check notes a model the endpoint does not list, without failing: some servers serve any name.
+    @Test func theCheckNotesAModelTheEndpointDoesNotList() async throws {
+        let list = Data(#"{"data":[{"id":"a"},{"id":"b"}]}"#.utf8)
+        let transport = StubTransport(responses: [(200, list), (200, list), (200, Data("{}".utf8))])
+        let provider = OpenAIChatProvider(transport: transport)
+        let other = await provider.check(connection(["model": "c"]), timeout: 1)
+        #expect(other.ok)
+        #expect(other.notices.last == "the endpoint does not list the model c (it lists a, b); it may still accept it")
+        #expect(await provider.check(connection(["model": "a"]), timeout: 1).notices.count == 1)
+        #expect(await provider.check(connection(["model": "c"]), timeout: 1).notices.count == 1)  // no list
+    }
+
     @Test func theSpeechProviderTranscribesOnTheEndpoint() async throws {
         let root = TempRoot()
         let audio = root.url.appending(path: "a.wav")

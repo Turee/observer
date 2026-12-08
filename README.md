@@ -97,6 +97,7 @@ Skip any line whose default already fits. The two models have no default.
 
 ```sh
 observer config set llm.baseURL http://127.0.0.1:11434/v1
+observer config models                  # what the two endpoints serve
 observer config set llm.model MODEL            # a chat model your endpoint serves
 observer config set stt.baseURL http://127.0.0.1:8178/v1
 observer config set stt.model MODEL            # a transcription model it serves
@@ -261,6 +262,10 @@ them changes.
      file path, never the key, and read the file when you call.
    - optionally `normalize(_:for:)`, to check and clean one value as it is
      set (throw `ObserverError.invalidValue` with a message for the user).
+   - optionally `models(_:timeout:)`, the models the provider offers with
+     the settings given. Mark the model's setting `isModel`, and Settings ›
+     Endpoints offers the list beside its field, and `observer config models`
+     prints it.
    - `modelName(_:)`, the model as the user should read it, and
      `check(_:timeout:)`, the row of the health panel and the line of
      `observer doctor`; never put a key in it.

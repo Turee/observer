@@ -137,6 +137,38 @@ import Testing
         #expect(!settings.hasChanges)
     }
 
+    /// The models are asked for with the settings being typed, before they are saved.
+    @Test func discoversTheModelsOfTheSettingsBeingTyped() async throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        #expect(settings.modelLists[.chat] == nil)
+        settings.draft.llm["baseURL"] = "http://gateway.test/v1"
+        await settings.discoverModels(.chat)
+        #expect(settings.modelLists[.chat] == .loaded(["gateway.test-a", "gateway.test-b"]))
+        #expect(settings.modelLists[.speech] == nil)
+        #expect(try ConfigStore(paths: harness.paths).load().llm["baseURL"] == nil)
+
+        settings.draft.stt["baseURL"] = "http://down.test/v1"
+        await settings.discoverModels(.speech)
+        #expect(settings.modelLists[.speech] == .failed("http://down.test/v1 is not reachable"))
+        settings.draft.stt["baseURL"] = "http://nolist.test/v1"
+        await settings.discoverModels(.speech)
+        #expect(settings.modelLists[.speech] == .unavailable)
+    }
+
+    /// A provider this build does not include cannot list models.
+    @Test func anUnknownProviderListsNoModels() async throws {
+        let harness = Harness(paths: try makeHome())
+        let settings = SettingsModel(app: harness.app())
+        settings.draft.llm.choose("future-chat")
+        await settings.discoverModels(.chat)
+        guard case .failed(let message)? = settings.modelLists[.chat] else {
+            Issue.record("expected a failure, got \(String(describing: settings.modelLists[.chat]))")
+            return
+        }
+        #expect(message.contains("future-chat"))
+    }
+
     /// The chat provider no longer needs a key file: an empty one is saved as none.
     @Test func theChatKeyFileMayBeEmpty() throws {
         let harness = Harness(paths: try makeHome())

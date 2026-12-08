@@ -33,8 +33,7 @@ public struct OpenAIChatProvider: ChatProvider {
                 key: OpenAISettings.baseURL, label: "Base URL", placeholder: ChatEndpoint.defaultBaseURL,
                 help: "An OpenAI-compatible chat endpoint.", isRequired: false),
             ConnectionSetting(
-                key: OpenAISettings.model, label: "Model", placeholder: "not set",
-                help: "A chat model your endpoint serves.", isRequired: false),
+                key: OpenAISettings.model, label: "Model", placeholder: "not set", isRequired: false, isModel: true),
             ConnectionSetting(
                 key: OpenAISettings.apiKeyFile, label: "Key file", placeholder: "none",
                 help: "Observer reads the key from the key file each time it calls the endpoint; the key itself is "
@@ -68,6 +67,13 @@ public struct OpenAIChatProvider: ChatProvider {
         await EndpointCheck.run(connection, role: .chat, defaultBaseURL: ChatEndpoint.defaultBaseURL, transport: makeTransport(), timeout: timeout)
     }
 
+    /// The models `GET <baseURL>/models` lists; the model need not be set.
+    public func models(_ connection: ProviderConnection, timeout: TimeInterval) async throws -> [String]? {
+        try await EndpointCheck.models(
+            baseURL: connection[OpenAISettings.baseURL] ?? ChatEndpoint.defaultBaseURL, keyFile: connection[OpenAISettings.apiKeyFile],
+            transport: makeTransport(), timeout: timeout)
+    }
+
     private func makeTransport() -> any HTTPTransport { transport ?? URLSessionTransport() }
 }
 
@@ -94,8 +100,7 @@ public struct OpenAISpeechProvider: SpeechProvider {
                 key: OpenAISettings.baseURL, label: "Base URL", placeholder: SpeechEndpoint.defaultBaseURL,
                 help: "An OpenAI-compatible transcription endpoint that understands Finnish.", isRequired: false),
             ConnectionSetting(
-                key: OpenAISettings.model, label: "Model", placeholder: "not set",
-                help: "A transcription model your endpoint serves.", isRequired: false),
+                key: OpenAISettings.model, label: "Model", placeholder: "not set", isRequired: false, isModel: true),
             ConnectionSetting(
                 key: OpenAISettings.language, label: "Language", placeholder: SpeechEndpoint.defaultLanguage, isRequired: false),
             ConnectionSetting(
@@ -119,6 +124,13 @@ public struct OpenAISpeechProvider: SpeechProvider {
     /// without asking when the model is not set.
     public func check(_ connection: ProviderConnection, timeout: TimeInterval) async -> ProviderCheck {
         await EndpointCheck.run(connection, role: .speech, defaultBaseURL: SpeechEndpoint.defaultBaseURL, transport: makeTransport(), timeout: timeout)
+    }
+
+    /// The models `GET <baseURL>/models` lists; the model need not be set.
+    public func models(_ connection: ProviderConnection, timeout: TimeInterval) async throws -> [String]? {
+        try await EndpointCheck.models(
+            baseURL: connection[OpenAISettings.baseURL] ?? SpeechEndpoint.defaultBaseURL, keyFile: connection[OpenAISettings.apiKeyFile],
+            transport: makeTransport(), timeout: timeout)
     }
 
     private func makeTransport() -> any HTTPTransport { transport ?? URLSessionTransport() }

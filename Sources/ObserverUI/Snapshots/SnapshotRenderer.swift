@@ -181,6 +181,10 @@ public enum SnapshotRenderer {
             let settings = SettingsModel(app: idle)
             settings.section = section
             if section == .health { settings.health.show(SampleData.health, at: now) }
+            if section == .endpoints {
+                await settings.discoverModels(.chat)
+                await settings.discoverModels(.speech)
+            }
             if section == .profiles {
                 settings.newProfile.name = "Sivuprojekti"
                 await settings.checkConnection(SampleData.work)

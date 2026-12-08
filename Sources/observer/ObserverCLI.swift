@@ -361,7 +361,7 @@ struct Sessions: AsyncParsableCommand {
 struct ConfigCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "config", abstract: "Show or change configuration.",
-        subcommands: [Show.self, Set.self], defaultSubcommand: Show.self)
+        subcommands: [Show.self, Set.self, Models.self], defaultSubcommand: Show.self)
 
     struct Show: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Print the effective configuration as JSON.")
@@ -371,6 +371,45 @@ struct ConfigCommand: ParsableCommand {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             print("# \(store.paths.configFile.path)")
             print(String(decoding: try encoder.encode(config), as: UTF8.self))
+        }
+    }
+
+    struct Models: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "List the models the chat and speech-to-text endpoints offer.",
+            discussion: """
+                Asks each configured provider (an OpenAI-compatible endpoint: GET <baseURL>/models); * marks the \
+                configured model. Choose one with observer config set llm.model NAME (or stt.model).
+                """)
+        @Argument(help: "llm or stt (default: both).") var role: ProviderRole?
+        @Option(help: "Seconds to wait for each endpoint.") var timeout: Double = 10
+
+        func run() async throws {
+            let (_, config) = try loadConfig()
+            let providers = inferenceProviders()
+            var failed = false
+            for role in role.map { [$0] } ?? [.chat, .speech] {
+                let registry = providers.registry(role)
+                let connection = role == .chat ? config.llm : config.stt
+                let modelKey = registry.provider(for: connection)?.settings.first(where: \.isModel)?.key
+                let configured = modelKey.flatMap { connection[$0] }
+                print("\(role.configKey): \(registry.name(for: connection))")
+                do {
+                    guard let models = try await registry.models(for: connection, timeout: timeout) else {
+                        print("  this provider cannot list its models")
+                        continue
+                    }
+                    if models.isEmpty { print("  the endpoint lists no models") }
+                    for model in models { print("\(model == configured ? "*" : " ") \(model)") }
+                    if let configured, !models.contains(configured) {
+                        print("  the configured model \(configured) is not listed; the endpoint may still accept it")
+                    }
+                } catch {
+                    failed = true
+                    print("  error: \(error)")
+                }
+            }
+            if failed { throw ExitCode(1) }
         }
     }
 
@@ -425,3 +464,5 @@ func resolveSession(_ value: String, profile: ProfileID, store: SessionStore) th
 func printError(_ message: String) {
     FileHandle.standardError.write(Data("\(message)\n".utf8))
 }
+
+extension ProviderRole: ExpressibleByArgument {}

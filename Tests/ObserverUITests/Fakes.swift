@@ -390,10 +390,21 @@ struct FakeProvider: InferenceProvider {
             : ProviderCheck(ok: true, summary: "\(url) answered HTTP 200 in 1 ms")
     }
 
+    /// Two models named after the host; a base URL with "down" in it fails, one with "nolist" cannot list.
+    func models(_ connection: ProviderConnection, timeout: TimeInterval) async throws -> [String]? {
+        let url = connection["baseURL"] ?? "http://127.0.0.1:11434/v1"
+        if url.contains("down") { throw ProviderUnavailable(message: "\(url) is not reachable") }
+        if url.contains("nolist") { return nil }
+        let host = URL(string: url)?.host() ?? "x"
+        return ["\(host)-a", "\(host)-b"]
+    }
+
     /// The chat and speech providers, as the OpenAI-compatible ones describe their settings.
     static let providers: InferenceProviders = {
         func settings(_ keys: [String]) -> [ConnectionSetting] {
-            keys.map { ConnectionSetting(key: $0, label: $0, isFilePath: $0 == "apiKeyFile", isRequired: false) }
+            keys.map {
+                ConnectionSetting(key: $0, label: $0, isFilePath: $0 == "apiKeyFile", isRequired: false, isModel: $0 == "model")
+            }
         }
         return InferenceProviders(
             chat: ProviderRegistry(role: .chat, [FakeProvider(settings: settings(["baseURL", "model", "apiKeyFile"]))]),
