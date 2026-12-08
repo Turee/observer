@@ -23,7 +23,7 @@ bin="$(swift build -c release --show-bin-path)/ObserverApp"
 [ -x "$bin" ] || { echo "error: $bin was not built" >&2; exit 1; }
 
 # release-please rewrites the default on this line to the latest release.
-version="${OBSERVER_VERSION:-0.1.0}" # x-release-please-version
+version="${OBSERVER_VERSION:-0.2.0}" # x-release-please-version
 build_number="$(git -C "$repo" rev-list --count HEAD 2>/dev/null || echo 1)"
 
 rm -rf "$app"
